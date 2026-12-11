@@ -10,7 +10,38 @@ import {
   Workflow,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { EmptyState } from '../../components/ui/EmptyState'
 import { MetricCard } from '../../components/ui/MetricCard'
+import { SectionHeader } from '../../components/ui/SectionHeader'
+import { ServiceCard } from '../../components/ui/ServiceCard'
+import { StatusBadge } from '../../components/ui/StatusBadge'
+
+const services = [
+  {
+    title: 'Network Discovery',
+    icon: Network,
+    description: 'Discover devices and network services.',
+    to: '/discovery',
+  },
+  {
+    title: 'Container Infrastructure',
+    icon: Container,
+    description: 'Discover container runtimes and workloads.',
+    to: '/workloads',
+  },
+  {
+    title: 'Observability',
+    icon: Activity,
+    description: 'Collect metrics, health and alert information.',
+    to: '/metrics',
+  },
+  {
+    title: 'Infrastructure Topology',
+    icon: Workflow,
+    description: 'Understand asset relationships and dependencies.',
+    to: '/topology',
+  },
+]
 
 export function DashboardPage() {
   return (
@@ -35,16 +66,19 @@ export function DashboardPage() {
           icon={Boxes}
           description="Discovery not configured"
         />
+
         <MetricCard
           label="Compute Nodes"
           icon={Server}
           description="Discovery not configured"
         />
+
         <MetricCard
           label="Running Workloads"
           icon={Container}
           description="Discovery not configured"
         />
+
         <MetricCard
           label="Active Alerts"
           icon={Bell}
@@ -70,8 +104,11 @@ export function DashboardPage() {
                 assistant.
               </p>
 
-              <div className="mt-3 text-xs text-ops-muted">
-                AI provider not configured
+              <div className="mt-3">
+                <StatusBadge
+                  status="unconfigured"
+                  label="AI provider not configured"
+                />
               </div>
             </div>
           </div>
@@ -86,78 +123,41 @@ export function DashboardPage() {
       </section>
 
       <section>
-        <h2 className="mb-4 text-lg font-semibold">
-          Infrastructure Services
-        </h2>
+        <SectionHeader title="Infrastructure Services" />
 
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          {[
-            {
-              label: 'Network Discovery',
-              icon: Network,
-              description: 'Discover devices and network services.',
-            },
-            {
-              label: 'Container Infrastructure',
-              icon: Container,
-              description: 'Discover container runtimes and workloads.',
-            },
-            {
-              label: 'Observability',
-              icon: Activity,
-              description: 'Collect metrics, health and alert information.',
-            },
-            {
-              label: 'Infrastructure Topology',
-              icon: Workflow,
-              description: 'Understand asset relationships and dependencies.',
-            },
-          ].map(({ label, icon: Icon, description }) => (
-            <article
-              key={label}
-              className="rounded-xl border border-ops-border bg-ops-surface p-5"
-            >
-              <Icon size={24} className="mb-4 text-ops-muted" />
-
-              <h3 className="font-medium">{label}</h3>
-
-              <p className="mt-2 text-sm leading-relaxed text-ops-muted">
-                {description}
-              </p>
-
-              <div className="mt-5 flex items-center gap-2 text-xs text-ops-muted">
-                <span className="h-2 w-2 rounded-full bg-slate-500" />
-                Not configured
-              </div>
-            </article>
+          {services.map((service) => (
+            <ServiceCard
+              key={service.title}
+              {...service}
+              status="unconfigured"
+            />
           ))}
         </div>
       </section>
 
       <section>
-        <h2 className="mb-4 text-lg font-semibold">
-          Infrastructure Events
-        </h2>
+        <SectionHeader title="Application Services" />
 
-        <div className="rounded-xl border border-ops-border bg-ops-surface px-6 py-12 text-center">
-          <Radar size={36} className="mx-auto mb-4 text-ops-muted" />
+        <EmptyState
+          icon={Boxes}
+          title="Application discovery not configured"
+          description="Discovered applications and service endpoints will appear here when application discovery is available."
+          actionLabel="View applications"
+          actionTo="/applications"
+        />
+      </section>
 
-          <h3 className="font-medium">
-            Event collection not configured
-          </h3>
+      <section>
+        <SectionHeader title="Infrastructure Events" />
 
-          <p className="mt-2 text-sm text-ops-muted">
-            Infrastructure events will appear when discovery and
-            observability providers are available.
-          </p>
-
-          <Link
-            to="/integrations"
-            className="mt-5 inline-block text-sm text-ops-accent hover:underline"
-          >
-            View integrations
-          </Link>
-        </div>
+        <EmptyState
+          icon={Radar}
+          title="Event collection not configured"
+          description="Infrastructure events will appear when discovery and observability providers are available."
+          actionLabel="View integrations"
+          actionTo="/integrations"
+        />
       </section>
     </div>
   )
