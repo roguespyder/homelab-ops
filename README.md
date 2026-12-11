@@ -51,3 +51,8 @@ visualizing, and analyzing homelab services.
 ## Project Status
 
 Initial development — version 0.1.0.
+
+## Documentation
+
+- [Development environment](docs/development.md)
+- [Installation and deployment](docs/installation.md)

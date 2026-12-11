@@ -1,0 +1,140 @@
+# Development Environment
+
+## Supported development platform
+
+The automated host setup currently targets Ubuntu/Debian
+Linux environments with Python 3.12 available.
+
+Ubuntu 24.04 LTS is the initial reference platform.
+
+## Runtime requirements
+
+- Python 3.12
+- Node.js version specified in `.nvmrc`
+- npm
+- Git
+- Make
+
+Docker and Docker Compose will be required for container testing.
+
+VS Code is the recommended development environment but is
+not required to build or run the application.
+
+## First-time setup
+
+Clone the repository:
+
+    git clone https://github.com/roguespyder/homelab-ops.git
+    cd homelab-ops
+
+Install host prerequisites:
+
+    ./scripts/setup/preinstall.sh
+
+Install application dependencies:
+
+    ./scripts/setup/bootstrap.sh
+
+The preinstall script installs host-level dependencies.
+
+The bootstrap script creates the Python virtual environment,
+installs application dependencies, and validates the project.
+
+Both scripts are intended to be safely rerunnable.
+
+## Load Node.js in a new terminal
+
+    export NVM_DIR="$HOME/.nvm"
+    source "$NVM_DIR/nvm.sh"
+    nvm use
+
+## Development servers
+
+Backend:
+
+    make backend
+
+Frontend, in a separate terminal:
+
+    make frontend
+
+Local endpoints:
+
+- Frontend: http://localhost:5173
+- Backend: http://localhost:8000
+- API documentation: http://localhost:8000/docs
+
+## Validation
+
+Run the complete validation suite:
+
+    ./scripts/validation/validate.sh
+
+Individual validation commands:
+
+    make test
+    make lint
+    make build
+
+## Dependency management
+
+Python development dependencies are captured in:
+
+    backend/requirements-dev.lock
+
+Frontend dependencies are locked using:
+
+    frontend/package-lock.json
+
+When intentionally updating Python dependencies, regenerate
+the development lock file from the project virtual environment:
+
+    backend/.venv/bin/python -m pip freeze \
+        > backend/requirements-dev.lock
+
+Frontend dependency changes must include the updated npm
+lock file.
+
+Production dependency locking will be introduced with the
+container build implementation.
+
+## Configuration
+
+Use `.env.example` as the starting point for local
+configuration.
+
+    cp .env.example .env
+
+The example configuration describes the planned application
+configuration interface. Not all settings are implemented yet.
+
+Do not commit API keys, passwords, private certificates,
+Kubernetes credentials, or environment-specific secrets.
+
+## Deployment roadmap
+
+- Standalone Docker image
+- Docker Compose
+- GitHub Container Registry
+- Kubernetes Helm chart
+- Rancher Fleet GitOps
+- Optional systemd service
+- Versioned releases
+- Automated installation
+- Upgrade and rollback
+- Uninstallation
+
+These deployment methods are under development.
+
+## Engineering requirements
+
+All new application dependencies must be recorded in
+version-controlled dependency manifests.
+
+All supported installation procedures must be documented.
+
+Environment-specific settings must be configurable without
+modifying application source code.
+
+Kubernetes, Prometheus, Ollama, OpenAI, and other external
+services must remain optional integrations.
