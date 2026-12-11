@@ -1,6 +1,6 @@
 fastapi
 uvicorn[standard]
 pydantic-settings
-httpx
+httpx2
 kubernetes
 prometheus-client
