@@ -1,0 +1,142 @@
+# Infrastructure Discovery Architecture
+
+## Objectives
+
+- Automatically identify infrastructure wherever possible.
+- Minimize manual configuration.
+- Support heterogeneous infrastructure environments.
+- Maintain a unified, normalized asset inventory.
+- Avoid mandatory agents on monitored infrastructure.
+- Operate independently of any specific deployment platform.
+
+## Environment independence
+
+Application source code must not contain environment-specific
+IP addresses, hostnames, credentials, or network ranges.
+
+Development-only loopback addresses are permitted.
+
+Infrastructure configuration should be discovered automatically
+or supplied through external configuration.
+
+## Planned discovery providers
+
+| Provider | Capabilities |
+| --- | --- |
+| Local network | Interfaces, routes, connected subnets |
+| Network discovery | ARP, neighbor tables, ICMP |
+| DNS | Forward and reverse hostname resolution |
+| mDNS | Local service discovery |
+| SSDP | Advertised network devices |
+| Kubernetes | Nodes, workloads, services, endpoints |
+| Docker | Containers, networks, runtime metadata |
+| Prometheus | Targets, metrics, infrastructure metadata |
+| SNMP | Network devices and hardware information |
+| pfSense | Firewall and network infrastructure |
+| MikroTik | Router and switch infrastructure |
+| HTTP | Application endpoints and availability |
+
+Providers are independently configurable and optional.
+
+## Provider contracts
+
+Each discovery provider should expose:
+
+- Stable provider identifier.
+- Human-readable name and description.
+- Supported discovery capabilities.
+- Configuration requirements.
+- Availability and health information.
+- Discovery execution interface.
+- Normalized asset observations.
+- Structured errors and execution statistics.
+
+Provider failures must not interrupt unrelated providers.
+
+## Asset identity and reconciliation
+
+Multiple providers may discover the same infrastructure asset.
+
+The inventory must support:
+
+- Stable internal asset identifiers.
+- Multiple network addresses.
+- Multiple hostnames and aliases.
+- Provider-specific identifiers.
+- Observation provenance.
+- First-seen and last-seen timestamps.
+- Historical observations.
+- Infrastructure relationships.
+- Confidence-aware reconciliation.
+
+IP addresses and hostnames alone must not be treated
+as permanent asset identities.
+
+Conflicting observations must retain their provenance.
+
+## Discovery authorization
+
+Automatically identifying a connected network does not
+automatically authorize active scanning of that network.
+
+Discovery configuration must support:
+
+- Authorized network ranges.
+- Excluded network ranges.
+- Discovery intervals.
+- Provider enablement.
+- Execution timeouts.
+- Concurrency and rate limits.
+
+Passive discovery should be preferred where practical.
+
+## Kubernetes deployment
+
+Standard pod networking should be used for Kubernetes API
+discovery and routed network access wherever possible.
+
+Layer-2 discovery may require additional network visibility.
+
+Optional discovery components may use:
+
+- Host networking.
+- Explicitly scoped Linux capabilities.
+- DaemonSets for node-local discovery.
+
+These components must be managed by the application Helm
+release and must not require separately installed services
+on physical hosts or hypervisors.
+
+Additional network privileges must be explicitly enabled.
+
+Equivalent discovery capabilities should be supported
+for native Linux and Docker deployments where feasible.
+
+## Discovery lifecycle
+
+1. Identify available provider capabilities.
+2. Validate configuration and authorization.
+3. Execute discovery within authorized scope.
+4. Normalize provider observations.
+5. Reconcile observations with existing assets.
+6. Persist inventory and observation history.
+7. Record execution statistics and provider health.
+8. Expose results through versioned API endpoints.
+9. Schedule subsequent discovery executions.
+
+## Failure handling
+
+- Isolate individual provider failures.
+- Preserve previously discovered assets.
+- Distinguish stale observations from unavailable assets.
+- Record structured discovery errors.
+- Apply bounded retries and execution timeouts.
+- Avoid interpreting missing telemetry as confirmed failure.
+
+## Implementation status
+
+This document describes planned architecture.
+
+Provider interfaces, persistence, reconciliation, scheduling,
+and discovery implementations will be developed in subsequent
+milestones.
