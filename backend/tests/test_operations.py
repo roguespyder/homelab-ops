@@ -1,0 +1,218 @@
+import asyncio
+import secrets
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.core.config import Settings
+from app.discovery.registry import DiscoveryProviderRegistry
+from app.discovery.service import DiscoveryService, Policy
+from app.main import create_app
+from app.persistence.sqlite import SQLiteStore
+from tests.simulated_provider import SimulatedProvider
+from tests.test_service import Controlled
+
+BASE = "/api/v1"
+ASSETS = BASE + "/inventory/assets"
+RUNS = BASE + "/discovery/runs"
+PROVIDERS = BASE + "/discovery/providers"
+BODY = {"provider_id": "simulated", "provider_instance_id": "one"}
+
+
+def application(path, provider=None, enabled=True):
+    registry = DiscoveryProviderRegistry()
+    registry.register(provider or SimulatedProvider("one"))
+    token = secrets.token_urlsafe()
+
+    def factory():
+        return DiscoveryService(
+            registry, SQLiteStore(path), {("simulated", "one"): Policy(enabled=enabled)}
+        )
+
+    return create_app(Settings(api_token=token, database_path=path), factory), {
+        "Authorization": f"Bearer {token}"
+    }
+
+
+@pytest.fixture
+def client(tmp_path):
+    app, headers = application(tmp_path / "db")
+    with TestClient(app, headers=headers) as client:
+        yield client
+
+
+def wait(client, run):
+    from uuid import UUID
+
+    client.portal.call(client.app.state.discovery.wait, UUID(run))
+    return client.get(f"{RUNS}/{run}/status").json()["status"]
+
+
+def submit(client):
+    response = client.post(RUNS, json=BODY)
+    assert response.status_code == 202 and response.json()["status"] == "requested"
+    return response.json()["discovery_run_id"]
+
+
+def test_durable_flow(tmp_path):
+    path = tmp_path / "db"
+    provider = SimulatedProvider("one")
+    app, headers = application(path, provider)
+    with TestClient(app, headers=headers) as c:
+        assert c.get(ASSETS).json() == []
+        run = submit(c)
+        assert wait(c, run) == "success"
+        assert str(provider.runs[0].discovery_run_id) == run
+        assert not provider.runs[0].scope.active_discovery_enabled
+        asset = c.get(ASSETS).json()[0]
+        assert asset["name"] == "item"
+        run2 = submit(c)
+        assert wait(c, run2) == "success"
+    with TestClient(
+        create_app(Settings(database_path=path, api_token=headers["Authorization"].split()[1])),
+        headers=headers,
+    ) as c:
+        assert c.get(PROVIDERS).json() == []
+        assert c.get(BASE + "/inventory/summary").json() == {
+            "total": 1,
+            "by_status": {"unknown": 1},
+        }
+        url = ASSETS + "/" + asset["id"]
+        assert c.get(url).json()["id"] == asset["id"]
+        assert c.get(url + "/identifiers").json()[0]["value"] == "item"
+        history = c.get(url + "/observations").json()
+        assert [o["discovery_run_id"] for o in history] == [run2, run]
+        assert c.get(url + "/observations?limit=1&offset=1").json() == history[1:]
+        result = c.get(RUNS + "/" + run).json()
+        assert result["observation_ids"] == [history[1]["id"]]
+        assert result["errors"] == []
+        assert c.get(RUNS + "?provider_id=simulated&limit=1").json()[0]["discovery_run_id"] == run2
+        assert c.get(RUNS + "?provider_id=other").json() == []
+        assert c.get(RUNS + "/" + run + "/status").json()["status"] == "success"
+
+
+def test_filters(client):
+    assert wait(client, submit(client)) == "success"
+    assert len(client.get(ASSETS + "?asset_type=unknown&status=unknown&search=ITE").json()) == 1
+    for query in ["search=missing", "status=online", "asset_type=router", "offset=1"]:
+        assert client.get(ASSETS + "?" + query).json() == []
+
+
+@pytest.mark.parametrize(
+    "query", ["limit=101", "offset=-1", "limit=0", "asset_type=invalid", "search=" + "a" * 129]
+)
+def test_limits(client, query):
+    response = client.get(ASSETS + "?" + query)
+    assert response.status_code == 422 and response.json() == {"detail": "Invalid request"}
+
+
+def test_unknown(client):
+    for route in [
+        ASSETS + "/" + str(uuid4()),
+        RUNS + "/" + str(uuid4()),
+        PROVIDERS + "/simulated/no",
+    ]:
+        assert client.get(route).status_code == 404
+    assert client.post(RUNS, json={**BODY, "provider_id": "missing"}).status_code == 404
+
+
+def test_providers(client):
+    view = client.get(PROVIDERS).json()[0]
+    assert view["enabled"] and view["capabilities"] == ["hardware_inventory"]
+    url = PROVIDERS + "/simulated/one"
+    assert client.get(url).json() == view
+    assert client.get(url + "/health").json() == {"status": "healthy"}
+    assert "required_configuration" not in view
+
+
+def test_disabled(tmp_path):
+    app, headers = application(tmp_path / "db", enabled=False)
+    with TestClient(app, headers=headers) as c:
+        assert not c.get(PROVIDERS).json()[0]["enabled"]
+        assert c.post(RUNS, json=BODY).status_code == 403
+
+
+def test_authentication(tmp_path):
+    with TestClient(create_app(Settings(api_token=None, database_path=None))) as c:
+        assert c.get(ASSETS).status_code == 403
+        assert c.post(RUNS, json=BODY).status_code == 403
+        assert c.get(BASE + "/health").status_code == 200
+    app, _ = application(tmp_path / "db")
+    with TestClient(app) as c:
+        assert c.get(ASSETS).status_code == 401
+        assert c.post(RUNS, json=BODY, headers={"Authorization": "Bearer wrong"}).status_code == 401
+        assert c.get("/openapi.json").json()["paths"][RUNS]["post"]["security"]
+
+
+def test_scope_rejected(client):
+    response = client.post(RUNS, json={**BODY, "scope": {"secret": "sensitive"}})
+    assert response.status_code == 422 and "sensitive" not in response.text
+    assert client.post(RUNS + "?target=test", json=BODY).status_code == 422
+    assert client.get(RUNS).json() == []
+
+
+def test_busy_cancel(tmp_path):
+    provider = Controlled()
+    app, headers = application(tmp_path / "db", provider)
+    with TestClient(app, headers=headers) as c:
+        run = submit(c)
+        c.portal.call(asyncio.wait_for, provider.started.wait(), 1)
+        url = RUNS + "/" + run
+        assert c.get(url + "/status").json()["status"] == "running"
+        assert c.get(url).status_code == 409
+        assert c.post(RUNS, json=BODY).status_code == 409
+        assert c.post(url + "/cancel").status_code == 202
+        assert wait(c, run) == "cancelled"
+        assert c.post(url + "/cancel").status_code == 409
+
+
+def test_error_sanitization(tmp_path):
+    class Unavailable(SimulatedProvider):
+        async def discover(self, context):
+            result = await super().discover(context)
+            result.errors[0].message = "sensitive"
+            return result
+
+    app, headers = application(tmp_path / "db", Unavailable("one", available=False))
+    with TestClient(app, headers=headers) as c:
+        run = submit(c)
+        assert wait(c, run) == "failed"
+        result = c.get(RUNS + "/" + run)
+        assert "sensitive" not in result.text
+        assert result.json()["errors"][0]["code"] == "unavailable"
+        assert c.get(PROVIDERS + "/simulated/one/health").json() == {"status": "unavailable"}
+
+
+def test_persistence_failure(client):
+    client.portal.call(client.app.state.discovery.store.close)
+    response = client.get(ASSETS)
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Storage unavailable"}
+
+
+def test_untrusted_fields_excluded(tmp_path):
+    class Extra(SimulatedProvider):
+        async def discover(self, context):
+            result = await super().discover(context)
+            result.observations[0].attributes = {"private": "untrusted marker"}
+            return result
+
+    app, headers = application(tmp_path / "db", Extra("one"))
+    with TestClient(app, headers=headers) as c:
+        run = submit(c)
+        assert wait(c, run) == "success"
+        url = ASSETS + "/" + c.get(ASSETS).json()[0]["id"]
+        assert c.get(url + "/identifiers?offset=1").json() == []
+        for path in [ASSETS, url, url + "/observations", RUNS, RUNS + "/" + run]:
+            response = c.get(path)
+            assert response.status_code == 200
+            assert "untrusted marker" not in response.text
+            assert "attributes" not in response.text
+
+
+def test_no_cross_origin_execution(client):
+    response = client.options(
+        RUNS, headers={"Origin": "http://localhost:5173", "Access-Control-Request-Method": "POST"}
+    )
+    assert response.status_code == 400

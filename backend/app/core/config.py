@@ -1,7 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     )
 
     database_path: Path | None = None
+    api_token: SecretStr | None = None
     scheduling_enabled: bool = False
     provider_slots: int = Field(default=4, ge=1)
     app_name: str = "RogueSpyder Ops"

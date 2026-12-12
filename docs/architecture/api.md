@@ -1,0 +1,59 @@
+# Inventory and discovery API
+
+The application serves OpenAPI at /openapi.json and interactive schemas
+at /docs. All paths below use /api/v1. GET /health and GET / remain public
+(the latter is outside the prefix). New routes require an Authorization
+header with Bearer followed by a space and the external OPS_API_TOKEN.
+Unset or blank disables them. Generate a high-entropy secret and keep
+it server-side. This shared development credential grants all operations.
+
+Keep the service local. For production require TLS, authentication,
+per-user authorization, auditing, request size and rate limits. For Phase
+05H use an authenticated same-origin server proxy that checks permissions
+and CSRF before adding credentials. Never ship a token in frontend code.
+CORS still permits GET only. Render untrusted strings as text.
+See [storage](persistence.md) and [provider policies](discovery.md).
+
+| Method and path | Response |
+| --- | --- |
+| GET /inventory/summary | total and by_status counts for populated states |
+| GET /inventory/assets | Asset array ordered by UUID, filters asset_type, status, search |
+| GET /inventory/assets/{id} | UUID, name, type, status, first/last seen, manufacturer, model and OS |
+| GET /inventory/assets/{id}/identifiers | Type, value and nullable scope in evidence order |
+| GET /inventory/assets/{id}/observations | Newest first, observation ID, source IDs, run and asset IDs, timestamp, confidence, status and identifiers |
+| GET /discovery/providers | Registered instances sorted by provider and instance ID |
+| GET /discovery/providers/{provider_id}/{instance} | IDs, name, version, capabilities, modes, agentless and enabled flags |
+| GET /discovery/providers/{provider_id}/{instance}/health | Readiness status only |
+| POST /discovery/runs | Accept the two IDs below, no query or scope overrides |
+| GET /discovery/runs | Terminal summaries newest start first, optional provider_id filter |
+| GET /discovery/runs/{run}/status | Run UUID and job or terminal status |
+| GET /discovery/runs/{run} | Summary plus observation_ids and errors (code, occurred_at and retryable) |
+| POST /discovery/runs/{run}/cancel | Empty request, 202 with run UUID and cancelling if accepted |
+
+List responses are arrays. Use limit (1–100, default 50) and offset
+(0–1000000, default 0). Stop on a short page. Result detail applies the
+same page independently to both arrays, with observation_count and
+error_count totals. Concurrent updates can shift offsets. Search matches
+literal name substrings up to 128 characters with ASCII case folding.
+Use URL-safe provider IDs up to 128 characters.
+
+For example, GET /inventory/assets?search=fictional&limit=10 returns
+an empty array when unmatched. POST /discovery/runs with JSON
+
+    {"provider_id":"simulated","provider_instance_id":"demo"}
+
+returns 202 for a registered, enabled instance
+
+    {"discovery_run_id":"00000000-0000-4000-8000-000000000001","status":"requested"}
+
+Poll status with backoff through requested, running and saving. Fetch
+detail on success, partial, failed, cancelled or skipped. Refresh inventory
+after success or partial. A provider outage can return a failed run with
+an unavailable error. storage_failed means no durable result is available.
+In-flight state and cancellation are process-local.
+
+Errors use a detail string, for example HTTP 409 with
+`{"detail":"Instance busy"}`. Handle 401 missing/invalid bearer, 403 disabled,
+404 unknown resource, 409 busy/pending/too late, 422 invalid input,
+500 internal failure and 503 unavailable storage. Never parse diagnostics
+for control flow.
