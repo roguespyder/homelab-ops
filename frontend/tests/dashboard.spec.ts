@@ -173,6 +173,7 @@ test('health, enablement, single submission, cancellation and result', async ({
     .getByText('Start discovery')
     .first()
     .evaluate((b) => {
+      if (!(b instanceof HTMLButtonElement)) throw new Error('Expected button')
       b.click()
       b.click()
     })
@@ -235,7 +236,12 @@ test('proxy denies untrusted origins, hosts, scope, methods, disabled access and
     { 'X-Ops': '1' },
   ]) {
     expect(
-      (await request.post(url, { headers: bad as Record<string,string>, data: provider })).status(),
+      (
+        await request.post(url, {
+          headers: bad as Record<string, string>,
+          data: provider,
+        })
+      ).status(),
     ).toBe(403)
   }
   expect(

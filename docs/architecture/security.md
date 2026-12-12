@@ -184,3 +184,9 @@ This document establishes target security requirements.
 Authentication, authorization, secret management,
 audit persistence, and production hardening remain
 subject to subsequent implementation milestones.
+
+For the implemented [development boundary](frontend.md), trust only
+local users and processes. The server adds a shared bearer token to a
+fixed set of operations. Never publish either listener. Simulation uses
+the same authorization checks. Production needs independent browser
+identity, authorization, CSRF protection, TLS, auditing and secret rotation.

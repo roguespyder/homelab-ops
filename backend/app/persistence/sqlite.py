@@ -158,20 +158,45 @@ class _Session:
         return [_decode(DiscoveryResult, row) for row in rows]
 
 
+# SQLite header marker prevents accidental reuse in either direction.
+_DEMO_ID = 0x5253444D
+
+
 class SQLiteStore:
-    def __init__(self, path: Path | None = None):
+    def __init__(self, path: Path | None = None, *, demo: bool = False):
+        self._demo = demo
         self._path = path
         self._worker = ThreadPoolExecutor(max_workers=1)
         self._db: sqlite3.Connection | None = None
         self._closed = False
 
     def _run[T](self, operation: Callable[[Repositories], T]) -> T:
+        new_demo = False
         if self._db is None:
+            if self._demo:
+                if self._path is None:
+                    new_demo = True
+                else:
+                    if self._path.is_symlink() or str(self._path) == ":memory:":
+                        raise ValueError("Invalid demonstration path")
+                    try:
+                        self._path.touch(mode=0o600, exist_ok=False)
+                        new_demo = True
+                    except FileExistsError:
+                        if not self._path.is_file():
+                            raise ValueError("Invalid demonstration path") from None
             self._db = sqlite3.connect(self._path or ":memory:")
             self._db.execute("PRAGMA foreign_keys=ON")
         with self._db as db:
             db.execute("BEGIN IMMEDIATE")
             version = db.execute("PRAGMA user_version").fetchone()[0]
+            marker = db.execute("PRAGMA application_id").fetchone()[0]
+            if self._demo and new_demo and not version and not marker:
+                if db.execute("SELECT 1 FROM sqlite_schema").fetchone():
+                    raise ValueError("Expected empty demonstration storage")
+                db.execute(f"PRAGMA application_id={_DEMO_ID}")
+            elif marker != (_DEMO_ID if self._demo else 0):
+                raise ValueError("Inventory storage mode mismatch")
             if version == 0:
                 for statement in _SCHEMA:
                     db.execute(statement)
