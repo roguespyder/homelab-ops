@@ -2,16 +2,34 @@
 
 React Router renders Overview, Assets, Discovery and Run history in the
 existing Tailwind shell. Other integration pages remain placeholders.
-Overview shows the [API](api.md) summary, first 100 provider instances
-and five recent outcomes. Type totals, descriptions and diagnostic
-messages aren't in the API. Use Apply filters to search, then select an
-asset for reconciled attributes, identifiers and historical evidence.
+Mark future routes Planned and describe unavailable actions. Use local
+Lucide icons, navy surfaces, cyan actions, visible keyboard focus and text
+alongside status colors. Respect reduced motion. Reuse Heading, Panel,
+MetricCard, Badge, DeviceIcon, Table, Pager and Technical. Give table cells
+matching data-column labels for stacked layouts through 900 px. Keep long
+evidence wrappable and use React text nodes.
 
-React Query keys reads by path and filters. Lists request five rows plus
-one lookahead. The shared fetch client aborts stale reads and times out
-after five seconds. Zod validates JSON at runtime because TypeScript
-alone cannot validate untrusted data. Errors show safe local messages.
-Refresh explicitly after a failure. Health checks for providers are manual.
+Use display.ts and Time for local calendar dates, relative activity and
+durations in milliseconds, seconds or minutes. Hover or focus for precise
+UTC. Use asset names and provider names with execution times. Missing or
+UUID-only asset names use a short hint. History falls back to the provider
+key when metadata is unavailable. Technical details retain copyable full
+IDs and scopes. Only full IDs belong in routes, keys and requests.
+
+Overview shows global [API](api.md) counts and up to five recent outcomes.
+Apply filters submits a name substring, type, status and global order.
+Inventory uses filtered totals and 10, 25 (default), 50 or 100 rows.
+Other lists request five rows plus one lookahead. Concurrent changes can
+shift pages. Return to the first page if a refresh empties a later page.
+
+React Query keys reads by path and filters. Zod checks responses. The
+fetch client cancels obsolete reads and times out after five seconds.
+Overview and inventory share a read interval (off by default, 15, 30
+or 60 seconds). Each panel shows its last successful refresh. Hidden
+tabs pause intervals and errors require manual refresh. Only interval,
+row count and sidebar preferences use local storage. API connectivity
+retains its separate ten-second check. Provider health remains manual.
+Schedules and in-flight timing are unavailable through the API.
 
 Start discovery sends only an enabled provider identity. A 202 opens
 the run page. It polls every 1.5 seconds for up to two minutes while

@@ -25,6 +25,7 @@ interface SidebarProps {
   onCloseMobile: () => void
 }
 
+const live = new Set(['/', '/assets', '/discovery', '/history'])
 const navigation = [
   {
     label: 'Operations',
@@ -72,6 +73,7 @@ export function Sidebar({
       {mobileOpen && (
         <button
           type="button"
+          tabIndex={-1}
           aria-label="Close navigation"
           className="fixed inset-0 z-30 bg-black/60 lg:hidden"
           onClick={onCloseMobile}
@@ -84,7 +86,9 @@ export function Sidebar({
           'border-r border-ops-border bg-ops-sidebar',
           'transition-[width,transform] duration-200',
           'lg:sticky lg:top-0 lg:h-screen lg:translate-x-0',
-          mobileOpen ? 'translate-x-0' : '-translate-x-full',
+          mobileOpen
+            ? 'translate-x-0'
+            : 'invisible lg:visible -translate-x-full',
           collapsed ? 'w-64 lg:w-18' : 'w-64',
         ].join(' ')}
       >
@@ -104,6 +108,7 @@ export function Sidebar({
           <button
             type="button"
             onClick={onCloseMobile}
+            id="close-sidebar"
             aria-label="Close sidebar"
             className="ml-auto text-ops-muted lg:hidden"
           >
@@ -113,7 +118,7 @@ export function Sidebar({
 
         <nav
           aria-label="Main navigation"
-          className="flex-1 space-y-6 overflow-y-auto px-3 py-5"
+          className="flex-1 space-y-4 overflow-y-auto px-3 py-5"
         >
           {navigation.map((group) => (
             <div key={group.label}>
@@ -133,11 +138,12 @@ export function Sidebar({
                     key={path}
                     to={path}
                     end={path === '/'}
-                    title={label}
+                    aria-label={live.has(path) ? label : label + ' Planned'}
+                    title={live.has(path) ? label : label + ' · Planned'}
                     onClick={onCloseMobile}
                     className={({ isActive }) =>
                       [
-                        'flex items-center gap-3 rounded-lg px-3 py-2.5',
+                        'flex items-center gap-3 rounded-lg px-3 py-2',
                         'text-sm transition-colors',
                         isActive
                           ? 'bg-cyan-500/10 text-ops-accent'
@@ -149,6 +155,16 @@ export function Sidebar({
                     <span className={collapsed ? 'lg:hidden' : ''}>
                       {label}
                     </span>
+                    {!live.has(path) && (
+                      <span
+                        className={
+                          'ml-auto text-[11px] text-slate-400 ' +
+                          (collapsed ? 'lg:hidden' : '')
+                        }
+                      >
+                        Planned
+                      </span>
+                    )}
                   </NavLink>
                 ))}
               </div>

@@ -17,21 +17,29 @@ See [storage](persistence.md) and [provider policies](discovery.md).
 
 | Method and path | Response |
 | --- | --- |
-| GET /inventory/summary | total and by_status counts for populated states |
+| GET /inventory/summary | total, by_status, by_type and provider instance counts registered and enabled |
 | GET /inventory/assets | Asset array ordered by UUID, filters asset_type, status, search |
 | GET /inventory/assets/{id} | UUID, name, type, status, first/last seen, manufacturer, model and OS |
 | GET /inventory/assets/{id}/identifiers | Type, value and nullable scope in evidence order |
 | GET /inventory/assets/{id}/observations | Newest first, observation ID, source IDs, run and asset IDs, timestamp, confidence, status and identifiers |
 | GET /discovery/providers | Registered instances sorted by provider and instance ID |
-| GET /discovery/providers/{provider_id}/{instance} | IDs, name, version, capabilities, modes, agentless and enabled flags |
-| GET /discovery/providers/{provider_id}/{instance}/health | Readiness status only |
+| GET /discovery/providers/{provider_id}/{instance} | IDs, name, nullable description, version, capabilities, modes, agentless and enabled flags |
+| GET /discovery/providers/{provider_id}/{instance}/health | Status, nullable checked_at and latency_ms |
 | POST /discovery/runs | Accept the two IDs below, no query or scope overrides |
 | GET /discovery/runs | Terminal summaries newest start first, optional provider_id filter |
 | GET /discovery/runs/{run}/status | Run UUID and job or terminal status |
 | GET /discovery/runs/{run} | Summary plus observation_ids and errors (code, occurred_at and retryable) |
 | POST /discovery/runs/{run}/cancel | Empty request, 202 with run UUID and cancelling if accepted |
 
-List responses are arrays. Use limit (1–100, default 50) and offset
+Provider descriptions are limited to reviewed built-in copy. Health omits
+messages and exceptions, and drops latency outside 0–3600000 ms. Run
+summaries, details and observations include nullable provider_name from
+the current registry. Original provenance remains authoritative.
+
+GET /inventory/assets accepts sort (id, name, type, status) and direction
+(asc or desc). Defaults are id and asc. Ties use ascending UUID. Name
+order uses SQLite NOCASE. Opt into paged=true for items and filtered
+total from one transaction. List responses otherwise remain arrays. Use limit (1–100, default 50) and offset
 (0–1000000, default 0). Stop on a short page. Result detail applies the
 same page independently to both arrays, with observation_count and
 error_count totals. Concurrent updates can shift offsets. Search matches

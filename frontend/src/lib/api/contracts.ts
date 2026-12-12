@@ -93,6 +93,9 @@ const text = z.string()
 export const Summary = z.object({
   total: count,
   by_status: z.partialRecord(AssetStatus, count),
+  by_type: z.partialRecord(AssetType, count),
+  registered: count,
+  enabled: count,
 })
 export const Asset = z.object({
   id,
@@ -105,6 +108,10 @@ export const Asset = z.object({
   model: text.nullable(),
   operating_system: text.nullable(),
 })
+export const AssetPage = z.object({
+  items: Asset.array().max(100),
+  total: count,
+})
 export const Identifier = z.object({
   identifier_type: IdentifierType,
   value: text,
@@ -116,6 +123,7 @@ export const RequestBody = z.object({
 })
 export type ProviderKey = z.infer<typeof RequestBody>
 export const Observation = RequestBody.extend({
+  provider_name: text.nullish(),
   id,
   asset_id: id.nullable(),
   discovery_run_id: id.nullable(),
@@ -125,6 +133,7 @@ export const Observation = RequestBody.extend({
   identifiers: Identifier.array(),
 })
 export const Provider = RequestBody.extend({
+  description: text.nullish(),
   name: text,
   version: text,
   enabled: z.boolean(),
@@ -132,7 +141,11 @@ export const Provider = RequestBody.extend({
   capabilities: DiscoveryCapability.array(),
   discovery_modes: DiscoveryMode.array(),
 })
-export const Health = z.object({ status: ProviderHealthStatus })
+export const Health = z.object({
+  status: ProviderHealthStatus,
+  checked_at: time.nullish(),
+  latency_ms: z.number().min(0).max(3600000).nullish(),
+})
 export const State = z.object({
   discovery_run_id: id,
   status: z.union([
@@ -141,6 +154,7 @@ export const State = z.object({
   ]),
 })
 export const Run = RequestBody.extend({
+  provider_name: text.nullish(),
   discovery_run_id: id,
   status: DiscoveryRunStatus,
   started_at: time,

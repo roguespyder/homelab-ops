@@ -7,18 +7,13 @@ export function PendingPage({ title }: { title: string }) {
       <h1 className="text-3xl font-bold">{title}</h1>
 
       <div className="rounded-xl border border-ops-border bg-ops-surface p-12 text-center">
-        <Construction
-          size={36}
-          className="mx-auto mb-4 text-ops-muted"
-        />
+        <Construction size={36} className="mx-auto mb-4 text-ops-muted" />
 
-        <h2 className="text-lg font-semibold">
-          Feature not yet implemented
-        </h2>
+        <h2 className="text-lg font-semibold">Planned integration</h2>
 
         <p className="mt-2 text-sm text-ops-muted">
-          This module will become available in a subsequent
-          development milestone.
+          The {title} workspace is planned. No live data or actions are
+          available here.
         </p>
 
         <Link

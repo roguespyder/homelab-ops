@@ -47,7 +47,13 @@ test.beforeEach(async () => {
       service: 'test',
       timestamp: time,
     },
-    'inventory/summary': { total: 12, by_status: { online: 12 } },
+    'inventory/summary': {
+      total: 12,
+      by_type: { router: 12 },
+      enabled: 1,
+      registered: 2,
+      by_status: { online: 12 },
+    },
     'discovery/providers': [
       metadata,
       { ...metadata, provider_instance_id: 'two', enabled: false },
@@ -84,7 +90,14 @@ test.beforeEach(async () => {
           status: posts.length === 2 ? 'cancelled' : 'running',
           discovery_run_id: id,
         }
-      } else if (req.url!.includes('offset=5')) data = []
+      } else if (route === 'inventory/assets' && Array.isArray(data)) {
+        const params = new URL(req.url!, base).searchParams
+        const offset = Number(params.get('offset'))
+        data = {
+          items: data.slice(offset, offset + Number(params.get('limit'))),
+          total: data.length,
+        }
+      }
       if (typeof data === 'number') {
         res.writeHead(data)
         res.end(token)
@@ -110,7 +123,7 @@ test('summary, connectivity and empty inventory', async ({ page }) => {
   await expect(page.getByText('No records found.')).toBeVisible()
 })
 test('filters, pagination and escaped evidence', async ({ page }) => {
-  fixtures['inventory/assets'] = Array.from({ length: 6 }, (_, i) => ({
+  fixtures['inventory/assets'] = Array.from({ length: 26 }, (_, i) => ({
     ...asset,
     id: i ? randomUUID() : id,
   }))
@@ -133,13 +146,13 @@ test('filters, pagination and escaped evidence', async ({ page }) => {
   ]
   await page.goto(base + '/assets')
   await page.getByLabel('Search assets').fill('a & b')
-  await page.getByLabel('asset_type').selectOption('router')
-  await page.getByLabel('status', { exact: true }).selectOption('online')
+  await page.getByLabel('Asset type').selectOption('router')
+  await page.getByLabel('Status', { exact: true }).selectOption('online')
   const request = page.waitForRequest((r) =>
     r
       .url()
       .includes(
-        'limit=6&offset=0&search=a+%26+b&asset_type=router&status=online',
+        'limit=25&offset=0&paged=true&sort=name&direction=asc&search=a+%26+b&asset_type=router&status=online',
       ),
   )
   await page.getByText('Apply filters').click()
@@ -148,8 +161,11 @@ test('filters, pagination and escaped evidence', async ({ page }) => {
   await expect(page.getByText('Page 2', { exact: false })).toBeVisible()
   await page.getByText('Previous').click()
   await page.getByText(asset.name).first().click()
-  await expect(page.getByText('fixture / one', { exact: false })).toBeVisible()
-  await expect(page.getByText('hostname', { exact: false })).toBeVisible()
+  await page.locator('.timeline summary').click()
+  await expect(page.locator('.timeline code')).toContainText(['fixture', 'one'])
+  await expect(
+    page.getByText('Hostname', { exact: true }).first(),
+  ).toBeVisible()
 })
 test('health, enablement, single submission, cancellation and result', async ({
   page,
@@ -168,7 +184,7 @@ test('health, enablement, single submission, cancellation and result', async ({
   await page.goto(base + '/discovery')
   await expect(page.getByText('Start discovery').last()).toBeDisabled()
   await page.getByText('Check health').first().click()
-  await expect(page.getByText('healthy', { exact: true })).toBeVisible()
+  await expect(page.getByText('Healthy', { exact: true })).toBeVisible()
   await page
     .getByText('Start discovery')
     .first()
@@ -204,7 +220,7 @@ test('late search cannot replace newer results', async ({ page }) => {
   const gate = new Promise<void>((resolve) => (release = resolve))
   await page.route('**/inventory/assets?*search=old', async (route) => {
     await gate
-    await route.fulfill({ json: [asset] })
+    await route.fulfill({ json: { items: [asset], total: 1 } })
   })
   await page.goto(base + '/assets?search=old')
   await page.getByText('Reset').click()
@@ -267,4 +283,93 @@ test('proxy denies untrusted origins, hosts, scope, methods, disabled access and
       })
     ).status(),
   ).toBe(403)
+})
+
+test('exact boundaries, maximum size, sorting and refresh after shrink', async ({
+  page,
+}) => {
+  fixtures['inventory/assets'] = Array.from({ length: 100 }, () => ({
+    ...asset,
+    id: randomUUID(),
+  }))
+  await page.goto(base + '/assets')
+  await expect(page.getByLabel('Rows')).toHaveValue('25')
+  await page.getByLabel('Rows').selectOption('10')
+  await expect(page.locator('tbody tr')).toHaveCount(10)
+  await page.getByText('Next').click()
+  await expect(page.getByText('Page 2')).toBeVisible()
+  await page.getByLabel('Rows').selectOption('50')
+  await expect(page.getByText('Page 1')).toBeVisible()
+  await page.getByText('Next').click()
+  await expect(page.getByText('Next')).toBeDisabled()
+  await expect(page.locator('tbody tr')).toHaveCount(50)
+  const max = page.waitForRequest((r) => r.url().includes('limit=100&offset=0'))
+  await page.getByLabel('Rows').selectOption('100')
+  await max
+  await expect(page.locator('tbody tr')).toHaveCount(100)
+  await expect(page.getByText('Next')).toBeDisabled()
+  await page.getByLabel('Sort by').selectOption('type-desc')
+  const sorted = page.waitForRequest((r) =>
+    r.url().includes('sort=type&direction=desc'),
+  )
+  await page.getByText('Apply filters').click()
+  await sorted
+  await page.getByLabel('Rows').selectOption('25')
+  await page.getByText('Next').click()
+  await expect(page.getByText('Page 2')).toBeVisible()
+  fixtures['inventory/assets'] = [asset]
+  await page.getByLabel('Refresh Assets').click()
+  await page.getByText(/Return to first page/).click()
+  await expect(page.locator('tbody tr')).toHaveCount(1)
+})
+test('read intervals persist, stop on navigation and pause after authorization failure', async ({
+  page,
+}) => {
+  await page.clock.install()
+  let reads = 0
+  page.on('request', (r) => {
+    if (r.url().includes('/inventory/assets?')) reads++
+  })
+  await page.goto(base + '/assets')
+  await expect(page.getByText('No records found.')).toBeVisible()
+  await expect(page.getByLabel('Auto refresh')).toHaveValue('0')
+  await page.getByLabel('Auto refresh').selectOption('15')
+  await page.clock.fastForward(16000)
+  await expect.poll(() => reads).toBe(2)
+  await page.getByRole('link', { name: 'Discovery', exact: true }).click()
+  await page.clock.fastForward(31000)
+  expect(reads).toBe(2)
+  fixtures['inventory/assets'] = 401
+  await page.getByRole('link', { name: 'Assets', exact: true }).click()
+  await expect(page.getByRole('alert')).toHaveText('Authentication required')
+  await expect(page.getByLabel('Auto refresh')).toHaveValue('15')
+  await page.clock.fastForward(31000)
+  expect(reads).toBe(3)
+  expect(posts).toEqual([])
+})
+test('loading, unnamed device and long provider text on mobile', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  let release!: () => void
+  const gate = new Promise<void>((r) => (release = r))
+  await page.route('**/inventory/assets?*', async (route) => {
+    await gate
+    await route.fulfill({ json: { items: [{ ...asset, name: id }], total: 1 } })
+  })
+  await page.goto(base + '/assets')
+  await expect(page.getByText('Loading…')).toBeVisible()
+  release()
+  await expect(
+    page.getByText('Unnamed device · ' + id.slice(0, 8)),
+  ).toBeVisible()
+  await expect(page.locator('tbody')).not.toContainText(id)
+  fixtures['discovery/providers'] = [
+    { ...metadata, name: '<script>' + 'x'.repeat(500) },
+  ]
+  await page.goto(base + '/discovery')
+  await expect(page.getByText(/<script>/)).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  )
 })

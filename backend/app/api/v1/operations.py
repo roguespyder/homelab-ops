@@ -1,5 +1,5 @@
 import secrets
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -9,8 +9,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.discovery.execution import DiscoveryErrorCode, DiscoveryResult, DiscoveryRunStatus
 from app.discovery.models import DiscoveryCapability, DiscoveryMode, ProviderHealthStatus
+from app.discovery.providers.demo import DemoProvider
 from app.discovery.service import Busy, DiscoveryService, Key
 from app.domain.assets import AssetIdentifier, AssetStatus, AssetType
+from app.persistence.contracts import Sort
 
 
 class Error(BaseModel):
@@ -73,7 +75,13 @@ class AssetView(View):
     operating_system: str | None
 
 
+class AssetPage(BaseModel):
+    items: list[AssetView]
+    total: int
+
+
 class ObservationView(View):
+    provider_name: str | None = None
     id: UUID
     provider_id: str
     provider_instance_id: str
@@ -87,10 +95,14 @@ class ObservationView(View):
 
 class Summary(BaseModel):
     total: int
+    by_type: dict[AssetType, int]
+    registered: int
+    enabled: int
     by_status: dict[AssetStatus, int]
 
 
 class ProviderView(BaseModel):
+    description: str | None
     provider_id: str
     provider_instance_id: str
     name: str
@@ -103,6 +115,8 @@ class ProviderView(BaseModel):
 
 class Health(BaseModel):
     status: ProviderHealthStatus
+    checked_at: datetime | None = None
+    latency_ms: float | None = None
 
 
 class RunRequest(BaseModel):
@@ -118,6 +132,7 @@ class Problem(View):
 
 
 class RunView(View):
+    provider_name: str | None = None
     discovery_run_id: UUID
     provider_id: str
     provider_instance_id: str
@@ -157,21 +172,55 @@ async def assets(
     asset_type: AssetType | None = None,
     status: AssetStatus | None = None,
     search: Annotated[str, Query(max_length=128)] = "",
+    sort: Sort = "id",
+    direction: Literal["asc", "desc"] = "asc",
+    paged: bool = False,
     limit: Limit = 50,
     offset: Offset = 0,
-) -> list[AssetView]:
-    return await read(
-        service,
-        lambda r: r.assets(
-            kind=asset_type, status=status, search=search, limit=limit, offset=offset
-        ),
-    )
+) -> list[AssetView] | AssetPage:
+    def select(r):
+        items = r.assets(
+            kind=asset_type,
+            status=status,
+            search=search,
+            sort=sort,
+            descending=direction == "desc",
+            limit=limit,
+            offset=offset,
+        )
+        if not paged:
+            return items
+        return AssetPage(
+            items=[AssetView.model_validate(a) for a in items],
+            total=r.asset_count(asset_type, status, search),
+        )
+
+    return await read(service, select)
 
 
 @router.get("/inventory/summary")
 async def summary(service: Service) -> Summary:
-    counts = await read(service, lambda r: r.summary())
-    return Summary(total=sum(counts.values()), by_status=counts)
+    counts, types = await read(service, lambda r: (r.summary(), r.type_counts()))
+    instances = service.registry.list_providers()
+    return Summary(
+        total=sum(counts.values()),
+        by_status=counts,
+        by_type=types,
+        registered=len(instances),
+        enabled=sum(
+            service.enabled((p.metadata.provider_id, p.provider_instance_id)) for p in instances
+        ),
+    )
+
+
+def named(service: DiscoveryService, view: RunView | ObservationView):
+    try:
+        view.provider_name = service.registry.get(
+            view.provider_id, view.provider_instance_id
+        ).metadata.name
+    except (KeyError, ValueError):
+        pass
+    return view
 
 
 @router.get("/inventory/assets/{asset_id}")
@@ -190,23 +239,27 @@ async def identifiers(
 async def observations(
     service: Service, asset_id: UUID, limit: Limit = 50, offset: Offset = 0
 ) -> list[ObservationView]:
-    return await read(
+    rows = await read(
         service,
         lambda r: (
             r.observations(asset_id, limit=limit, offset=offset) if r.asset(asset_id) else None
         ),
     )
+    return [named(service, ObservationView.model_validate(o)) for o in rows]
 
 
 def describe(service: DiscoveryService, key: Key) -> ProviderView:
     try:
-        meta = service.registry.get(*key).metadata
+        instance = service.registry.get(*key)
+        meta = instance.metadata
     except (KeyError, ValueError):
         raise HTTPException(404, "Unknown provider") from None
     return ProviderView(
         provider_id=key[0],
         provider_instance_id=key[1],
         name=meta.name,
+        # Publish only reviewed static copy. Third-party metadata can include secrets.
+        description=DemoProvider.metadata.description if type(instance) is DemoProvider else None,
         version=meta.version,
         capabilities=sorted(meta.capabilities),
         discovery_modes=sorted(meta.discovery_modes),
@@ -232,7 +285,13 @@ async def provider(service: Service, provider_id: Identity, instance: Identity) 
 async def health(service: Service, provider_id: Identity, instance: Identity) -> Health:
     key = provider_id, instance
     describe(service, key)
-    return Health(status=await service.health(key))
+    state, report = await service.health_details(key)
+    latency = report.latency_ms if report else None
+    return Health(
+        status=state,
+        checked_at=report.checked_at.astimezone(UTC) if report else None,
+        latency_ms=latency if latency is not None and 0 <= latency <= 3_600_000 else None,
+    )
 
 
 @router.post("/discovery/runs", status_code=202)
@@ -254,7 +313,9 @@ async def submit(service: Service, body: RunRequest, request: Request) -> State:
 async def runs(
     service: Service, provider_id: Identity | None = None, limit: Limit = 50, offset: Offset = 0
 ) -> list[RunView]:
-    return await read(service, lambda r: r.results(provider_id, limit=limit, offset=offset))
+    rows = await read(service, lambda r: r.results(provider_id, limit=limit, offset=offset))
+
+    return [named(service, RunView.model_validate(r)) for r in rows]
 
 
 @router.get("/discovery/runs/{run}/status")
@@ -273,7 +334,7 @@ async def result(service: Service, run: UUID, limit: Limit = 50, offset: Offset 
         raise HTTPException(409, "Result pending")
     stored: DiscoveryResult = await read(service, lambda r: r.result(run))
     return RunDetail(
-        **RunView.model_validate(stored).model_dump(),
+        **named(service, RunView.model_validate(stored)).model_dump(),
         errors=[Problem.model_validate(e) for e in stored.errors[offset : offset + limit]],
         observation_ids=[o.id for o in stored.observations[offset : offset + limit]],
     )

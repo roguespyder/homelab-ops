@@ -31,14 +31,7 @@ export function cancel(id: string) {
   return request(State, '/discovery/runs/' + id + '/cancel', { method: 'POST' })
 }
 export const size = 5
-export function page(path: string, index: number, filters = '') {
+export function page(path: string, index: number) {
   const params: Pagination = { limit: size + 1, offset: index * size }
-  return (
-    path +
-    '?limit=' +
-    params.limit +
-    '&offset=' +
-    params.offset +
-    (filters ? '&' + filters : '')
-  )
+  return path + '?limit=' + params.limit + '&offset=' + params.offset
 }

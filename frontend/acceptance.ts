@@ -111,7 +111,42 @@ test('manual discovery reconciles six assets and survives restart', async (t) =>
     expect(await get('inventory/assets')).toEqual([])
     const browser = await chromium.launch()
     try {
-      const page = await browser.newPage()
+      const page = await browser.newPage({
+        viewport: { width: 1440, height: 900 },
+        permissions: ['clipboard-read', 'clipboard-write'],
+      })
+      const shot = async (name: string) => {
+        if (process.env.OPS_SCREENSHOTS)
+          await page.screenshot({
+            path: join(process.env.OPS_SCREENSHOTS, name + '.png'),
+            fullPage: true,
+          })
+      }
+      const layout = async () => {
+        for (const [width, height] of [
+          [1920, 1080],
+          [1280, 800],
+          [768, 1024],
+          [390, 844],
+          [1440, 900],
+        ]) {
+          await page.setViewportSize({ width, height })
+          await page.evaluate(() =>
+            Promise.all(
+              document
+                .getAnimations()
+                .filter((a) => a instanceof CSSTransition)
+                .map((a) => a.finished.catch(() => {})),
+            ),
+          )
+          expect(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+            page.url() + ' ' + width,
+          ).toBe(true)
+        }
+      }
       page.setDefaultTimeout(5000)
       let leaked = false
       page.on('request', (req) => {
@@ -131,7 +166,12 @@ test('manual discovery reconciles six assets and survives restart', async (t) =>
           .click()
         await expect(page.getByText('Simulated inventory')).toBeVisible()
         await page.getByText('Check health').click()
-        await expect(page.getByText('healthy', { exact: true })).toBeVisible()
+        await expect(page.getByText('Healthy', { exact: true })).toBeVisible()
+        await expect(
+          page.getByText('Hardware inventory, Service discovery'),
+        ).toBeVisible()
+        await layout()
+        await shot('providers')
         const accepted = page.waitForResponse(
           (r) => r.request().method() === 'POST',
         )
@@ -139,34 +179,92 @@ test('manual discovery reconciles six assets and survives restart', async (t) =>
         const res = await accepted
         expect(res.status()).toBe(202)
         expect((await res.json()).status).toBe('requested')
-        await expect(page.getByText('running', { exact: true })).toBeVisible()
+        await expect(page.getByText('Running', { exact: true })).toBeVisible()
         await expect(
           page.getByRole('heading', { name: 'Terminal result' }),
         ).toBeVisible()
         await expect(
-          page.getByText('success', { exact: true }).first(),
+          page.getByText('Success', { exact: true }).first(),
         ).toBeVisible()
       }
       await run()
+      await expect(page.getByText('Simulated inventory')).toBeVisible()
+      await layout()
+      await shot('execution')
+      await page.locator('summary').first().click()
+      await expect(
+        page.getByText(page.url().split('/').pop()!, { exact: true }),
+      ).toBeVisible()
+      await expect(page.getByLabel('Copy Execution UUID')).toBeVisible()
       const identities = async () =>
         (await get('inventory/assets')).map((a: { id: string }) => a.id)
       const ids = await identities()
       expect(ids).toHaveLength(6)
       await page.getByText('Overview').click()
       await expect(page.getByText(/6 online/)).toBeVisible()
-      await page.getByText('Browse assets').click()
-      await expect(page.locator('tbody tr')).toHaveCount(5)
-      await page.getByText('Next').click()
+      await expect(page.locator('.composition strong')).toHaveText(
+        Array(6).fill('1'),
+      )
+      await expect(
+        page.getByRole('link', { name: 'Network Planned' }),
+      ).toBeVisible()
       await expect(page.locator('tbody tr')).toHaveCount(1)
+      await layout()
+      await shot('overview')
+      await page.getByText('Browse assets').click()
+      await expect(page.locator('tbody tr')).toHaveCount(6)
+      await expect(page.locator('tbody')).not.toContainText(
+        /[a-f0-9]{8}-[a-f0-9]{4}-/,
+      )
+      await layout()
+      await shot('inventory')
+      await page.getByLabel('Rows').selectOption('100')
+      await expect(page.getByText('Next')).toBeDisabled()
       await page.getByLabel('Search assets').fill('Gateway')
-      await page.getByLabel('asset_type').selectOption('router')
-      await page.getByLabel('status', { exact: true }).selectOption('online')
+      await page.getByLabel('Asset type').selectOption('router')
+      await page.getByLabel('Status', { exact: true }).selectOption('online')
       await page.getByText('Apply filters').click()
+      await expect(page.locator('tbody tr')).toHaveCount(1)
       await page.getByText('Simulated Gateway').click()
-      await expect(page.getByText(/simulated \/ example/)).toBeVisible()
-      await expect(page.getByText(/demo-v1/)).toBeVisible()
+      await expect(
+        page.getByRole('heading', { name: 'Simulated Gateway' }),
+      ).toBeVisible()
+      await expect(page.locator('.timeline')).toHaveCount(1)
+      await layout()
+      await shot('asset')
+      await page.locator('summary').first().click()
+      const selected = page.url().split('/').pop()!
+      expect(ids).toContain(selected)
+      await expect(page.getByText(selected, { exact: true })).toBeVisible()
+      await page.getByRole('button', { name: 'Copy Asset UUID' }).click()
+      await expect(page.getByText('Copied')).toBeVisible()
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+        selected,
+      )
+      await page.locator('summary').nth(1).click()
+      await expect(page.getByText(/demo-v1/).first()).toBeVisible()
+      await page.locator('.timeline summary').click()
+      await expect(page.locator('.timeline code')).toContainText([
+        'simulated',
+        'example',
+      ])
+      await layout()
       await run()
       expect(await identities()).toEqual(ids)
+      await page.getByRole('link', { name: 'Run history' }).first().click()
+      await expect(page.locator('tbody tr')).toHaveCount(2)
+      await expect(page.locator('tbody')).not.toContainText(
+        /[a-f0-9]{8}-[a-f0-9]{4}-/,
+      )
+      await expect(page.locator('tbody a').first()).toContainText(
+        'Simulated inventory',
+      )
+      await layout()
+      await shot('history')
+      await page.locator('tbody a').first().click()
+      await expect(
+        page.getByRole('heading', { name: 'Terminal result' }),
+      ).toBeVisible()
       await page.getByRole('link', { name: 'Run history' }).first().click()
       await expect(page.locator('tbody tr')).toHaveCount(2)
       await stop()
@@ -186,7 +284,34 @@ test('manual discovery reconciles six assets and survives restart', async (t) =>
         ).toHaveLength(2)
       await page.setViewportSize({ width: 390, height: 844 })
       await page.goto(base + '/assets/' + ids[0])
-      await expect(page.getByText(/simulated \/ example/)).toHaveCount(2)
+      await expect(page.locator('.timeline strong')).toHaveText([
+        'Simulated inventory',
+        'Simulated inventory',
+      ])
+      await shot('mobile')
+      for (const entry of await page.locator('.timeline').all()) {
+        await entry.locator('summary').click()
+        await expect(entry.locator('code')).toContainText([
+          'simulated',
+          'example',
+        ])
+      }
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true)
+      await page.getByRole('button', { name: 'Open navigation' }).click()
+      await expect(
+        page.getByRole('button', { name: 'Close sidebar' }),
+      ).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(
+        page.getByRole('button', { name: 'Open navigation' }),
+      ).toBeFocused()
+      await page.getByRole('button', { name: 'Open navigation' }).click()
+      await page.getByRole('link', { name: 'Overview' }).click()
+      await expect(page.getByText(/6 online/)).toBeVisible()
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= window.innerWidth,

@@ -77,6 +77,9 @@ def test_durable_flow(tmp_path):
         assert c.get(BASE + "/inventory/summary").json() == {
             "total": 1,
             "by_status": {"unknown": 1},
+            "by_type": {"unknown": 1},
+            "registered": 0,
+            "enabled": 0,
         }
         url = ASSETS + "/" + asset["id"]
         assert c.get(url).json()["id"] == asset["id"]
@@ -122,7 +125,9 @@ def test_providers(client):
     assert view["enabled"] and view["capabilities"] == ["hardware_inventory"]
     url = PROVIDERS + "/simulated/one"
     assert client.get(url).json() == view
-    assert client.get(url + "/health").json() == {"status": "healthy"}
+    health = client.get(url + "/health").json()
+    assert health["checked_at"]
+    assert health == {"status": "healthy", "checked_at": health["checked_at"], "latency_ms": None}
     assert "required_configuration" not in view
 
 
@@ -181,7 +186,13 @@ def test_error_sanitization(tmp_path):
         result = c.get(RUNS + "/" + run)
         assert "sensitive" not in result.text
         assert result.json()["errors"][0]["code"] == "unavailable"
-        assert c.get(PROVIDERS + "/simulated/one/health").json() == {"status": "unavailable"}
+        health = c.get(PROVIDERS + "/simulated/one/health").json()
+        assert health["checked_at"]
+        assert health == {
+            "status": "unavailable",
+            "checked_at": health["checked_at"],
+            "latency_ms": None,
+        }
 
 
 def test_persistence_failure(client):
@@ -216,3 +227,61 @@ def test_no_cross_origin_execution(client):
         RUNS, headers={"Origin": "http://localhost:5173", "Access-Control-Request-Method": "POST"}
     )
     assert response.status_code == 400
+
+
+def test_paged_inventory(client):
+    from app.domain.assets import Asset, AssetType
+
+    assets = [Asset(name=name, asset_type=AssetType.ROUTER) for name in ["z", "A", "A", "B"]]
+    client.portal.call(
+        client.app.state.discovery.store.transact, lambda r: [r.save(a) for a in assets]
+    )
+    summary = client.get(BASE + "/inventory/summary").json()
+    assert summary == dict(
+        total=4, by_type={"router": 4}, by_status={"unknown": 4}, registered=1, enabled=1
+    )
+    url = ASSETS + "?paged=true&sort=name"
+    data = client.get(url + "&limit=100&search=a").json()
+    assert data["total"] == 2
+    assert [a["id"] for a in data["items"]] == sorted(str(a.id) for a in assets[1:3])
+    assert client.get(url + "&direction=desc&limit=1&offset=1").json()["items"][0]["name"] == "B"
+    assert client.get(url + "&offset=4").json() == {"items": [], "total": 4}
+    for param in ("sort=name%20desc", "direction=random", "limit=101"):
+        assert client.get(ASSETS + "?paged=true&" + param).status_code == 422
+
+
+@pytest.mark.parametrize(("latency", "expected"), [(123, 123), (3_600_001, None)])
+def test_health_projection(tmp_path, latency, expected):
+    class Private(SimulatedProvider):
+        metadata = SimulatedProvider.metadata.model_copy(update={"description": "private"})
+
+        async def check_health(self):
+            report = await super().check_health()
+            report.message = "private"
+            report.latency_ms = latency
+            return report
+
+    app, headers = application(tmp_path / "private", Private("one", available=False))
+    with TestClient(app, headers=headers) as c:
+        assert "private" not in c.get(PROVIDERS).text
+        data = c.get(PROVIDERS + "/simulated/one/health").json()
+        assert data["checked_at"]
+        assert data == {
+            "status": "unavailable",
+            "latency_ms": expected,
+            "checked_at": data["checked_at"],
+        }
+
+
+def test_demo_description(tmp_path):
+    app = create_app(
+        Settings(
+            api_token=secrets.token_hex(), demo_enabled=True, demo_database_path=tmp_path / "demo"
+        )
+    )
+    with TestClient(app) as c:
+        c.headers["Authorization"] = "Bearer " + app.state.api_token.get_secret_value()
+        assert (
+            c.get(PROVIDERS).json()[0]["description"]
+            == "Six fictional assets with no network access"
+        )

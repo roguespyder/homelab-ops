@@ -11,7 +11,7 @@ from app.discovery.execution import DiscoveryResult
 from app.domain.assets import Asset, AssetIdentifier, AssetStatus, AssetType
 from app.domain.base import DomainModel
 from app.domain.observations import AssetObservation
-from app.persistence.contracts import Repositories
+from app.persistence.contracts import Repositories, Sort
 
 _SCHEMA = (
     "CREATE TABLE assets(id TEXT PRIMARY KEY NOT NULL, data TEXT NOT NULL)",
@@ -81,21 +81,44 @@ class _Session:
         )
         return [_decode(Asset, row) for row in rows]
 
+    _filters = """ FROM assets
+          WHERE (? IS NULL OR json_extract(data,'$.asset_type')=?)
+          AND (? IS NULL OR json_extract(data,'$.status')=?)
+          AND (?='' OR instr(lower(json_extract(data,'$.name')),lower(?))>0)"""
+
+    def asset_count(self, kind: AssetType | None, status: AssetStatus | None, search: str) -> int:
+        return self.db.execute(
+            "SELECT count(*)" + self._filters, (kind, kind, status, status, search, search)
+        ).fetchone()[0]
+
+    def type_counts(self) -> dict[AssetType, int]:
+        rows = self.db.execute(
+            "SELECT json_extract(data,'$.asset_type'),count(*) FROM assets GROUP BY 1"
+        )
+        return {AssetType(kind): count for kind, count in rows}
+
     def assets(
         self,
         *,
         kind: AssetType | None = None,
         status: AssetStatus | None = None,
         search: str = "",
+        sort: Sort = "id",
+        descending: bool = False,
         limit: int = 50,
         offset: int = 0,
     ) -> list[Asset]:
+        column = {
+            "id": "id",
+            "name": "json_extract(data,'$.name') COLLATE NOCASE",
+            "type": "json_extract(data,'$.asset_type')",
+            "status": "json_extract(data,'$.status')",
+        }[sort]
+        direction = "DESC" if descending else "ASC"
         rows = self.db.execute(
-            """SELECT id,data FROM assets
-          WHERE (? IS NULL OR json_extract(data,'$.asset_type')=?)
-          AND (? IS NULL OR json_extract(data,'$.status')=?)
-          AND (?='' OR instr(lower(json_extract(data,'$.name')),lower(?))>0)
-          ORDER BY id LIMIT ? OFFSET ?""",
+            "SELECT id,data"
+            + self._filters
+            + f" ORDER BY {column} {direction}, id LIMIT ? OFFSET ?",
             (kind, kind, status, status, search, search, *_page(limit, offset)),
         )
         return [_decode(Asset, row) for row in rows]
