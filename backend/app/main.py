@@ -2,7 +2,9 @@ from collections.abc import Callable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api.v1.router import router as api_v1_router
 from app.core.config import Settings, get_settings
@@ -48,6 +50,16 @@ def create_app(
         allow_methods=["GET"],
         allow_headers=["*"],
     )
+    application.state.api_token = settings.api_token
+
+    @application.exception_handler(RequestValidationError)
+    async def invalid(request, exc):
+        return JSONResponse({"detail": "Invalid request"}, status_code=422)
+
+    @application.exception_handler(Exception)
+    async def internal(request, exc):
+        return JSONResponse({"detail": "Internal failure"}, status_code=500)
+
     application.include_router(api_v1_router)
 
     @application.get("/")

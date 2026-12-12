@@ -79,6 +79,7 @@ not a mandatory application dependency.
 ## Architecture documentation
 
 - [Infrastructure discovery](discovery.md)
+- [Inventory and discovery REST API](api.md)
 - [AI infrastructure intelligence](intelligence.md)
 - [Security architecture](security.md)
 
