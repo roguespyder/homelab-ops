@@ -159,5 +159,44 @@ a single run. Implementations can conform without inheriting from the protocol.
 
 Providers must respect the context's scope and limits, preserve observation
 provenance, return structured errors for expected failures, and propagate
-task cancellation. The future orchestrator will isolate unexpected exceptions.
-Concrete providers, scheduling, persistence, and reconciliation remain planned.
+task cancellation.
+
+## Execution orchestration
+
+Construct [DiscoveryOrchestrator](../../backend/app/discovery/orchestrator.py)
+with an explicit registry and a positive integer `max_concurrent_providers`.
+The caller selects enabled instances and supplies authorized contexts.
+There is no implicit registry sweep, health check, or scope expansion.
+
+1. Await `execute(context)` for one `DiscoveryResult` or
+   `execute_many(contexts)` for a tuple in request order, including an
+   empty tuple for no requests. Each request is snapshotted before queuing.
+2. Single and batch calls on the same orchestrator share provider slots on
+   one event loop. Calls to the same registered instance can overlap when
+   slots are available. Providers must be reentrant and isolate per-call
+   state. Once admitted, each request resolves the provider and
+   instance IDs together and passes an independent context copy to
+   `discover`. Providers enforce active authorization, exclusions, internal
+   `max_concurrency` and `rate_limit_per_second`, and keep diagnostics and
+   observations free of secrets.
+3. `timeout_seconds` applies to the provider call and excludes queue time.
+   Async timeouts rely on cooperative cancellation. Providers must avoid
+   blocking the loop, clean up their own work and re-raise cancellation.
+   This is not a hard process-level limit. Cleanup can extend elapsed time.
+   If a provider suppresses timeout cancellation and returns, the orchestrator
+   discards its result and reports `TIMEOUT` with no observations.
+   Caller cancellation propagates after
+   the batch task group cancels and awaits its children.
+4. The orchestrator rebuilds results through the existing validators,
+   checks provider, instance and run IDs against the snapshot, and rejects
+   the entire response if any observation is invalid. Valid structured
+   outcomes, including partial results, retain their errors and provenance.
+
+Missing registrations, timeouts, unexpected exceptions and invalid results
+produce independent failed results with `UNAVAILABLE`, `TIMEOUT`, `INTERNAL`
+and `INVALID_RESPONSE` respectively. These results contain no observations
+or raw exception text. Other requests continue.
+
+This layer performs no live discovery itself. Concrete integrations, plugin
+loading, retries, scheduling, distributed execution, reconciliation, storage,
+API endpoints, Kubernetes and AI services are outside its scope.
