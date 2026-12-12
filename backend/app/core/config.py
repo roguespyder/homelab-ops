@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     )
 
     database_path: Path | None = None
+    scheduling_enabled: bool = False
+    provider_slots: int = Field(default=4, ge=1)
     app_name: str = "RogueSpyder Ops"
     app_description: str = "Homelab Infrastructure Operations Center"
     app_version: str = "0.1.0"
