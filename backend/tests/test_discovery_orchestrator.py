@@ -114,6 +114,42 @@ async def test_isolated_failures_and_structured_provider_error():
 
 
 @pytest.mark.asyncio
+async def test_same_instance_calls_can_overlap():
+    barrier = asyncio.Barrier(2)
+
+    class ReentrantProvider(SimulatedProvider):
+        async def discover(self, context):
+            await barrier.wait()
+            return await super().discover(context)
+
+    provider = ReentrantProvider("shared")
+    requests = [make_context(provider), make_context(provider)]
+    async with asyncio.timeout(5):
+        results = await orchestrator(provider, limit=2).execute_many(requests)
+    assert all(result.status == DiscoveryRunStatus.SUCCESS for result in results)
+    assert [r.discovery_run_id for r in results] == [r.discovery_run_id for r in requests]
+
+
+@pytest.mark.asyncio
+async def test_timeout_discards_result_after_suppressed_cancellation():
+    class LateProvider(SimulatedProvider):
+        async def discover(self, context):
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                return await super().discover(context)
+
+    provider = LateProvider("late")
+    context = make_context(provider)
+    context.timeout_seconds = 0.01
+    result = await orchestrator(provider).execute(context)
+    assert provider.runs
+    assert result.status == DiscoveryRunStatus.FAILED
+    assert result.errors[0].code == DiscoveryErrorCode.TIMEOUT
+    assert not result.observations
+
+
+@pytest.mark.asyncio
 async def test_timeout_cleans_up_and_releases_slot():
     waiting = WaitingProvider("waiting")
     good = SimulatedProvider("good")

@@ -172,7 +172,9 @@ There is no implicit registry sweep, health check, or scope expansion.
    `execute_many(contexts)` for a tuple in request order, including an
    empty tuple for no requests. Each request is snapshotted before queuing.
 2. Single and batch calls on the same orchestrator share provider slots on
-   one event loop. Once admitted, each request resolves the provider and
+   one event loop. Calls to the same registered instance can overlap when
+   slots are available. Providers must be reentrant and isolate per-call
+   state. Once admitted, each request resolves the provider and
    instance IDs together and passes an independent context copy to
    `discover`. Providers enforce active authorization, exclusions, internal
    `max_concurrency` and `rate_limit_per_second`, and keep diagnostics and
@@ -180,7 +182,10 @@ There is no implicit registry sweep, health check, or scope expansion.
 3. `timeout_seconds` applies to the provider call and excludes queue time.
    Async timeouts rely on cooperative cancellation. Providers must avoid
    blocking the loop, clean up their own work and re-raise cancellation.
-   Cleanup can extend elapsed time. Caller cancellation propagates after
+   This is not a hard process-level limit. Cleanup can extend elapsed time.
+   If a provider suppresses timeout cancellation and returns, the orchestrator
+   discards its result and reports `TIMEOUT` with no observations.
+   Caller cancellation propagates after
    the batch task group cancels and awaits its children.
 4. The orchestrator rebuilds results through the existing validators,
    checks provider, instance and run IDs against the snapshot, and rejects

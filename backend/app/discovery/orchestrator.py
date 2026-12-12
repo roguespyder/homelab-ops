@@ -59,8 +59,10 @@ class DiscoveryOrchestrator:
                 )
 
             try:
-                async with asyncio.timeout(request.timeout_seconds):
+                async with asyncio.timeout(request.timeout_seconds) as deadline:
                     result = await provider.discover(request.model_copy(deep=True))
+                if deadline.expired():
+                    raise TimeoutError
             except TimeoutError:
                 return _failure(
                     request, started_at, DiscoveryErrorCode.TIMEOUT, "Provider timed out"
