@@ -1,31 +1,60 @@
+from collections.abc import Callable
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.router import router as api_v1_router
-from app.core.config import get_settings
-
-settings = get_settings()
-
-app = FastAPI(
-    title=settings.app_name,
-    description=settings.app_description,
-    version=settings.app_version,
-)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origins,
-    allow_credentials=False,
-    allow_methods=["GET"],
-    allow_headers=["*"],
-)
-
-app.include_router(api_v1_router)
+from app.core.config import Settings, get_settings
+from app.discovery.registry import DiscoveryProviderRegistry
+from app.discovery.service import DiscoveryService
+from app.persistence.sqlite import SQLiteStore
 
 
-@app.get("/")
-async def root():
-    return {
-        "application": settings.app_name,
-        "version": settings.app_version,
-    }
+def create_app(
+    settings: Settings | None = None, service_factory: Callable[[], DiscoveryService] | None = None
+) -> FastAPI:
+    settings = settings or get_settings()
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI):
+        service = (
+            service_factory()
+            if service_factory
+            else DiscoveryService(
+                DiscoveryProviderRegistry(),
+                SQLiteStore(settings.database_path),
+                {},
+                slots=settings.provider_slots,
+            )
+        )
+        application.state.discovery = service
+        try:
+            await service.start(scheduled=settings.scheduling_enabled)
+            yield
+        finally:
+            await service.close()
+
+    application = FastAPI(
+        title=settings.app_name,
+        description=settings.app_description,
+        version=settings.app_version,
+        lifespan=lifespan,
+    )
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=False,
+        allow_methods=["GET"],
+        allow_headers=["*"],
+    )
+    application.include_router(api_v1_router)
+
+    @application.get("/")
+    async def root():
+        return {"application": settings.app_name, "version": settings.app_version}
+
+    return application
+
+
+app = create_app()

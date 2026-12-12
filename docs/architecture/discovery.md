@@ -227,3 +227,32 @@ known status and each attribute key prefer higher confidence (missing means
 fields cannot erase values. The initial fallback name uses strong evidence.
 Replaying the asset history for precedence costs more than maintaining
 field indexes but avoids a second provenance model for small inventories.
+
+## Application lifecycle
+
+FastAPI create_app accepts a factory for a fresh DiscoveryService per
+lifespan. Register trusted providers before construction and keep the
+registry fixed until shutdown, including while work queues. The default
+registry and policy map are empty. Pass Policy by (provider, instance).
+Explicitly enable each instance. Active-capable providers also require
+active permission and authorized networks. Providers enforce exclusions,
+rate and concurrency in the server-supplied context. Health is a separate
+bounded readiness call. Never include secrets in provider output.
+
+request returns a new run UUID. Jobs progress through requested, running
+(including slot wait) and saving. One job per instance can be outstanding.
+The shared orchestrator bounds execution (OPS_PROVIDER_SLOTS defaults to
+4, Policy timeout_seconds to 60). Set OPS_SCHEDULING_ENABLED and positive
+interval_seconds to opt into periodic requests. Each timer waits one
+interval before its first request and after completion. Busy ticks are
+discarded. Manual requests use identical policy without needing timers.
+
+Success and partial outcomes reconcile atomically with result storage.
+Identity conflicts yield partial results. Failed, skipped and cancelled
+outcomes only enter history. Processing exceptions roll back the batch
+and attempt a separate failed record. If storage remains unavailable,
+the latest 100 storage_failed IDs stay in memory. No external queue,
+crash recovery of pending work or multi-process scheduling coordination
+is provided. Use a single process. Shutdown rejects requests, cancels
+timers and cooperative provider work, drains saving jobs and closes storage.
+Cancellation is refused once saving starts.
