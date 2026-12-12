@@ -53,6 +53,23 @@ Each discovery provider should expose:
 
 Provider failures must not interrupt unrelated providers.
 
+## Provider registry
+
+Each [DiscoveryProviderRegistry](../../backend/app/discovery/registry.py)
+keeps its own in-memory collection of explicitly registered providers.
+`register(provider)` captures the pair of metadata provider ID and instance ID.
+Keep both IDs stable while registered. Different providers can reuse an
+instance ID, and each provider can have multiple configured instances.
+
+Both IDs are case-sensitive. `register`, `get`, and `remove` require nonblank
+strings without leading or trailing whitespace. The registry uses IDs exactly
+as supplied and never modifies providers. Invalid IDs and duplicate
+registrations raise `ValueError` without changing the registry.
+`get(provider_id, provider_instance_id)` and `remove(provider_id,
+provider_instance_id)` return the instance or raise `KeyError` if absent.
+`list_providers()` returns a tuple snapshot sorted by provider ID, then
+instance ID. Registry operations never check health or execute discovery.
+
 ## Asset identity and reconciliation
 
 Multiple providers may discover the same infrastructure asset.
