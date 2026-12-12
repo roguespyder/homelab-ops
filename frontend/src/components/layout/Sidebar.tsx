@@ -32,6 +32,7 @@ const navigation = [
       { label: 'Overview', path: '/', icon: LayoutDashboard },
       { label: 'Assets', path: '/assets', icon: Boxes },
       { label: 'Discovery', path: '/discovery', icon: Radar },
+      { label: 'Run history', path: '/history', icon: List },
       { label: 'Network', path: '/network', icon: Network },
       { label: 'Compute', path: '/compute', icon: Server },
       { label: 'Workloads', path: '/workloads', icon: Container },
@@ -49,9 +50,7 @@ const navigation = [
   },
   {
     label: 'Intelligence',
-    items: [
-      { label: 'AI Assistant', path: '/assistant', icon: Bot },
-    ],
+    items: [{ label: 'AI Assistant', path: '/assistant', icon: Bot }],
   },
   {
     label: 'Configuration',
@@ -90,11 +89,7 @@ export function Sidebar({
         ].join(' ')}
       >
         <div className="flex h-18 shrink-0 items-center gap-3 border-b border-ops-border px-4">
-          <img
-            src="/favicon.svg"
-            alt=""
-            className="h-9 w-9 shrink-0"
-          />
+          <img src="/favicon.svg" alt="" className="h-9 w-9 shrink-0" />
 
           <div className={collapsed ? 'lg:hidden' : ''}>
             <div className="whitespace-nowrap text-sm font-bold tracking-wide">

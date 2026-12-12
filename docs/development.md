@@ -168,3 +168,30 @@ modifying application source code.
 
 Kubernetes, Prometheus, Ollama, OpenAI, and other external
 services must remain optional integrations.
+
+## Integrated dashboard
+
+Use Node from .nvmrc. From frontend run the same checks as Frontend
+Validation on PRs, main pushes and manual runs. Playwright adds headless
+Chromium coverage of the production build with local HTTP fixtures.
+
+    npm ci
+    npm run lint
+    npm run typecheck
+    npm run build
+    npx playwright install chromium --only-shell
+    npm test
+
+Use a private, random OPS_API_TOKEN in both server environments.
+Keep it out of VITE_* variables. From backend run
+
+    .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+
+From frontend after building run
+
+    OPS_LOCAL_PROXY=1 API_PORT=8000 UI_PORT=5173 npm run serve
+
+Open http://127.0.0.1:5173 and stop each process with Ctrl+C.
+Match API_PORT to the backend port. Missing opt-in or token disables
+protected operations. The Vite development server is for UI editing
+only. Rebuild after changes. See [dashboard architecture](architecture/frontend.md).

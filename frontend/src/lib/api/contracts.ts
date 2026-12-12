@@ -1,0 +1,162 @@
+import { z } from 'zod'
+export const AssetStatus = z.enum([
+  'unknown',
+  'online',
+  'offline',
+  'degraded',
+  'stale',
+])
+export const AssetType = z.enum([
+  'unknown',
+  'physical_host',
+  'virtual_machine',
+  'hypervisor',
+  'compute_node',
+  'router',
+  'switch',
+  'firewall',
+  'access_point',
+  'storage',
+  'container',
+  'workload',
+  'cluster',
+  'service',
+  'application',
+  'database',
+  'network_device',
+  'iot_device',
+  'camera',
+  'printer',
+  'endpoint',
+])
+export const DiscoveryCapability = z.enum([
+  'network_interfaces',
+  'network_routes',
+  'network_neighbors',
+  'network_hosts',
+  'dns_resolution',
+  'service_discovery',
+  'hardware_inventory',
+  'operating_system',
+  'virtual_machines',
+  'containers',
+  'clusters',
+  'compute_nodes',
+  'workloads',
+  'storage',
+  'network_topology',
+  'application_endpoints',
+  'metrics',
+  'availability',
+])
+export const DiscoveryErrorCode = z.enum([
+  'configuration',
+  'authorization',
+  'authentication',
+  'connection',
+  'timeout',
+  'rate_limit',
+  'invalid_response',
+  'unavailable',
+  'internal',
+])
+export const DiscoveryMode = z.enum(['passive', 'active', 'api'])
+export const DiscoveryRunStatus = z.enum([
+  'success',
+  'partial',
+  'failed',
+  'cancelled',
+  'skipped',
+])
+export const IdentifierType = z.enum([
+  'ipv4',
+  'ipv6',
+  'mac_address',
+  'hostname',
+  'fqdn',
+  'serial_number',
+  'system_uuid',
+  'provider_id',
+])
+export const ProviderHealthStatus = z.enum([
+  'unknown',
+  'healthy',
+  'degraded',
+  'unavailable',
+  'misconfigured',
+  'disabled',
+])
+const id = z.guid()
+const time = z.string().refine((v) => Number.isFinite(Date.parse(v)))
+const count = z.int().nonnegative()
+const text = z.string()
+export const Summary = z.object({
+  total: count,
+  by_status: z.partialRecord(AssetStatus, count),
+})
+export const Asset = z.object({
+  id,
+  name: text,
+  status: AssetStatus,
+  asset_type: AssetType,
+  first_seen: time,
+  last_seen: time,
+  manufacturer: text.nullable(),
+  model: text.nullable(),
+  operating_system: text.nullable(),
+})
+export const Identifier = z.object({
+  identifier_type: IdentifierType,
+  value: text,
+  scope: text.nullish(),
+})
+export const RequestBody = z.object({
+  provider_id: text,
+  provider_instance_id: text,
+})
+export type ProviderKey = z.infer<typeof RequestBody>
+export const Observation = RequestBody.extend({
+  id,
+  asset_id: id.nullable(),
+  discovery_run_id: id.nullable(),
+  observed_at: time,
+  confidence: z.number().nullable(),
+  status: AssetStatus,
+  identifiers: Identifier.array(),
+})
+export const Provider = RequestBody.extend({
+  name: text,
+  version: text,
+  enabled: z.boolean(),
+  agentless: z.boolean(),
+  capabilities: DiscoveryCapability.array(),
+  discovery_modes: DiscoveryMode.array(),
+})
+export const Health = z.object({ status: ProviderHealthStatus })
+export const State = z.object({
+  discovery_run_id: id,
+  status: z.union([
+    DiscoveryRunStatus,
+    z.enum(['requested', 'running', 'saving', 'storage_failed', 'cancelling']),
+  ]),
+})
+export const Run = RequestBody.extend({
+  discovery_run_id: id,
+  status: DiscoveryRunStatus,
+  started_at: time,
+  completed_at: time,
+  observation_count: count,
+  error_count: count,
+})
+export const Detail = Run.extend({
+  errors: z
+    .object({
+      code: DiscoveryErrorCode,
+      retryable: z.boolean(),
+      occurred_at: time,
+    })
+    .array(),
+  observation_ids: id.array(),
+})
+export type Pagination = { limit: number; offset: number }
+export type ApiFailure = { detail: string }
