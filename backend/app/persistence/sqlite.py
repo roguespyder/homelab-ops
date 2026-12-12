@@ -1,0 +1,199 @@
+import asyncio
+import json
+import sqlite3
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
+from pathlib import Path
+from uuid import UUID
+
+from app.discovery.execution import DiscoveryResult
+from app.domain.assets import Asset, AssetIdentifier, AssetStatus, AssetType
+from app.domain.base import DomainModel
+from app.domain.observations import AssetObservation
+from app.persistence.contracts import Repositories
+
+_SCHEMA = (
+    "CREATE TABLE assets(id TEXT PRIMARY KEY NOT NULL, data TEXT NOT NULL)",
+    """CREATE TABLE identities(kind TEXT, value TEXT, scope TEXT,
+       asset TEXT REFERENCES assets(id), PRIMARY KEY(kind,value,scope,asset)) WITHOUT ROWID""",
+    """CREATE TABLE observations(id TEXT PRIMARY KEY NOT NULL, asset TEXT REFERENCES assets(id),
+       stamp TEXT NOT NULL, data TEXT NOT NULL)""",
+    "CREATE INDEX history ON observations(asset, stamp DESC,id)",
+    """CREATE TABLE runs(id TEXT PRIMARY KEY NOT NULL, provider TEXT NOT NULL,
+       stamp TEXT NOT NULL, data TEXT NOT NULL)""",
+    "CREATE INDEX chronology ON runs(stamp DESC,id)",
+    "PRAGMA user_version=1",
+)
+
+
+def _stamp(time: datetime) -> str:
+    return time.astimezone(UTC).isoformat(timespec="microseconds")
+
+
+def _page(limit: int, offset: int) -> tuple[int, int]:
+    if not 1 <= limit <= 100 or offset < 0:
+        raise ValueError("Invalid page")
+    return limit, offset
+
+
+def _encode(model: type[DomainModel], value: DomainModel) -> str:
+    validated = model.model_validate(value.model_dump(warnings="error"))
+    return json.dumps(validated.model_dump(mode="json"), allow_nan=False)
+
+
+def _decode[T: DomainModel](model: type[T], row: tuple[str, str]) -> T:
+    key, data = row
+    value = model.model_validate_json(data)
+    if value.model_fields_set != set(model.model_fields):
+        raise ValueError("Incomplete record")
+    if str(value.discovery_run_id if isinstance(value, DiscoveryResult) else value.id) != key:
+        raise ValueError("Stored identity mismatch")
+    return value
+
+
+class _Session:
+    def __init__(self, db: sqlite3.Connection):
+        self.db = db
+
+    def save(self, asset: Asset) -> None:
+        key = str(asset.id)
+        self.db.execute(
+            """INSERT INTO assets VALUES(?,?)
+            ON CONFLICT(id) DO UPDATE SET data=excluded.data""",
+            (key, _encode(Asset, asset)),
+        )
+        self.db.execute("DELETE FROM identities WHERE asset=?", (key,))
+        self.db.executemany(
+            "INSERT INTO identities VALUES(?,?,?,?)",
+            [(i.identifier_type, i.value, i.scope or "", key) for i in asset.identifiers],
+        )
+
+    def asset(self, key: UUID) -> Asset | None:
+        row = self.db.execute("SELECT id,data FROM assets WHERE id=?", (str(key),)).fetchone()
+        return _decode(Asset, row) if row else None
+
+    def matching(self, identifier: AssetIdentifier) -> list[Asset]:
+        rows = self.db.execute(
+            """SELECT id,data FROM assets JOIN identities ON asset=id
+          WHERE kind=? AND value=? AND scope=? ORDER BY id""",
+            (identifier.identifier_type, identifier.value, identifier.scope or ""),
+        )
+        return [_decode(Asset, row) for row in rows]
+
+    def assets(
+        self,
+        *,
+        kind: AssetType | None = None,
+        status: AssetStatus | None = None,
+        search: str = "",
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[Asset]:
+        rows = self.db.execute(
+            """SELECT id,data FROM assets
+          WHERE (? IS NULL OR json_extract(data,'$.asset_type')=?)
+          AND (? IS NULL OR json_extract(data,'$.status')=?)
+          AND (?='' OR instr(lower(json_extract(data,'$.name')),lower(?))>0)
+          ORDER BY id LIMIT ? OFFSET ?""",
+            (kind, kind, status, status, search, search, *_page(limit, offset)),
+        )
+        return [_decode(Asset, row) for row in rows]
+
+    def summary(self) -> dict[AssetStatus, int]:
+        rows = self.db.execute(
+            "SELECT json_extract(data,'$.status'),count(*) FROM assets GROUP BY 1"
+        )
+        return {AssetStatus(status): count for status, count in rows}
+
+    def append(self, observation: AssetObservation) -> None:
+        self.db.execute(
+            "INSERT INTO observations VALUES(?,?,?,?)",
+            (
+                str(observation.id),
+                str(observation.asset_id) if observation.asset_id else None,
+                _stamp(observation.observed_at),
+                _encode(AssetObservation, observation),
+            ),
+        )
+
+    def observation(self, key: UUID) -> AssetObservation | None:
+        row = self.db.execute("SELECT id,data FROM observations WHERE id=?", (str(key),)).fetchone()
+        return _decode(AssetObservation, row) if row else None
+
+    def observations(
+        self, asset_id: UUID | None = None, *, limit: int = 50, offset: int = 0
+    ) -> list[AssetObservation]:
+        key = str(asset_id) if asset_id else None
+        rows = self.db.execute(
+            """SELECT id,data FROM observations WHERE ? IS NULL OR asset=?
+          ORDER BY stamp DESC,id LIMIT ? OFFSET ?""",
+            (key, key, *_page(limit, offset)),
+        )
+        return [_decode(AssetObservation, row) for row in rows]
+
+    def record(self, result: DiscoveryResult) -> None:
+        self.db.execute(
+            "INSERT INTO runs VALUES(?,?,?,?)",
+            (
+                str(result.discovery_run_id),
+                result.provider_id,
+                _stamp(result.started_at),
+                _encode(DiscoveryResult, result),
+            ),
+        )
+
+    def result(self, key: UUID) -> DiscoveryResult | None:
+        row = self.db.execute("SELECT id,data FROM runs WHERE id=?", (str(key),)).fetchone()
+        return _decode(DiscoveryResult, row) if row else None
+
+    def results(
+        self, provider: str | None = None, *, limit: int = 50, offset: int = 0
+    ) -> list[DiscoveryResult]:
+        rows = self.db.execute(
+            """SELECT id,data FROM runs WHERE ? IS NULL OR provider=?
+          ORDER BY stamp DESC,id LIMIT ? OFFSET ?""",
+            (provider, provider, *_page(limit, offset)),
+        )
+        return [_decode(DiscoveryResult, row) for row in rows]
+
+
+class SQLiteStore:
+    def __init__(self, path: Path | None = None):
+        self._path = path
+        self._worker = ThreadPoolExecutor(max_workers=1)
+        self._db: sqlite3.Connection | None = None
+        self._closed = False
+
+    def _run[T](self, operation: Callable[[Repositories], T]) -> T:
+        if self._db is None:
+            self._db = sqlite3.connect(self._path or ":memory:")
+            self._db.execute("PRAGMA foreign_keys=ON")
+        with self._db as db:
+            db.execute("BEGIN IMMEDIATE")
+            version = db.execute("PRAGMA user_version").fetchone()[0]
+            if version == 0:
+                for statement in _SCHEMA:
+                    db.execute(statement)
+            elif version != 1:
+                raise ValueError("Unsupported inventory schema")
+            return operation(_Session(db))
+
+    async def transact[T](self, operation: Callable[[Repositories], T]) -> T:
+        if self._closed:
+            raise RuntimeError("Store closed")
+        return await asyncio.get_running_loop().run_in_executor(self._worker, self._run, operation)
+
+    def _disconnect(self) -> None:
+        if self._db is not None:
+            self._db.close()
+
+    async def close(self) -> None:
+        if not self._closed:
+            self._closed = True
+            try:
+                await asyncio.shield(
+                    asyncio.get_running_loop().run_in_executor(self._worker, self._disconnect)
+                )
+            finally:
+                await asyncio.to_thread(self._worker.shutdown)

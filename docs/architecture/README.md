@@ -49,7 +49,7 @@ The persistence layer maintains asset identities,
 observations, relationships, historical state, discovery
 execution history, and operational metadata.
 
-The database implementation will be selected during Phase 05.
+See [SQLite storage and transactions](persistence.md).
 
 ### Observability
 
