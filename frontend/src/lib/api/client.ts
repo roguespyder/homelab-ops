@@ -32,9 +32,7 @@ export async function apiRequest<T>(
     ? AbortSignal.any([signal, timeoutSignal])
     : timeoutSignal
 
-  const normalizedPath = path.startsWith('/')
-    ? path
-    : `/${path}`
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`
 
   const requestHeaders = new Headers(headers)
 
@@ -42,21 +40,44 @@ export async function apiRequest<T>(
     requestHeaders.set('Accept', 'application/json')
   }
 
-  const response = await fetch(
-    `${API_BASE_PATH}${normalizedPath}`,
-    {
+  requestHeaders.set('X-Ops', '1')
+  requestHeaders.set('Content-Type', 'application/json')
+  try {
+    const response = await fetch(API_BASE_PATH + normalizedPath, {
       ...requestOptions,
       signal: requestSignal,
       headers: requestHeaders,
-    },
-  )
-
-  if (!response.ok) {
+      redirect: 'error',
+      mode: 'same-origin',
+    })
+    const messages: Record<number, string> = {
+      401: 'Authentication required',
+      403: 'Operations or provider disabled',
+      404: 'Resource not found',
+      409: 'Instance busy or run state changed. Refresh to check.',
+      422: 'Invalid request',
+      502: 'Backend unavailable',
+      503: 'Service unavailable',
+    }
+    if (!response.ok)
+      throw new ApiError(
+        messages[response.status] ?? 'HTTP ' + response.status,
+        response.status,
+      )
+    if (options.method === 'POST' && response.status !== 202)
+      throw new ApiError('Unexpected acceptance response', response.status)
+    return await response.json()
+  } catch (error) {
+    if (error instanceof ApiError) throw error
     throw new ApiError(
-      `API request failed: HTTP ${response.status}`,
-      response.status,
+      signal?.aborted
+        ? 'Request cancelled'
+        : timeoutSignal.aborted
+          ? 'Request timed out'
+          : error instanceof SyntaxError
+            ? 'Invalid or empty response'
+            : 'Backend unavailable',
+      0,
     )
   }
-
-  return (await response.json()) as T
 }

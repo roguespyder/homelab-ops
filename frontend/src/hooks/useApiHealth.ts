@@ -9,7 +9,7 @@ export function useApiHealth() {
     queryKey: ['platform', 'api', 'health'],
     queryFn: ({ signal }) => getApiHealth(signal),
     refetchInterval: HEALTH_POLL_INTERVAL_MS,
-    refetchIntervalInBackground: true,
+    refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
     staleTime: HEALTH_POLL_INTERVAL_MS,

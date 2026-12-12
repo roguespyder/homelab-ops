@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 
 @theme {
   --color-ops-background: #080e18;
@@ -12,8 +12,13 @@
 }
 
 :root {
-  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont,
-    "Segoe UI", sans-serif;
+  font-family:
+    Inter,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
   color: #e2e8f0;
   background: #080e18;
   color-scheme: dark;
@@ -37,7 +42,8 @@ button:disabled {
   cursor: not-allowed;
 }
 
-button, a {
+button,
+a {
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -59,4 +65,67 @@ button, a {
 ::-webkit-scrollbar-thumb {
   background: #334155;
   border-radius: 8px;
+}
+
+.ops {
+  @apply space-y-5 text-sm;
+  overflow-wrap: anywhere;
+}
+.ops h1 {
+  @apply text-2xl font-semibold tracking-tight;
+}
+.ops h2 {
+  @apply text-lg font-semibold;
+}
+.ops section,
+.ops .panel {
+  @apply rounded-xl border border-ops-border bg-ops-surface p-4 space-y-4 min-w-0;
+}
+.ops .bar {
+  @apply flex flex-wrap items-center gap-3;
+}
+.ops button,
+.ops input,
+.ops select {
+  @apply max-w-full rounded-lg border border-slate-600 bg-ops-sidebar px-3 py-2;
+}
+.ops button {
+  @apply text-ops-accent hover:bg-ops-hover disabled:opacity-50;
+}
+.ops .primary {
+  @apply bg-cyan-300 text-slate-950 font-semibold hover:bg-cyan-200;
+}
+.ops a {
+  @apply text-ops-accent underline underline-offset-4;
+}
+.ops small {
+  @apply text-xs text-ops-muted block;
+}
+.ops table {
+  @apply w-full text-left whitespace-nowrap;
+}
+.ops td,
+.ops th {
+  @apply p-3 border-b border-ops-border;
+}
+.ops th {
+  @apply text-xs text-ops-muted uppercase tracking-wider;
+}
+.ops [role='alert'] {
+  @apply text-rose-300;
+}
+.ops .badge {
+  @apply inline-block rounded-full bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-medium;
+}
+.ops
+  :is([data-state='online'], [data-state='success'], [data-state='healthy']) {
+  @apply text-emerald-300 border-emerald-800;
+}
+.ops
+  :is(
+    [data-state='failed'],
+    [data-state='offline'],
+    [data-state='unavailable']
+  ) {
+  @apply text-rose-300 border-rose-800;
 }

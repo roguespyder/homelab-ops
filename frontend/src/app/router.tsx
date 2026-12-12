@@ -1,3 +1,6 @@
+import { Inventory, AssetDetails } from '../features/operations/Inventory'
+import { Discovery, RunPage } from '../features/operations/Discovery'
+import { History } from '../features/operations/History'
 import { createBrowserRouter } from 'react-router-dom'
 import { AppShell } from '../components/layout/AppShell'
 import { PendingPage } from '../components/ui/PendingPage'
@@ -5,8 +8,6 @@ import { AssistantPage } from '../features/assistant/AssistantPage'
 import { DashboardPage } from '../features/dashboard/DashboardPage'
 
 const pendingRoutes = [
-  { path: 'assets', title: 'Asset Inventory' },
-  { path: 'discovery', title: 'Infrastructure Discovery' },
   { path: 'network', title: 'Network Infrastructure' },
   { path: 'compute', title: 'Compute Infrastructure' },
   { path: 'workloads', title: 'Workloads' },
@@ -24,6 +25,11 @@ export const router = createBrowserRouter([
     path: '/',
     element: <AppShell />,
     children: [
+      { path: 'assets', element: <Inventory /> },
+      { path: 'assets/:id', element: <AssetDetails /> },
+      { path: 'discovery', element: <Discovery /> },
+      { path: 'history', element: <History /> },
+      { path: 'history/:id', element: <RunPage /> },
       {
         index: true,
         element: <DashboardPage />,

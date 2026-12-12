@@ -87,3 +87,5 @@ not a mandatory application dependency.
 
 This document describes the target architecture.
 Not all architectural capabilities are currently implemented.
+
+See the [integrated dashboard](frontend.md) for browser operations.
