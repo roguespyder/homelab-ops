@@ -200,3 +200,30 @@ or raw exception text. Other requests continue.
 This layer performs no live discovery itself. Concrete integrations, plugin
 loading, retries, scheduling, distributed execution, reconciliation, storage,
 API endpoints, Kubernetes and AI services are outside its scope.
+
+## Inventory reconciliation
+
+Call ingest(store, observation) or reconcile inside a [transaction](persistence.md).
+Observation UUIDs identify retries. Changed payloads under an existing UUID
+conflict. Equal evidence with a fresh UUID remains a distinct historical event.
+
+A canonical system UUID (excluding nil and all ones) can correlate providers.
+A serial requires a trusted issuer scope. Provider IDs use a JSON tuple of
+provider, instance and original scope. All comparisons include exact scope.
+Providers must normalize values and omit placeholders. Network addresses,
+names, MACs and unqualified serials remain searchable evidence only, even
+in a network scope. Weak collisions neither link nor veto a strong match.
+
+All strong evidence must agree on at most one asset and one value per
+type and scope. Known types must agree. An incoming asset UUID needs
+independent confirmation. Contradictions, ambiguous candidates and weak-only
+events are retained unassigned and return a conflict. Retries of unassigned
+events remain unresolved. Manual review and merging are deferred.
+
+Unmatched strong evidence creates an asset. Otherwise extend the identifier
+union and observation time range atomically with history. Named fields,
+known status and each attribute key prefer higher confidence (missing means
+0.5), then later observation time, then greater observation UUID. Missing
+fields cannot erase values. The initial fallback name uses strong evidence.
+Replaying the asset history for precedence costs more than maintaining
+field indexes but avoids a second provenance model for small inventories.
