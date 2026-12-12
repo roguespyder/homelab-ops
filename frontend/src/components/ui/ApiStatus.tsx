@@ -87,6 +87,7 @@ export function ApiStatus() {
 
       <span className="sr-only sm:not-sr-only">
         {style.label}
+        {data?.simulated === true && " · Simulated"}
       </span>
     </div>
   )

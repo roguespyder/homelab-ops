@@ -256,3 +256,25 @@ crash recovery of pending work or multi-process scheduling coordination
 is provided. Use a single process. Shutdown rejects requests, cancels
 timers and cooperative provider work, drains saving jobs and closes storage.
 Cancellation is refused once saving starts.
+
+## Phase 06 handoff
+
+Use [DemoProvider](../../backend/app/discovery/providers/demo.py) for the
+protocol shape. Keep metadata stable, declare precise capabilities and
+modes, and check readiness separately without discovery. Register an
+explicitly configured instance and per-instance Policy in configured_service.
+Use least-privilege credentials only inside the provider.
+
+Treat each DiscoveryContext as an upper bound. Reject missing active
+authorization, honor exclusions first and enforce concurrency, rate and
+time budgets within the provider. The shared orchestrator limits provider
+executions only. Keep per-run state local for reentrancy, propagate task
+cancellation and return sanitized structured errors for expected failures.
+
+Return normalized observations with all three provenance IDs and strong,
+appropriately scoped identity evidence. Weak or conflicting evidence can
+remain unresolved. Let the service reconcile and persist results in one
+transaction. The existing API and dashboard list registered instances
+automatically. Prefer URL-safe IDs for the local dashboard. Test with
+isolated fixtures, including overlap, cancellation and replay. Single-process
+coordination and synchronous SQLite transaction callbacks limit scale.

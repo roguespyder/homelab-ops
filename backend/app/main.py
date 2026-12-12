@@ -8,9 +8,31 @@ from fastapi.responses import JSONResponse
 
 from app.api.v1.router import router as api_v1_router
 from app.core.config import Settings, get_settings
+from app.discovery.providers.demo import DemoProvider
 from app.discovery.registry import DiscoveryProviderRegistry
-from app.discovery.service import DiscoveryService
+from app.discovery.service import DiscoveryService, Policy
 from app.persistence.sqlite import SQLiteStore
+
+
+def configured_service(settings: Settings) -> DiscoveryService:
+    registry = DiscoveryProviderRegistry()
+    policies = {}
+    path = settings.database_path
+    if settings.demo_enabled:
+        provider = DemoProvider()
+        registry.register(provider)
+        policies[(provider.metadata.provider_id, provider.provider_instance_id)] = Policy(
+            enabled=True
+        )
+        path = settings.demo_database_path
+        if path and settings.database_path and path.resolve() == settings.database_path.resolve():
+            raise ValueError("Use separate demonstration storage")
+    return DiscoveryService(
+        registry,
+        SQLiteStore(path, demo=settings.demo_enabled),
+        policies,
+        slots=settings.provider_slots,
+    )
 
 
 def create_app(
@@ -20,16 +42,7 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
-        service = (
-            service_factory()
-            if service_factory
-            else DiscoveryService(
-                DiscoveryProviderRegistry(),
-                SQLiteStore(settings.database_path),
-                {},
-                slots=settings.provider_slots,
-            )
-        )
+        service = service_factory() if service_factory else configured_service(settings)
         application.state.discovery = service
         try:
             await service.start(scheduled=settings.scheduling_enabled)
@@ -50,6 +63,7 @@ def create_app(
         allow_methods=["GET"],
         allow_headers=["*"],
     )
+    application.state.settings = settings
     application.state.api_token = settings.api_token
 
     @application.exception_handler(RequestValidationError)

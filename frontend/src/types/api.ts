@@ -3,6 +3,7 @@ export interface HealthResponse {
   service: string
   version: string
   timestamp: string
+  simulated?: boolean
 }
 
 export type ApiConnectionState =

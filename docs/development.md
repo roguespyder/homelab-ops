@@ -50,19 +50,9 @@ Both scripts are intended to be safely rerunnable.
 
 ## Development servers
 
-Backend:
-
-    make backend
-
-Frontend, in a separate terminal:
-
-    make frontend
-
-Local endpoints:
-
-- Frontend: http://localhost:5173
-- Backend: http://localhost:8000
-- API documentation: http://localhost:8000/docs
+See [integrated dashboard](#integrated-dashboard) for normal startup and
+[the walkthrough](phase-05.md) for credentials and demonstration mode.
+Interactive backend docs are at http://127.0.0.1:8000/docs.
 
 ## Validation
 
@@ -133,10 +123,10 @@ container build implementation.
 Use `.env.example` as the starting point for local
 configuration.
 
-    cp .env.example .env
+    cp -n .env.example .env
 
-The example configuration describes the planned application
-configuration interface. Not all settings are implemented yet.
+Backend settings load from the repository .env or process
+environment. The dashboard server uses its process environment only.
 
 Do not commit API keys, passwords, private certificates,
 Kubernetes credentials, or environment-specific secrets.
@@ -195,3 +185,12 @@ Open http://127.0.0.1:5173 and stop each process with Ctrl+C.
 Match API_PORT to the backend port. Missing opt-in or token disables
 protected operations. The Vite development server is for UI editing
 only. Rebuild after changes. See [dashboard architecture](architecture/frontend.md).
+
+For normal operation set OPS_DEMO_ENABLED=false. Leave OPS_DATABASE_PATH
+unset for memory or supply a private SQLite file. OPS_PROVIDER_SLOTS
+defaults to four. OPS_SCHEDULING_ENABLED defaults to false and requires
+an interval on a configured policy. See [.env.example](../.env.example).
+The bootstrap downloads Playwright's headless Chromium into the user cache.
+Run npm run acceptance from frontend after building for the real application
+check. It requires backend/.venv and runs in Frontend Validation too.
+The repository validation script includes this check.

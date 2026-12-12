@@ -26,3 +26,14 @@ Back up before future explicit migrations.
 This favors consistency over throughput. Search scans JSON and history
 has no retention policy. A PostgreSQL adapter could implement the same
 callback contracts with serializable transactions and conflict retries.
+
+## Simulation isolation
+
+OPS_DEMO_ENABLED selects in-memory storage unless OPS_DEMO_DATABASE_PATH
+is explicitly supplied. OPS_DATABASE_PATH remains reserved for normal
+inventory. The factory refuses matching paths. Demo storage exclusively
+creates a private file or opens an existing marked database. The SQLite
+application_id is 0x5253444D for simulation and zero for normal inventory.
+The transaction checks this before schema initialization or repository use.
+A marker guards against mistakes, not hostile filesystem access. Use a
+private existing directory without symlinks. Never repurpose an existing file.

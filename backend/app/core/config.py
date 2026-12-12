@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     )
 
     database_path: Path | None = None
+    demo_enabled: bool = False
+    demo_database_path: Path | None = None
     api_token: SecretStr | None = None
     scheduling_enabled: bool = False
     provider_slots: int = Field(default=4, ge=1)

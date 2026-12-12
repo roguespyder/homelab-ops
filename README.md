@@ -1,58 +1,13 @@
 # RogueSpyder Ops
 
-A centralized infrastructure operations center for monitoring,
-visualizing, and analyzing homelab services.
+A discovery-first inventory application for trusted local development.
+FastAPI coordinates providers, reconciles evidence and stores assets in
+SQLite. React displays inventory, provider health and run history.
 
-## Objectives
+Start with the [simulated walkthrough](docs/phase-05.md), or follow the
+[development guide](docs/development.md) for setup, normal operation and
+validation. See the [architecture](docs/architecture/README.md) for contracts.
 
-- Kubernetes cluster observability
-- Infrastructure health monitoring
-- Network device monitoring
-- Application availability monitoring
-- Prometheus metrics visualization
-- AI-assisted infrastructure diagnostics
-- Automated container builds
-- Kubernetes-native deployment
-- GitOps-driven application delivery
-
-## Architecture
-
-| Component | Technology |
-|-----------|------------|
-| Frontend | React, TypeScript, Vite |
-| Backend | Python, FastAPI |
-| Metrics | Prometheus |
-| Orchestration | Kubernetes / K3s |
-| Containerization | Docker |
-| CI/CD | GitHub Actions |
-| Registry | GitHub Container Registry |
-| GitOps | Rancher Fleet |
-| Deployment | Helm |
-
-## Development
-
-### Backend
-
-    cd backend
-    source .venv/bin/activate
-    uvicorn app.main:app --reload
-
-### Frontend
-
-    cd frontend
-    npm install
-    npm run dev
-
-### Tests
-
-    cd backend
-    .venv/bin/python -m pytest -v
-
-## Project Status
-
-Initial development — version 0.1.0.
-
-## Documentation
-
-- [Development environment](docs/development.md)
-- [Installation and deployment](docs/installation.md)
+The default registry is empty. Only the opt-in simulation is implemented.
+Network discovery, Kubernetes, Prometheus, AI and packaged deployments
+remain planned. The shared development credential is unsuitable for public use.

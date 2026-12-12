@@ -33,3 +33,6 @@ Thumbs.db
 # Logs
 *.log
 frontend/test-results/
+*.sqlite*
+*.db
+*.db-*

@@ -8,8 +8,9 @@ Unset or blank disables them. Generate a high-entropy secret and keep
 it server-side. This shared development credential grants all operations.
 
 Keep the service local. For production require TLS, authentication,
-per-user authorization, auditing, request size and rate limits. For Phase
-05H use an authenticated same-origin server proxy that checks permissions
+per-user authorization, auditing, request size and rate limits. The
+[local server](frontend.md) adds credentials only after browser checks.
+GET /health includes a boolean simulated flag for the dashboard.
 and CSRF before adding credentials. Never ship a token in frontend code.
 CORS still permits GET only. Render untrusted strings as text.
 See [storage](persistence.md) and [provider policies](discovery.md).

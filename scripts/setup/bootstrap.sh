@@ -67,6 +67,7 @@ echo "===== INSTALL LOCKED FRONTEND DEPENDENCIES ====="
 (
     cd frontend
     npm ci
+    npx playwright install chromium --only-shell
 )
 
 echo "===== VALIDATE APPLICATION ====="
