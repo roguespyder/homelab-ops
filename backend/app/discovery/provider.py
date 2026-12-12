@@ -5,7 +5,12 @@ from app.discovery.models import ProviderHealth, ProviderMetadata
 
 
 class DiscoveryProvider(Protocol):
-    """One independently configured discovery provider instance."""
+    """One independently configured discovery provider instance.
+
+    metadata.provider_id and provider_instance_id must be nonblank strings
+    without surrounding whitespace. Both IDs are case-sensitive and must
+    remain stable while the instance is registered.
+    """
 
     @property
     def metadata(self) -> ProviderMetadata:
