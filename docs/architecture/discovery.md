@@ -135,8 +135,12 @@ for native Linux and Docker deployments where feasible.
 
 ## Implementation status
 
-This document describes planned architecture.
+[DiscoveryProvider](../../backend/app/discovery/provider.py) is a typed
+protocol. Each configured instance exposes metadata and a provider instance
+ID. Callers await `check_health()` for readiness and `discover(context)` for
+a single run. Implementations can conform without inheriting from the protocol.
 
-Provider interfaces, persistence, reconciliation, scheduling,
-and discovery implementations will be developed in subsequent
-milestones.
+Providers must respect the context's scope and limits, preserve observation
+provenance, return structured errors for expected failures, and propagate
+task cancellation. The future orchestrator will isolate unexpected exceptions.
+Concrete providers, scheduling, persistence, and reconciliation remain planned.
