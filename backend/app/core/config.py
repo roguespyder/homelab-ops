@@ -15,6 +15,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    database_path: Path | None = None
     app_name: str = "RogueSpyder Ops"
     app_description: str = "Homelab Infrastructure Operations Center"
     app_version: str = "0.1.0"
