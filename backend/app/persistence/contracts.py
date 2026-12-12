@@ -1,10 +1,12 @@
 from collections.abc import Callable
-from typing import Protocol
+from typing import Literal, Protocol
 from uuid import UUID
 
 from app.discovery.execution import DiscoveryResult
 from app.domain.assets import Asset, AssetIdentifier, AssetStatus, AssetType
 from app.domain.observations import AssetObservation
+
+type Sort = Literal["id", "name", "type", "status"]
 
 
 class Inventory(Protocol):
@@ -17,9 +19,15 @@ class Inventory(Protocol):
         kind: AssetType | None = None,
         status: AssetStatus | None = None,
         search: str = "",
+        sort: Sort = "id",
+        descending: bool = False,
         limit: int = 50,
         offset: int = 0,
     ) -> list[Asset]: ...
+    def asset_count(
+        self, kind: AssetType | None, status: AssetStatus | None, search: str
+    ) -> int: ...
+    def type_counts(self) -> dict[AssetType, int]: ...
     def summary(self) -> dict[AssetStatus, int]: ...
 
 

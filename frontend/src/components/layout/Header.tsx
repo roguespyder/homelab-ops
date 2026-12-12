@@ -1,5 +1,5 @@
-import { Bot, Menu } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Menu } from 'lucide-react'
+
 import { ApiStatus } from '../ui/ApiStatus'
 
 interface HeaderProps {
@@ -12,6 +12,7 @@ export function Header({ onOpenMobile }: HeaderProps) {
       <div className="flex min-w-0 items-center gap-3">
         <button
           type="button"
+          id="open-sidebar"
           aria-label="Open navigation"
           onClick={onOpenMobile}
           className="rounded-lg p-2 text-ops-muted hover:bg-ops-hover lg:hidden"
@@ -19,21 +20,13 @@ export function Header({ onOpenMobile }: HeaderProps) {
           <Menu size={22} />
         </button>
 
-        <div className="truncate text-sm font-medium text-ops-muted">
-          Operations Center
+        <div className="hidden sm:block truncate text-sm font-medium text-ops-muted">
+          RogueSpyder Ops
         </div>
       </div>
 
       <div className="flex shrink-0 items-center gap-4">
         <ApiStatus />
-
-        <Link
-          to="/assistant"
-          className="flex items-center gap-2 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3 py-2 text-sm font-medium text-ops-accent transition-colors hover:bg-cyan-500/20"
-        >
-          <Bot size={18} />
-          Ask AI
-        </Link>
       </div>
     </header>
   )

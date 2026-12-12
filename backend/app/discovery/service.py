@@ -122,17 +122,20 @@ class DiscoveryService:
         return True
 
     async def health(self, key: Key) -> ProviderHealthStatus:
+        return (await self.health_details(key))[0]
+
+    async def health_details(self, key: Key) -> tuple[ProviderHealthStatus, ProviderHealth | None]:
         if not self.enabled(key):
-            return ProviderHealthStatus.DISABLED
+            return ProviderHealthStatus.DISABLED, None
         try:
             async with asyncio.timeout(self._policies[key].timeout_seconds):
                 response = await self.registry.get(*key).check_health()
                 health = ProviderHealth.model_validate(response.model_dump())
                 if (health.provider_id, health.provider_instance_id) == key:
-                    return health.status
+                    return health.status, health
         except Exception:
             pass
-        return ProviderHealthStatus.UNAVAILABLE
+        return ProviderHealthStatus.UNAVAILABLE, None
 
     def request(self, key: Key) -> UUID:
         if self._closed or not self.enabled(key):

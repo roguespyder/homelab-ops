@@ -1,7 +1,6 @@
 import { page, size } from '../../lib/api/operations'
-import { Panel } from './Panels'
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
 import type { z } from 'zod'
 import {
@@ -12,8 +11,16 @@ import {
   State,
 } from '../../lib/api/contracts'
 import { cancel, read, submit } from '../../lib/api/operations'
-import { Badge, Pages } from './Panels'
-import { Results } from './History'
+import { Badge, Pages, Panel, Pager } from './Panels'
+import { Radar } from 'lucide-react'
+import { label, source, duration } from '../../lib/display'
+import {
+  Technical,
+  ProviderIds,
+  Time,
+  IdentifierValue,
+  Heading,
+} from './Presentation'
 
 function Instance({ provider: p }: { provider: z.infer<typeof Provider> }) {
   const navigate = useNavigate()
@@ -39,18 +46,41 @@ function Instance({ provider: p }: { provider: z.infer<typeof Provider> }) {
   return (
     <article className="panel">
       <div className="bar">
+        <span className="glyph">
+          <Radar />
+        </span>
         <h2>{p.name}</h2>
         <Badge value={p.enabled ? 'enabled' : 'disabled'} />
-        <small>{p.version}</small>
       </div>
-      <p>
-        {p.provider_id} / {p.provider_instance_id}
-      </p>
-      <p>
-        {p.discovery_modes.join(', ')} ·{' '}
-        {p.capabilities.join(', ') || 'No declared capabilities'}
-      </p>
-      <small>Description and detailed diagnostics unavailable</small>
+      <p>{p.description ?? 'Description unavailable'}</p>
+      <dl className="metadata">
+        <div>
+          <dt>Mode</dt>
+          <dd>
+            {p.discovery_modes.map(label).join(', ') || 'Unknown'}
+            {p.agentless ? ' · Agentless' : ''}
+          </dd>
+        </div>
+        <div>
+          <dt>Capabilities</dt>
+          <dd>{p.capabilities.map(label).join(', ') || 'None declared'}</dd>
+        </div>
+        <div>
+          <dt>Schedule</dt>
+          <dd>Unavailable</dd>
+        </div>
+      </dl>
+      <Technical>
+        <ProviderIds item={p} />
+        <small>Version {p.version}</small>
+      </Technical>
+      {health.data?.checked_at && (
+        <small>
+          Last checked <Time value={health.data.checked_at} />
+          {health.data.latency_ms != null &&
+            ' · ' + duration(health.data.latency_ms)}
+        </small>
+      )}
       <div className="bar">
         <button disabled={health.isFetching} onClick={() => health.refetch()}>
           Check health
@@ -79,13 +109,17 @@ function Instance({ provider: p }: { provider: z.infer<typeof Provider> }) {
               onError: () => {
                 submitting.current = false
               },
-              onSuccess: (r) => navigate('/history/' + r.discovery_run_id),
+              onSuccess: (r) =>
+                navigate('/history/' + r.discovery_run_id, {
+                  state: { provider: p.name },
+                }),
             })
           }}
         >
-          Start discovery
+          {job.isPending ? 'Submitting…' : 'Start discovery'}
         </button>
       </div>
+      {health.isError && <p>Check health again before starting discovery.</p>}
       {!p.enabled ? (
         <p>Disabled by backend configuration</p>
       ) : (
@@ -102,7 +136,9 @@ function Instance({ provider: p }: { provider: z.infer<typeof Provider> }) {
 export function Discovery() {
   return (
     <div className="ops">
-      <h1>Discovery</h1>
+      <Heading title="Discovery">
+        <Link to="/history">View run history →</Link>
+      </Heading>
       <p>Manual execution uses only the scope configured on the backend.</p>
       <Pages
         schema={Provider.array()}
@@ -127,6 +163,7 @@ export function RunPage() {
   return <Tracker key={id} id={encodeURIComponent(id ?? '')} />
 }
 function Tracker({ id }: { id: string }) {
+  const provider = useLocation().state?.provider
   const client = useQueryClient()
   const path = '/discovery/runs/' + id
   const [expired, setExpired] = useState(false)
@@ -167,12 +204,20 @@ function Tracker({ id }: { id: string }) {
   }, [client, done, attempt, q.isError, storageFailed])
   return (
     <div className="ops">
-      <Link to="/history">Run history</Link>
-      <h1>Discovery execution</h1>
-      <p>{id}</p>
-      <div role="status">
-        {q.isPending ? 'Checking…' : <Badge value={status ?? 'unknown'} />}
-      </div>
+      <Link to="/history">← Run history</Link>
+      <Heading title="Discovery execution" />
+      {typeof provider === 'string' && !done && <h2>{provider}</h2>}
+      <Technical>
+        <IdentifierValue name="Execution UUID" value={id} />
+      </Technical>
+      {!done && !expired && !q.error && !storageFailed && (
+        <progress aria-label="Tracking execution" />
+      )}
+      {!done && (
+        <div role="status">
+          {q.isPending ? 'Checking…' : <Badge value={status ?? 'unknown'} />}
+        </div>
+      )}
       {q.error && <p role="alert">{q.error.message}</p>}
       {expired && !done && <p>Polling paused after two minutes.</p>}
       {(expired || q.error) && (
@@ -211,32 +256,67 @@ function PagesForResult({ path }: { path: string }) {
     <Panel title="Terminal result" path={page(path, index)} schema={Detail}>
       {(r) => (
         <>
-          <Results rows={[r]} />
+          <div role="status" className="bar">
+            <h2>{source(r)}</h2>
+            <Badge value={r.status} />
+          </div>
+          <dl className="metadata">
+            <div>
+              <dt>Started</dt>
+              <dd>
+                <Time seconds value={r.started_at} />
+              </dd>
+            </div>
+            <div>
+              <dt>Completed</dt>
+              <dd>
+                <Time seconds value={r.completed_at} />
+              </dd>
+            </div>
+            <div>
+              <dt>Duration</dt>
+              <dd>
+                {duration(
+                  Date.parse(r.completed_at) - Date.parse(r.started_at),
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>Observations</dt>
+              <dd>{r.observation_count}</dd>
+            </div>
+            <div>
+              <dt>Errors</dt>
+              <dd>{r.error_count}</dd>
+            </div>
+          </dl>
           {r.errors.slice(0, size).map((e, i) => (
-            <p key={i}>
-              {e.occurred_at} · {e.code} ·{' '}
+            <p className="timeline" key={i}>
+              <Time seconds value={e.occurred_at} /> · {label(e.code)} ·{' '}
               {e.retryable ? 'Retryable' : 'Not retryable'}
             </p>
           ))}
-          {r.observation_ids.slice(0, size).map((id) => (
-            <small key={id}>Observation {id}</small>
-          ))}
-          <div className="bar">
-            <button disabled={!index} onClick={() => set(index - 1)}>
-              Previous
-            </button>
-            Page {index + 1}
-            <button
-              disabled={
-                index * size >= 1000000 ||
-                Math.max(r.errors.length, r.observation_ids.length) <= size
+          <details>
+            <summary>Provider and observation IDs</summary>
+            <ProviderIds item={r} />
+            {r.observation_ids.slice(0, size).map((id) => (
+              <IdentifierValue key={id} name="Observation UUID" value={id} />
+            ))}
+          </details>
+          {(index > 0 ||
+            Math.max(r.error_count, r.observation_count) > size) && (
+            <Pager
+              index={index}
+              set={set}
+              more={
+                index * size < 1000000 &&
+                Math.max(r.errors.length, r.observation_ids.length) > size
               }
-              onClick={() => set(index + 1)}
             >
-              Next
-            </button>
-          </div>
-          <Link to="/assets">View inventory</Link>
+              <small className="mr-auto">Errors and observation IDs</small>
+            </Pager>
+          )}
+          <Link to="/assets">View inventory →</Link>
         </>
       )}
     </Panel>

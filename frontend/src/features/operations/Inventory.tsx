@@ -1,134 +1,298 @@
+import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Search } from 'lucide-react'
 import {
   Asset,
+  AssetPage,
   AssetStatus,
   AssetType,
   Identifier,
   Observation,
 } from '../../lib/api/contracts'
-import { Badge, Pages, Panel, Table } from './Panels'
+import { device, label, source } from '../../lib/display'
+import { Badge, Pages, Panel, Table, Pager } from './Panels'
+import {
+  DeviceIcon,
+  Time,
+  Technical,
+  IdentifierValue,
+  ProviderIds,
+  Empty,
+  Heading,
+} from './Presentation'
+import { Refresh } from './Refresh'
 
 export function Inventory() {
   const [query, set] = useSearchParams()
   const filters = new URLSearchParams(
-    [...query].filter(([k]) => ['asset_type', 'status', 'search'].includes(k)),
-  ).toString()
+    [...query].filter(([k]) =>
+      ['asset_type', 'status', 'search', 'order'].includes(k),
+    ),
+  )
+  const order = filters.get('order') || 'name-asc'
+  filters.delete('order')
   return (
-    <div className="ops">
-      <h1>Asset inventory</h1>
+    <Refresh title="Asset inventory">
       <form
-        key={filters}
+        key={query.toString()}
         className="bar"
         onSubmit={(event) => {
           event.preventDefault()
           const params = new URLSearchParams()
-          new FormData(event.currentTarget).forEach((value, key) => {
-            if (value) params.set(key, String(value))
+          new FormData(event.currentTarget).forEach((v, k) => {
+            if (v) params.set(k, String(v))
           })
           set(params)
         }}
       >
-        <input
-          name="search"
-          aria-label="Search assets"
-          placeholder="Search assets"
-          maxLength={128}
-          defaultValue={query.get('search') ?? ''}
-        />
+        <label className="search">
+          <Search size={16} />
+          <input
+            type="search"
+            name="search"
+            aria-label="Search assets"
+            placeholder="Search by device name"
+            maxLength={128}
+            defaultValue={query.get('search') ?? ''}
+          />
+        </label>
         {Object.entries({
           asset_type: AssetType.options,
           status: AssetStatus.options,
         }).map(([key, options]) => (
           <select
             key={key}
-            aria-label={key}
+            aria-label={label(key)}
             name={key}
-            defaultValue={query.get(key) ?? ''}
+            defaultValue={filters.get(key) ?? ''}
           >
             <option value="">
               All {key === 'status' ? 'statuses' : 'types'}
             </option>
             {options.map((v) => (
-              <option key={v}>{v}</option>
+              <option key={v} value={v}>
+                {label(v)}
+              </option>
             ))}
           </select>
         ))}
+        <select name="order" aria-label="Sort by" defaultValue={order}>
+          {['name', 'type', 'status'].flatMap((field) =>
+            ['asc', 'desc'].map((dir) => (
+              <option key={field + dir} value={field + '-' + dir}>
+                {label(field)} · {dir === 'asc' ? 'A–Z' : 'Z–A'}
+              </option>
+            )),
+          )}
+        </select>
         <button className="primary">Apply filters</button>
-        <Link to="/assets">Reset</Link>
+        <Link
+          to="/assets"
+          onClick={(e) => e.currentTarget.closest('form')?.reset()}
+        >
+          Reset
+        </Link>
       </form>
-      <Pages
-        key={filters}
-        schema={Asset.array()}
-        path="/inventory/assets"
-        filters={filters}
-        title="Assets"
-      >
-        {(rows) => (
-          <Table
-            columns={[
-              'Identity',
-              'Type',
-              'Status',
-              'Hardware',
-              'OS',
-              'Last seen',
-            ]}
+      {filters.size > 0 && (
+        <div className="bar">
+          Applied{' '}
+          {[...filters].map(([k, v]) => (
+            <span className="badge" key={k}>
+              {label(k)} · {k === 'search' ? v : label(v)}
+            </span>
+          ))}
+        </div>
+      )}
+      <InventoryList key={query.toString()} order={order} filters={filters} />
+    </Refresh>
+  )
+}
+const sizes = [10, 25, 50, 100]
+function InventoryList({
+  order,
+  filters,
+}: {
+  order: string
+  filters: URLSearchParams
+}) {
+  const [index, set] = useState(0)
+  const [limit, resize] = useState(() => {
+    const n = Number(localStorage.getItem('ops.rows'))
+    return sizes.includes(n) ? n : 25
+  })
+  const [sort, direction] = order.split('-')
+  const params = new URLSearchParams({
+    limit: String(limit),
+    offset: String(index * limit),
+    paged: 'true',
+    sort,
+    direction,
+  })
+  filters.forEach((v, k) => params.set(k, v))
+  return (
+    <Panel
+      title="Assets"
+      schema={AssetPage}
+      path={'/inventory/assets?' + params}
+    >
+      {({ items, total }) => (
+        <>
+          {items.length ? (
+            <Table
+              columns={[
+                'Device',
+                'Type',
+                'Status',
+                'Hardware',
+                'Operating system',
+                'Last seen',
+              ]}
+            >
+              {items.map((a) => (
+                <tr key={a.id}>
+                  <td data-column="Device">
+                    <Link className="device" to={'/assets/' + a.id}>
+                      <DeviceIcon kind={a.asset_type} />
+                      {device(a)}
+                    </Link>
+                  </td>
+                  <td data-column="Type">{label(a.asset_type)}</td>
+                  <td data-column="Status">
+                    <Badge value={a.status} />
+                  </td>
+                  <td data-column="Hardware">
+                    {[a.manufacturer, a.model].filter(Boolean).join(' · ') ||
+                      'Unknown'}
+                  </td>
+                  <td data-column="Operating system">
+                    {a.operating_system || 'Unknown'}
+                  </td>
+                  <td data-column="Last seen">
+                    <Time value={a.last_seen} />
+                  </td>
+                </tr>
+              ))}
+            </Table>
+          ) : (
+            <Empty>
+              {index ? (
+                <button onClick={() => set(0)}>
+                  Page empty · Return to first page
+                </button>
+              ) : filters.size ? (
+                'No matching devices. Clear or change the filters.'
+              ) : (
+                'No records found.'
+              )}
+            </Empty>
+          )}
+          <Pager
+            index={index}
+            set={set}
+            more={(index + 1) * limit <= 1000000 && (index + 1) * limit < total}
           >
-            {rows.map((a) => (
-              <tr key={a.id}>
-                <td>
-                  <Link to={'/assets/' + a.id}>{a.name || a.id}</Link>
-                  <small>{a.id}</small>
-                </td>
-                <td>{a.asset_type}</td>
-                <td>
-                  <Badge value={a.status} />
-                </td>
-                <td>
-                  {a.manufacturer ?? 'Unknown'} · {a.model ?? 'Unknown'}
-                </td>
-                <td>{a.operating_system ?? 'Unknown'}</td>
-                <td>{a.last_seen}</td>
-              </tr>
-            ))}
-          </Table>
-        )}
-      </Pages>
-    </div>
+            <label className="mr-auto">
+              Rows{' '}
+              <select
+                value={limit}
+                onChange={(e) => {
+                  set(0)
+                  resize(Number(e.target.value))
+                  localStorage.setItem('ops.rows', e.target.value)
+                }}
+              >
+                {sizes.map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </select>
+            </label>
+            <span>
+              {total} {total === 1 ? 'device' : 'devices'}
+            </span>
+          </Pager>
+        </>
+      )}
+    </Panel>
   )
 }
 
+const network = ['ipv4', 'ipv6', 'mac_address', 'hostname', 'fqdn']
 export function AssetDetails() {
   const { id } = useParams()
   const path = '/inventory/assets/' + encodeURIComponent(id ?? '')
   return (
     <div className="ops" key={path}>
-      <Link to="/assets">All assets</Link>
-      <h1>Asset details</h1>
-      <Panel schema={Asset} path={path} title="Current identity">
+      <Link to="/assets">← All assets</Link>
+      <Panel schema={Asset} path={path} title="Device overview">
         {(a) => (
-          <dl className="grid gap-4 sm:grid-cols-2">
-            {Object.entries(a).map(([k, v]) => (
-              <div key={k}>
-                <dt className="text-ops-muted">{k.replaceAll('_', ' ')}</dt>
-                <dd>{v || 'Unknown'}</dd>
-              </div>
-            ))}
-          </dl>
+          <>
+            <Heading
+              title={
+                <span className="device">
+                  <DeviceIcon kind={a.asset_type} />
+                  {device(a)}
+                </span>
+              }
+            >
+              <Badge value={a.status} />
+            </Heading>
+            <dl className="metadata">
+              {Object.entries({
+                Type: label(a.asset_type),
+                Manufacturer: a.manufacturer,
+                Model: a.model,
+                'Operating system': a.operating_system,
+                'First seen': <Time value={a.first_seen} />,
+                'Last seen': <Time value={a.last_seen} />,
+              }).map(([k, v]) => (
+                <div key={k}>
+                  <dt>{k}</dt>
+                  <dd>{v || 'Unknown'}</dd>
+                </div>
+              ))}
+            </dl>
+            <Technical>
+              <IdentifierValue name="Asset UUID" value={a.id} />
+              {device(a) !== a.name && a.name && (
+                <IdentifierValue name="Recorded name" value={a.name} />
+              )}
+            </Technical>
+          </>
         )}
       </Panel>
       <Pages
         schema={Identifier.array()}
         path={path + '/identifiers'}
-        title="Identifiers"
+        title="Network identity"
       >
-        {(rows) =>
-          rows.map((i, n) => (
-            <p key={n}>
-              {i.identifier_type} · {i.value} · Scope {i.scope ?? 'unspecified'}
-            </p>
-          ))
-        }
+        {(rows) => (
+          <>
+            {rows.some((i) => network.includes(i.identifier_type)) ? (
+              rows
+                .filter((i) => network.includes(i.identifier_type))
+                .map((i, n) => (
+                  <IdentifierValue
+                    key={n}
+                    name={label(i.identifier_type)}
+                    value={i.value}
+                  />
+                ))
+            ) : (
+              <p>No network identifiers reported on this page.</p>
+            )}
+            <Technical>
+              {rows.map((i, n) => (
+                <div key={n}>
+                  <IdentifierValue
+                    name={label(i.identifier_type)}
+                    value={i.value}
+                  />
+                  <small>Scope · {i.scope ?? 'Unspecified'}</small>
+                </div>
+              ))}
+            </Technical>
+          </>
+        )}
       </Pages>
       <Pages
         schema={Observation.array()}
@@ -137,20 +301,36 @@ export function AssetDetails() {
       >
         {(rows) =>
           rows.map((o) => (
-            <article key={o.id} className="panel">
-              <Badge value={o.status} /> {o.observed_at} · {o.provider_id} /{' '}
-              {o.provider_instance_id}
-              <p>
-                Evidence ·{' '}
-                {o.identifiers
-                  .map((i) => i.identifier_type + ' ' + i.value)
-                  .join(', ') || 'Unknown'}
-              </p>
-              {o.discovery_run_id && (
-                <Link to={'/history/' + o.discovery_run_id}>
-                  Run {o.discovery_run_id}
-                </Link>
-              )}
+            <article key={o.id} className="timeline">
+              <div className="bar">
+                <strong>{source(o)}</strong>
+                <Badge value={o.status} />
+                <Time seconds value={o.observed_at} />
+                {o.discovery_run_id && (
+                  <Link to={'/history/' + o.discovery_run_id}>
+                    View execution →
+                  </Link>
+                )}
+              </div>
+              <Technical>
+                <ProviderIds item={o} />
+                <IdentifierValue name="Observation UUID" value={o.id} />
+                {o.discovery_run_id && (
+                  <IdentifierValue
+                    name="Execution UUID"
+                    value={o.discovery_run_id}
+                  />
+                )}
+                {o.identifiers.map((i, n) => (
+                  <IdentifierValue
+                    key={n}
+                    name={
+                      label(i.identifier_type) + ' · ' + (i.scope ?? 'Unscoped')
+                    }
+                    value={i.value}
+                  />
+                ))}
+              </Technical>
             </article>
           ))
         }

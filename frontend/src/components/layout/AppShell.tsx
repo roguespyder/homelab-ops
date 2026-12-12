@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Outlet } from 'react-router-dom'
 import { Header } from './Header'
 import { Sidebar } from './Sidebar'
@@ -12,6 +12,18 @@ export function AppShell() {
 
   const [mobileOpen, setMobileOpen] = useState(false)
 
+  useEffect(() => {
+    if (!mobileOpen) return
+    const desktop = matchMedia('(min-width: 64rem)')
+    const close = () => setMobileOpen(false)
+    desktop.addEventListener('change', close)
+    document.getElementById('close-sidebar')?.focus()
+    return () => {
+      desktop.removeEventListener('change', close)
+      document.getElementById('open-sidebar')?.focus()
+    }
+  }, [mobileOpen])
+
   function toggleSidebar() {
     const next = !collapsed
     setCollapsed(next)
@@ -19,7 +31,12 @@ export function AppShell() {
   }
 
   return (
-    <div className="flex min-h-screen bg-ops-background">
+    <div
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') setMobileOpen(false)
+      }}
+      className="flex min-h-screen bg-ops-background"
+    >
       <Sidebar
         collapsed={collapsed}
         mobileOpen={mobileOpen}
@@ -27,7 +44,7 @@ export function AppShell() {
         onCloseMobile={() => setMobileOpen(false)}
       />
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div inert={mobileOpen} className="flex min-w-0 flex-1 flex-col">
         <Header onOpenMobile={() => setMobileOpen(true)} />
 
         <main className="flex-1 p-4 md:p-8">

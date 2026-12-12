@@ -59,3 +59,17 @@ The browser test covers Chromium only. Local trust, single-process jobs,
 bounded polling and provider cooperation remain limitations. See
 [security](architecture/security.md), [browser behavior](architecture/frontend.md)
 and the [provider handoff](architecture/discovery.md#phase-06-handoff).
+
+
+## Phase 05J visual acceptance
+
+Repeat the original workflow with the rebuilt dashboard. Verify six
+device types, name search, filters, page sizing, local timestamps and
+readable history. Expand Technical details and copy an asset UUID.
+Check planned navigation and the simulation label at desktop and mobile
+widths. Review [UI conventions and limits](architecture/frontend.md).
+
+The extended Chromium workflow checks 1920, 1440, 1280, 768 and 390 px
+widths. Set OPS_SCREENSHOTS to an absolute private temporary directory
+outside the checkout for optional PNG captures during npm run acceptance.
+Only the isolated simulated workflow should supply screenshot data.

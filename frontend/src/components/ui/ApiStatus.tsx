@@ -37,32 +37,20 @@ const stateStyles: Record<
 }
 
 export function ApiStatus() {
-  const {
-    connectionState,
-    data,
-    error,
-    dataUpdatedAt,
-    errorUpdatedAt,
-  } = useApiHealth()
+  const { connectionState, data, error, dataUpdatedAt, errorUpdatedAt } =
+    useApiHealth()
 
   const style = stateStyles[connectionState]
 
-  const lastCheckedAt = Math.max(
-    dataUpdatedAt,
-    errorUpdatedAt,
-  )
+  const lastCheckedAt = Math.max(dataUpdatedAt, errorUpdatedAt)
 
   const details = [
     style.label,
-    data?.version
-      ? `Last reported API version: ${data.version}`
-      : null,
+    data?.version ? `Last reported API version: ${data.version}` : null,
     lastCheckedAt
       ? `Last check: ${new Date(lastCheckedAt).toLocaleTimeString()}`
       : null,
-    error instanceof Error
-      ? error.message
-      : null,
+    error instanceof Error ? error.message : null,
   ]
     .filter(Boolean)
     .join('\n')
@@ -72,22 +60,18 @@ export function ApiStatus() {
       role="status"
       aria-live="polite"
       title={details}
-      className={[
-        'flex items-center gap-2 text-xs',
-        style.text,
-      ].join(' ')}
+      className={['flex items-center gap-2 text-xs', style.text].join(' ')}
     >
       <span
         aria-hidden="true"
-        className={[
-          'h-2 w-2 shrink-0 rounded-full',
-          style.dot,
-        ].join(' ')}
+        className={['h-2 w-2 shrink-0 rounded-full', style.dot].join(' ')}
       />
 
-      <span className="sr-only sm:not-sr-only">
+      <span className="font-medium">
         {style.label}
-        {data?.simulated === true && " · Simulated"}
+        {data?.simulated === true && (
+          <strong className="text-amber-300"> · Simulated</strong>
+        )}
       </span>
     </div>
   )

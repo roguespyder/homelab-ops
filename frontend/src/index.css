@@ -72,7 +72,7 @@ a {
   overflow-wrap: anywhere;
 }
 .ops h1 {
-  @apply text-2xl font-semibold tracking-tight;
+  @apply text-2xl sm:text-3xl font-semibold tracking-tight;
 }
 .ops h2 {
   @apply text-lg font-semibold;
@@ -96,13 +96,13 @@ a {
   @apply bg-cyan-300 text-slate-950 font-semibold hover:bg-cyan-200;
 }
 .ops a {
-  @apply text-ops-accent underline underline-offset-4;
+  @apply text-ops-accent font-medium hover:underline underline-offset-4;
 }
 .ops small {
   @apply text-xs text-ops-muted block;
 }
 .ops table {
-  @apply w-full text-left whitespace-nowrap;
+  @apply w-full text-left;
 }
 .ops td,
 .ops th {
@@ -128,4 +128,205 @@ a {
     [data-state='unavailable']
   ) {
   @apply text-rose-300 border-rose-800;
+}
+
+main {
+  background: radial-gradient(ellipse at 20% 0%, #0d2438, transparent 42rem);
+}
+.ops {
+  @apply mx-auto max-w-[1560px] tabular-nums;
+}
+.ops h2 {
+  @apply tracking-tight;
+}
+.ops section {
+  @apply shadow-xl shadow-black/10 sm:p-5;
+}
+.ops .panel,
+.ops th {
+  @apply bg-ops-sidebar;
+}
+.ops :is(button, a, select, summary),
+nav a {
+  transition:
+    color 0.16s,
+    background-color 0.16s,
+    border-color 0.16s;
+}
+.ops button {
+  @apply inline-flex gap-2 items-center justify-center enabled:hover:border-cyan-400/60;
+}
+.ops > a {
+  @apply inline-block;
+}
+.ops a:hover {
+  @apply text-cyan-100;
+}
+.ops td {
+  @apply relative text-slate-300;
+  max-width: 22rem;
+}
+.ops th {
+  @apply whitespace-nowrap;
+}
+.ops tr:hover td {
+  @apply bg-ops-hover;
+}
+.ops table {
+  min-width: 850px;
+}
+.ops .device {
+  @apply flex items-center gap-3;
+}
+.ops .glyph {
+  @apply inline-flex shrink-0 p-2 rounded-lg bg-cyan-400/10 text-cyan-300;
+}
+.ops .badge {
+  @apply inline-flex items-center gap-2;
+}
+.badge:before {
+  content: '';
+  @apply rounded-full w-1.5 h-1.5 bg-current shrink-0;
+}
+.ops
+  :is([data-state='enabled'], [data-state='running'], [data-state='saving']) {
+  @apply text-cyan-300 border-cyan-800;
+}
+.ops
+  :is(
+    [data-state='partial'],
+    [data-state='degraded'],
+    [data-state='stale'],
+    [data-state='misconfigured']
+  ) {
+  @apply text-amber-300 border-amber-800;
+}
+.ops :is([data-state='disabled'], [data-state='unknown']) {
+  @apply text-slate-300 border-dashed;
+}
+.ops [role='alert'] {
+  @apply bg-rose-950/40 rounded-lg p-3 border border-rose-900;
+}
+.metrics {
+  @apply grid grid-cols-2 xl:grid-cols-4 gap-3;
+}
+.metric {
+  --tone: #32dcff;
+  background: linear-gradient(
+    115deg,
+    #0a1424,
+    color-mix(in srgb, var(--tone) 9%, #0a1424)
+  );
+  border-top-color: color-mix(in srgb, var(--tone) 55%, #182236);
+  @apply max-sm:p-3;
+}
+.metric:nth-child(2) {
+  --tone: #43ebae;
+}
+.metric:nth-child(3) {
+  --tone: #a7a1ff;
+}
+.metric:nth-child(4) {
+  --tone: #60baff;
+}
+.metric svg {
+  color: var(--tone);
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--tone) 35%, transparent));
+}
+.composition {
+  @apply grid gap-2 sm:grid-cols-2 md:grid-cols-3 2xl:grid-cols-6;
+}
+.composition a {
+  @apply flex items-center gap-2 border border-ops-border bg-ops-sidebar hover:bg-ops-hover rounded-lg p-2;
+}
+.composition strong {
+  @apply ml-auto text-base text-white pr-1;
+}
+.metadata {
+  @apply grid gap-4 rounded-lg bg-ops-background/60 p-4;
+  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
+}
+.metadata dt {
+  @apply text-xs text-ops-muted mb-1;
+}
+.timeline {
+  @apply border-l-2 border-cyan-800 bg-ops-sidebar p-4 space-y-3;
+}
+.ops summary {
+  @apply cursor-pointer text-ops-muted hover:text-cyan-200 w-fit;
+}
+.ops code {
+  @apply select-all text-xs text-slate-300;
+}
+.ops time {
+  @apply cursor-help relative;
+}
+.precision {
+  @apply sr-only;
+}
+time:is(:hover, :focus) .precision {
+  @apply not-sr-only block bg-slate-950 text-xs text-cyan-200 p-1 rounded;
+}
+.ops .search {
+  @apply relative grow;
+}
+.ops .search svg {
+  @apply absolute left-3 top-3 text-ops-muted;
+}
+.ops .search input {
+  @apply pl-10 w-full;
+}
+.skeleton {
+  @apply min-h-32 rounded-lg bg-gradient-to-r from-ops-sidebar to-ops-hover p-4 text-ops-muted;
+}
+nav a[aria-current] {
+  box-shadow: inset 3px 0 #22d3ee;
+  background: linear-gradient(90deg, #12405a, #102337);
+}
+.ops progress {
+  accent-color: #22d3ee;
+}
+@media (max-width: 900px) {
+  .metric > div:first-child {
+    @apply flex-col-reverse items-start;
+  }
+  .ops form select {
+    @apply grow;
+  }
+  .ops section {
+    @apply p-3;
+  }
+  .ops table {
+    min-width: 0;
+  }
+  .ops thead {
+    @apply sr-only;
+  }
+  .ops :is(tbody, table, tr) {
+    display: block;
+  }
+  .ops tr {
+    @apply mb-3 bg-ops-sidebar rounded-lg p-2;
+  }
+  .ops td {
+    @apply flex justify-between gap-2 p-2 text-right max-w-none;
+  }
+  .ops td:first-child {
+    @apply text-left;
+  }
+  .ops td:not(:first-child):before {
+    content: attr(data-column);
+    @apply text-xs text-ops-muted text-left shrink-0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+  .ops progress {
+    display: none;
+  }
 }

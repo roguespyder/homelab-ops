@@ -1,39 +1,53 @@
 import { Link } from 'react-router-dom'
 import type { z } from 'zod'
 import { Run } from '../../lib/api/contracts'
+import { source, duration } from '../../lib/display'
 import { Badge, Pages, Table } from './Panels'
-export function Results({ rows }: { rows: z.infer<typeof Run>[] }) {
+import { Heading, Time } from './Presentation'
+export function Results({
+  rows,
+  recent = false,
+}: {
+  rows: z.infer<typeof Run>[]
+  recent?: boolean
+}) {
   return (
     <Table
       columns={[
-        'Provider / Instance',
+        'Provider',
         'Outcome',
+        'Started',
+        'Finished',
+        'Duration',
         'Observations',
         'Errors',
-        'Started / Finished',
-        'Duration',
       ]}
     >
       {rows.map((r) => (
         <tr key={r.discovery_run_id}>
-          <td>
-            {r.provider_id} / {r.provider_instance_id}
-            <small>
-              <Link to={'/history/' + r.discovery_run_id}>
-                {r.discovery_run_id}
-              </Link>
-            </small>
+          <td data-column="Provider">
+            <Link to={'/history/' + r.discovery_run_id}>
+              {source(r)} →
+              <span className="sr-only">
+                {' '}
+                {new Date(r.started_at).toLocaleString()}
+              </span>
+            </Link>
           </td>
-          <td>
+          <td data-column="Outcome">
             <Badge value={r.status} />
           </td>
-          <td>{r.observation_count}</td>
-          <td>{r.error_count}</td>
-          <td>
-            {r.started_at}
-            <small>{r.completed_at}</small>
+          <td data-column="Started">
+            <Time seconds value={r.started_at} relative={recent} />
           </td>
-          <td>{Date.parse(r.completed_at) - Date.parse(r.started_at)} ms</td>
+          <td data-column="Finished">
+            <Time seconds value={r.completed_at} />
+          </td>
+          <td data-column="Duration">
+            {duration(Date.parse(r.completed_at) - Date.parse(r.started_at))}
+          </td>
+          <td data-column="Observations">{r.observation_count}</td>
+          <td data-column="Errors">{r.error_count}</td>
         </tr>
       ))}
     </Table>
@@ -42,7 +56,7 @@ export function Results({ rows }: { rows: z.infer<typeof Run>[] }) {
 export function History() {
   return (
     <div className="ops">
-      <h1>Run history</h1>
+      <Heading title="Run history" />
       <Pages
         title="Completed executions"
         path="/discovery/runs"

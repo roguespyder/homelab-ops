@@ -1,0 +1,77 @@
+const names: Record<string, string> = {
+  api: 'API',
+  ipv4: 'IPv4',
+  ipv6: 'IPv6',
+  mac_address: 'MAC address',
+  fqdn: 'FQDN',
+  system_uuid: 'System UUID',
+  provider_id: 'Provider ID',
+  iot_device: 'IoT device',
+  partial: 'Partial success',
+}
+export function label(key: string) {
+  return Object.hasOwn(names, key)
+    ? names[key]
+    : key.charAt(0).toUpperCase() + key.slice(1).replaceAll('_', ' ')
+}
+const guid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i
+export function device(a: { id: string; name: string }) {
+  const name = a.name.trim()
+  return name && !guid.test(name)
+    ? name
+    : 'Unnamed device · ' + a.id.slice(0, 8)
+}
+export function source(p: {
+  provider_name?: string | null
+  provider_id: string
+}) {
+  const name = p.provider_name?.trim() || p.provider_id
+  return guid.test(name)
+    ? 'Provider · ' + name.slice(0, 8)
+    : p.provider_name?.trim() || label(name)
+}
+export function duration(ms: number) {
+  if (!Number.isFinite(ms) || ms < 0) return 'Unavailable'
+  if (ms < 1000) return Math.round(ms) + ' ms'
+  if (ms < 59950) return (ms / 1000).toFixed(1) + ' s'
+  const seconds = Math.round(ms / 1000)
+  return Math.floor(seconds / 60) + 'm ' + (seconds % 60) + 's'
+}
+export function timestamp(
+  value: string | null | undefined,
+  now = new Date(),
+  relative = false,
+  seconds = false,
+) {
+  if (!value) return 'Unavailable'
+  const date = new Date(value)
+  const delta = date.getTime() - now.getTime()
+  if (!Number.isFinite(delta)) return 'Unavailable'
+  if (relative && Math.abs(delta) < 86400000) {
+    const unit =
+      Math.abs(delta) < 60000
+        ? 'second'
+        : Math.abs(delta) < 3600000
+          ? 'minute'
+          : 'hour'
+    return new Intl.RelativeTimeFormat('en', { numeric: 'auto' }).format(
+      Math.trunc(delta / { hour: 3600000, minute: 60000, second: 1000 }[unit]),
+      unit,
+    )
+  }
+  const yesterday = new Date(now)
+  yesterday.setDate(now.getDate() - 1)
+  const day =
+    date.toDateString() === now.toDateString()
+      ? 'Today'
+      : date.toDateString() === yesterday.toDateString()
+        ? 'Yesterday'
+        : date.toLocaleDateString('en-US', { dateStyle: 'medium' })
+  return (
+    day +
+    ' at ' +
+    date.toLocaleTimeString('en-US', {
+      timeStyle: seconds ? 'medium' : 'short',
+    })
+  )
+}
