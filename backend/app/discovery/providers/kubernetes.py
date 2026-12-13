@@ -1,24 +1,14 @@
 """Read-only snapshots from one explicitly authorized API origin."""
 
 import re
-from uuid import UUID
 
 from app.discovery.execution import DiscoveryContext, DiscoveryError, DiscoveryResult
 from app.discovery.models import ProviderMetadata
 from app.discovery.providers import kube_auth
+from app.discovery.providers.kube_nodes import inventory, uid
 from app.domain.assets import AssetIdentifier
 from app.domain.base import utc_now
 from app.domain.observations import AssetObservation
-
-
-def uid(value):
-    try:
-        parsed = UUID(str(value))
-        if parsed.int not in (0, 2**128 - 1):
-            return str(parsed)
-    except ValueError:
-        pass
-    return None
 
 
 def cluster(get, config, provenance, errors):
@@ -86,7 +76,7 @@ class Kubernetes:
             name=f"Kubernetes · {config.name}",
             description="Reads Kubernetes cluster inventory.",
             version="1",
-            capabilities={"clusters"},
+            capabilities={"clusters", "compute_nodes"},
             discovery_modes={"api"},
             requires_credentials=True,
         )
@@ -105,7 +95,7 @@ class Kubernetes:
         def snapshot(get):
             errors = []
             root = cluster(get, self.config, provenance, errors)
-            return [root], errors
+            return [root, *inventory(get, root, provenance, errors)], errors
 
         result = await kube_auth.request(self.config, snapshot)
         if result is None:

@@ -63,6 +63,12 @@ export function DashboardPage() {
             </div>
             <div className="bar">
               <h2 className="mr-auto">Verified asset types</h2>
+              {!!(s.by_type.cluster || s.by_type.compute_node) && (
+                <Link to="/compute">
+                  Compute · {s.by_type.cluster ?? 0} clusters ·{' '}
+                  {s.by_type.compute_node ?? 0} node objects
+                </Link>
+              )}
               <Link to="/assets">Browse assets</Link>
               <Link to="/discovery">Manage discovery</Link>
             </div>

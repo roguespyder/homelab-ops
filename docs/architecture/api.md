@@ -121,3 +121,11 @@ Authenticated GET /api/v1/inventory/clusters lists configured and previously
 observed instances by ID. Use limit (1–100) and offset (0–1000000).
 Null observation fields mean no snapshot. Connectivity describes that snapshot.
 Failed attempts appear in discovery runs and leave previous inventory intact.
+
+Authenticated GET /api/v1/inventory/nodes returns items and total. Use the
+same pagination bounds, instance, readiness (ready, not_ready, unknown),
+search (128 characters), sort (name, cluster, readiness, observed_at) and
+direction (asc or desc). Capacity and allocatable values are decimal strings
+in cores, bytes or advertised resource units. Membership and machine matches
+can be null. Cluster ready and node counts cover the same snapshot. Inspect
+nodes_complete before treating counts as exhaustive.

@@ -9,7 +9,6 @@ import { AssistantPage } from '../features/assistant/AssistantPage'
 import { DashboardPage } from '../features/dashboard/DashboardPage'
 
 const pendingRoutes = [
-  { path: 'compute', title: 'Compute Infrastructure' },
   { path: 'workloads', title: 'Workloads' },
   { path: 'applications', title: 'Applications' },
   { path: 'metrics', title: 'Metrics' },
@@ -24,6 +23,12 @@ export const router = createBrowserRouter([
     path: '/',
     element: <AppShell />,
     children: [
+      {
+        path: 'compute',
+        lazy: async () => ({
+          Component: (await import('../features/operations/Compute')).Compute,
+        }),
+      },
       { path: 'network', element: <NetworkPage /> },
       {
         path: 'topology',

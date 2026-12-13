@@ -598,3 +598,44 @@ test('Topology empty state and proxy read boundary', async ({
     (await request.get(url + '/check', { headers: { 'X-Ops': '1' } })).status(),
   ).toBe(403)
 })
+
+test('Compute empty and configured views stay read only on mobile', async ({
+  page,
+}) => {
+  fixtures['inventory/clusters'] = []
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(base + '/compute')
+  await expect(
+    page.getByText(/No Kubernetes clusters configured/),
+  ).toBeVisible()
+  fixtures['inventory/clusters'] = [
+    {
+      instance: 'lab',
+      name: 'Test cluster',
+      configured: true,
+      observed_at: null,
+      asset_id: null,
+      cluster_uid: null,
+      version: null,
+      platform: null,
+      distribution_hint: null,
+      capabilities: [],
+      ready: 0,
+      nodes: 0,
+      nodes_complete: false,
+      run: null,
+    },
+  ]
+  fixtures['inventory/nodes'] = { total: 0, items: [] }
+  await page
+    .getByRole('button', { name: 'Refresh Kubernetes clusters' })
+    .click()
+  await expect(page.getByText('Awaiting first discovery')).toBeVisible()
+  await expect(page.getByText(/No matching nodes/)).toBeVisible()
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true)
+  expect(posts).toEqual([])
+})
