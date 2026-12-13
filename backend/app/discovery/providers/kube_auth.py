@@ -10,7 +10,8 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, Event
+from time import monotonic
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -68,6 +69,14 @@ def connections(path):
     raise ValueError("Invalid Kubernetes configuration")
 
 
+class _UniqueLoader(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        result = super().construct_mapping(node, deep)
+        if len(result) != len(node.value):
+            raise ValueError
+        return result
+
+
 def _credentials(config):
     if config.mode == "in-cluster":
         root = Path("/var/run/secrets/kubernetes.io/serviceaccount")
@@ -82,7 +91,7 @@ def _credentials(config):
     raw = _read(config.file)
     if any(isinstance(t, yaml.tokens.AliasToken) for t in yaml.scan(raw)):
         raise ValueError
-    doc = yaml.safe_load(raw)
+    doc = yaml.load(raw, Loader=_UniqueLoader)
 
     def select(kind, name):
         if not isinstance(name, str) or not name.strip():
@@ -152,7 +161,10 @@ def session(config):
                 body = response.read(4194305)
                 if len(body) > 4194304:
                     raise ValueError
-                return json.loads(body)
+                payload = json.loads(body)
+                if "token" in user and user["token"] in json.dumps(payload):
+                    raise ValueError
+                return payload
             finally:
                 response.close()
                 response.release_conn()
@@ -160,10 +172,20 @@ def session(config):
         yield get
 
 
-def _run(config, operation):
+_DEADLINE = 30
+
+
+def _run(config, operation, cancelled):
+    deadline = monotonic() + _DEADLINE
     try:
         with session(config) as get:
-            return operation(get)
+
+            def bounded_get(path):
+                if cancelled.is_set() or monotonic() >= deadline:
+                    raise TimeoutError
+                return get(path)
+
+            return operation(bounded_get)
     except Exception:
         return None
 
@@ -172,15 +194,18 @@ async def request(config, operation):
     if not _slots.acquire(False):
         return None
     try:
-        future = _pool.submit(_run, config, operation)
+        cancelled = Event()
+        future = _pool.submit(_run, config, operation, cancelled)
     except Exception:
         _slots.release()
         return None
     future.add_done_callback(lambda _: _slots.release())
     try:
-        return await asyncio.wait_for(asyncio.wrap_future(future), 30)
+        return await asyncio.wait_for(asyncio.wrap_future(future), _DEADLINE)
     except TimeoutError:
         return None
+    finally:
+        cancelled.set()
 
 
 async def health(config):

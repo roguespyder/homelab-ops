@@ -70,3 +70,8 @@ view to reset. Filter by kind or search across pages. Overview and Network
 show inventory-wide counts. Dual-stack candidates count in both families.
 The proxy permits topology and device detail GETs only. Application check
 results are independent of passive evidence and never start a check.
+
+Compute uses the authenticated cluster and node reads with ten nodes per
+page. Only explicit Discovery actions contact Kubernetes. Overview counts
+verified objects including historical identities. Compute shows the latest
+snapshot for each instance. See [operator acceptance](../kubernetes.md).

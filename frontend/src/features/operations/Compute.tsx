@@ -1,0 +1,333 @@
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Server, Boxes } from 'lucide-react'
+import { z } from 'zod'
+import { Pager, Panel, Badge } from './Panels'
+import { Empty, Time, Technical } from './Presentation'
+import { Refresh } from './Refresh'
+import { label } from '../../lib/display'
+
+const optional = z.string().nullable()
+const count = z.int().nonnegative()
+const cluster = z.object({
+  instance: z.string(),
+  name: z.string(),
+  configured: z.boolean(),
+  asset_id: z.guid().nullable(),
+  observed_at: optional,
+  cluster_uid: optional,
+  version: optional,
+  platform: optional,
+  distribution_hint: optional,
+  capabilities: z.array(z.string()),
+  nodes: count,
+  ready: count,
+  nodes_complete: z.boolean(),
+  run: z.guid().nullable(),
+})
+const amounts = z.record(z.string(), z.string())
+const node = z.object({
+  name: z.string(),
+  instance: z.string(),
+  cluster: z.string(),
+  readiness: z.enum(['ready', 'not_ready', 'unknown']),
+  roles: z.array(z.string()),
+  capacity: amounts,
+  allocatable: amounts,
+  observed_at: z.string(),
+  os: optional,
+  image: optional,
+  kernel: optional,
+  kubelet: optional,
+  runtime: optional,
+  architecture: optional,
+  addresses: z.record(z.string(), z.array(z.string())),
+  cordoned: z.boolean(),
+  taints: z.array(z.string()),
+  system_uuid: optional,
+  node_uid: optional,
+  observation: z.guid(),
+  run: z.guid(),
+  asset_id: z.guid().nullable(),
+  membership: z.object({ target_asset_id: z.guid() }).nullable(),
+  machine_status: z.string(),
+  machine: z.guid().nullable(),
+  passive_candidates: z.array(z.string()),
+})
+const page = z.object({ items: z.array(node), total: count })
+type RecordNode = z.infer<typeof node>
+
+function amount(key: string, value?: string) {
+  if (value === undefined) return '—'
+  const number = Number(value)
+  if (key === 'memory' || key === 'ephemeral-storage') {
+    const unit = number >= 2 ** 30 ? 30 : 20
+    return (
+      Number((number / 2 ** unit).toFixed(2)) + (unit === 30 ? ' GiB' : ' MiB')
+    )
+  }
+  return String(number)
+}
+
+function Resources({ row }: { row: RecordNode }) {
+  const keys = new Set([
+    'cpu',
+    'memory',
+    ...Object.keys(row.capacity),
+    ...Object.keys(row.allocatable),
+  ])
+  return (
+    <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+      {[...keys].map((key) => (
+        <div className="rounded-lg bg-ops-sidebar p-3" key={key}>
+          <small>
+            {key === 'cpu'
+              ? 'CPU cores'
+              : key === 'memory'
+                ? 'Memory'
+                : key === 'ephemeral-storage'
+                  ? 'Ephemeral storage'
+                  : key}
+          </small>
+          <div className="font-medium tabular-nums">
+            {amount(key, row.capacity[key])}{' '}
+            <span className="text-ops-muted">/</span>{' '}
+            {amount(key, row.allocatable[key])}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function Member({ row }: { row: RecordNode }) {
+  return (
+    <article className="panel space-y-3 p-4">
+      <div className="bar">
+        <Server size={18} />
+        <strong>
+          {row.asset_id ? (
+            <Link to={'/assets/' + row.asset_id}>{row.name}</Link>
+          ) : (
+            row.name
+          )}
+        </strong>
+        <Badge value={row.readiness} />
+        <span>
+          {row.cluster} · {row.roles.join(', ') || 'Role unspecified'}
+        </span>
+        <small className="ml-auto">
+          Observed <Time value={row.observed_at} />
+        </small>
+      </div>
+      <div>
+        {row.image || row.os || 'OS unknown'} ·{' '}
+        {row.architecture || 'Architecture unknown'} ·{' '}
+        {row.runtime || 'Runtime unknown'}
+      </div>
+      <Resources row={row} />
+      <details className="space-y-2">
+        <summary>Node details and evidence</summary>
+        <p>
+          Kubelet {row.kubelet || 'unknown'} · Kernel {row.kernel || 'unknown'}{' '}
+          · {row.cordoned ? 'Cordoned' : 'Uncordoned'}
+        </p>
+        <p>Taints · {row.taints.join(', ') || 'None observed'}</p>
+        {Object.entries(row.addresses).map(([kind, values]) => (
+          <p key={kind}>
+            {kind} · {values.join(', ') || '—'}
+          </p>
+        ))}
+        <div className="bar">
+          {row.membership ? (
+            <Link to={'/assets/' + row.membership.target_asset_id}>
+              Member of {row.cluster}
+            </Link>
+          ) : (
+            'Unresolved membership'
+          )}
+          <Link to={'/history/' + row.run}>Discovery run</Link>
+          {row.machine ? (
+            <Link to={'/assets/' + row.machine}>Matched machine</Link>
+          ) : (
+            'Machine identity · ' + row.machine_status
+          )}
+        </div>
+        <p>
+          {row.passive_candidates.length} possible passive address matches ·{' '}
+          <Link to="/network">Inspect Network</Link>
+        </p>
+        <Technical>
+          <p>Instance · {row.instance}</p>
+          <p>Node UID · {row.node_uid || 'Unavailable'}</p>
+          <p>System UUID · {row.system_uuid || 'Unavailable'}</p>
+          <p>Observation · {row.observation}</p>
+          {row.passive_candidates.map((id) => (
+            <p key={id}>
+              Passive candidate · <code>{id}</code>
+            </p>
+          ))}
+        </Technical>
+      </details>
+    </article>
+  )
+}
+
+export function Compute() {
+  const [filters, setFilters] = useState('')
+  const [index, setIndex] = useState(0)
+  const params = new URLSearchParams(filters)
+  params.set('limit', '10')
+  params.set('offset', String(index * 10))
+  return (
+    <Refresh title="Compute">
+      <div className="bar">
+        <span>
+          Readiness was recorded at discovery. Refresh reloads stored evidence.
+        </span>
+        <Link to="/discovery">Start discovery</Link>
+      </div>
+      <Panel
+        title="Kubernetes clusters"
+        path="/inventory/clusters?limit=100"
+        schema={cluster.array()}
+      >
+        {(rows) =>
+          rows.length ? (
+            <>
+              <div className="grid gap-3 lg:grid-cols-2">
+                {rows.map((c) => (
+                  <article key={c.instance} className="panel space-y-2 p-4">
+                    <div className="bar">
+                      <Boxes size={19} />
+                      <strong>
+                        {c.asset_id ? (
+                          <Link to={'/assets/' + c.asset_id}>{c.name}</Link>
+                        ) : (
+                          c.name
+                        )}
+                      </strong>
+                      <span>{c.version}</span>
+                      <Badge
+                        value={c.configured ? 'configured' : 'historical'}
+                      />
+                    </div>
+                    {c.observed_at ? (
+                      <>
+                        <p>
+                          {c.ready} of {c.nodes} ready{' '}
+                          {!c.nodes_complete && '· Incomplete inventory'}
+                        </p>
+                        <small>
+                          Last observed <Time value={c.observed_at} /> ·{' '}
+                          {c.asset_id ? 'Verified' : 'Identity unresolved'}
+                        </small>
+                        <Technical>
+                          <p>Instance · {c.instance}</p>
+                          <p>
+                            Namespace UID · {c.cluster_uid || 'Unavailable'}
+                          </p>
+                          <p>
+                            Platform · {c.platform || 'Unknown'} · Distribution
+                            hint · {c.distribution_hint || 'Unknown'}
+                          </p>
+                          <p>
+                            Advertised ·{' '}
+                            {c.capabilities.join(', ') || 'Unknown'}
+                          </p>
+                          {c.run && (
+                            <Link to={'/history/' + c.run}>Discovery run</Link>
+                          )}
+                        </Technical>
+                      </>
+                    ) : (
+                      <p>Awaiting first discovery</p>
+                    )}
+                  </article>
+                ))}
+              </div>
+              <form
+                className="bar"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  const query = new URLSearchParams()
+                  new FormData(event.currentTarget).forEach((v, k) => {
+                    if (v) query.set(k, String(v))
+                  })
+                  setIndex(0)
+                  setFilters(query.toString())
+                }}
+              >
+                <input
+                  type="search"
+                  aria-label="Search nodes"
+                  name="search"
+                  maxLength={128}
+                  placeholder="Name, role, address or OS"
+                />
+                <select name="instance" aria-label="Cluster">
+                  <option value="">All clusters</option>
+                  {rows.map((c) => (
+                    <option key={c.instance} value={c.instance}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <select name="readiness" aria-label="Readiness">
+                  <option value="">All readiness states</option>
+                  <option value="ready">Ready</option>
+                  <option value="not_ready">Not ready</option>
+                  <option value="unknown">Unknown</option>
+                </select>
+                <select name="sort" aria-label="Sort nodes">
+                  {['name', 'cluster', 'readiness', 'observed_at'].map((k) => (
+                    <option key={k} value={k}>
+                      {label(k)}
+                    </option>
+                  ))}
+                </select>
+                <select name="direction" aria-label="Direction">
+                  <option value="asc">Ascending</option>
+                  <option value="desc">Descending</option>
+                </select>
+                <button className="primary">Apply filters</button>
+              </form>
+              <Panel
+                title="Nodes"
+                schema={page}
+                path={'/inventory/nodes?' + params}
+              >
+                {(data) => (
+                  <>
+                    <p>Capacity / allocatable · Utilization is not collected</p>
+                    {data.items.length ? (
+                      data.items.map((row) => (
+                        <Member key={row.observation} row={row} />
+                      ))
+                    ) : (
+                      <Empty>
+                        No matching nodes. Check filters and discovery history.
+                      </Empty>
+                    )}
+                    <Pager
+                      index={index}
+                      set={setIndex}
+                      more={(index + 1) * 10 < data.total}
+                    >
+                      <span>{data.total} matching</span>
+                    </Pager>
+                  </>
+                )}
+              </Panel>
+            </>
+          ) : (
+            <Empty>
+              No Kubernetes clusters configured. Set OPS_KUBERNETES_FILE outside
+              demo mode to enable discovery.
+            </Empty>
+          )
+        }
+      </Panel>
+    </Refresh>
+  )
+}

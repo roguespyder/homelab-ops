@@ -13,6 +13,7 @@ def fixture(tmp_path, monkeypatch):
     path = tmp_path / "instances"
     path.write_text(json.dumps([dict(id="first", name="First", mode="in-cluster")]))
     data = {
+        "/api/v1/nodes?limit=50": {"items": []},
         "/version": dict(gitVersion="v1.34.2+k3s1", platform="linux/amd64"),
         "/api/v1": dict(resources=[dict(name="nodes", verbs=["list"])]),
         "/api/v1/namespaces/kube-system": dict(
@@ -63,3 +64,167 @@ def test_demo(tmp_path, monkeypatch):
     settings.kubernetes_file.unlink()
     with TestClient(create_app(settings)) as client:
         assert client.get(url, headers=headers).json() == []
+
+
+nodes_url = "/api/v1/inventory/nodes"
+
+
+def synthetic_node():
+    return dict(
+        metadata=dict(
+            name="worker",
+            uid=str(uuid4()),
+            labels={"node-role.kubernetes.io/worker": "", "custom": "private"},
+        ),
+        spec=dict(taints=[dict(key="dedicated", effect="NoSchedule", value="private")]),
+        status=dict(
+            nodeInfo=dict(
+                systemUUID=str(uuid4()),
+                kernelVersion="example",
+                containerRuntimeVersion="containerd://2",
+            ),
+            addresses=[dict(type="InternalIP", address="192.0.2.10")],
+            conditions=[dict(type="Ready", status="True", message="private")],
+            capacity={
+                "memory": "2Gi",
+                "cpu": "2500m",
+                "nvidia.com/gpu": "2",
+                "ephemeral-storage": "1G",
+            },
+            allocatable={"memory": "1000Mi", "cpu": "1e0"},
+        ),
+    )
+
+
+def test_node_identity(tmp_path, monkeypatch):
+    settings, data = fixture(tmp_path, monkeypatch)
+    item = synthetic_node()
+    data["/api/v1/nodes?limit=50"]["items"] = [item]
+
+    def row():
+        return client.get(nodes_url, headers=headers).json()["items"][0]
+
+    with TestClient(create_app(settings)) as client:
+        assert client.get(nodes_url).status_code == 401
+        assert client.get(nodes_url + "?limit=101", headers=headers).status_code == 422
+        assert discover(client)["reconciliation"]["reconciled"] == 2
+        first = row()
+        assert (
+            first["membership"]["target_asset_id"]
+            == client.get(url, headers=headers).json()[0]["asset_id"]
+        )
+        assert first["membership"]["attributes"]["run"] == first["run"]
+        assert first["capacity"] == {
+            "memory": "2147483648",
+            "cpu": "2.500",
+            "nvidia.com/gpu": "2",
+            "ephemeral-storage": "1000000000",
+        }
+        assert first["allocatable"]["memory"] == "1048576000"
+        assert first["roles"] == ["worker"] and first["readiness"] == "ready"
+        assert "private" not in str(first)
+    with TestClient(create_app(settings)) as client:
+        assert row() == first
+        item["status"]["nodeInfo"]["systemUUID"] = str(uuid4())
+        item["status"]["conditions"][0]["status"] = "False"
+        discover(client)
+        assert row()["asset_id"] == first["asset_id"]
+        assert row()["machine_status"] == "conflicting"
+        assert row()["readiness"] == "not_ready"
+        item["metadata"]["uid"] = str(uuid4())
+        discover(client)
+        recreated = row()
+        assert recreated["asset_id"] != first["asset_id"]
+        data["/api/v1/namespaces/kube-system"]["metadata"]["uid"] = str(uuid4())
+        discover(client)
+        assert row()["asset_id"] != recreated["asset_id"]
+        del data["/api/v1/namespaces/kube-system"]
+        assert discover(client)["reconciliation"]["unresolved"] == 2
+        assert row()["asset_id"] is None and row()["membership"] is None
+
+
+def test_paging_and_partial(tmp_path, monkeypatch):
+    settings, data = fixture(tmp_path, monkeypatch)
+    item = synthetic_node()
+    second = synthetic_node()
+    second["metadata"]["name"] = "another"
+    second["status"]["conditions"] = []
+    second["status"]["nodeInfo"] = item["status"]["nodeInfo"]
+    data["/api/v1/nodes?limit=50"] = {"items": [item], "metadata": {"continue": "a/b"}}
+    data["/api/v1/nodes?limit=50&continue=a%2Fb"] = {"items": [second]}
+    with TestClient(create_app(settings)) as client:
+        assert discover(client)["status"] == "success"
+        page = client.get(nodes_url + "?limit=1", headers=headers).json()
+        assert page["total"] == 2 and len(page["items"]) == 1
+        assert page["items"][0]["machine_status"] == "ambiguous"
+        assert page["items"][0]["readiness"] == "unknown"
+        assert (
+            client.get(nodes_url + "?readiness=ready&search=worker", headers=headers).json()[
+                "total"
+            ]
+            == 1
+        )
+        second["status"]["capacity"]["cpu"] = "NaN"
+        assert discover(client)["status"] == "partial"
+        assert not client.get(url, headers=headers).json()[0]["nodes_complete"]
+
+
+def test_machine_and_passive_evidence(tmp_path, monkeypatch):
+    from app.domain.observations import AssetObservation
+    from app.inventory.reconcile import ingest
+
+    settings, data = fixture(tmp_path, monkeypatch)
+    item = synthetic_node()
+    data["/api/v1/nodes?limit=50"]["items"] = [item]
+    with TestClient(create_app(settings)) as client:
+        store = client.app.state.discovery.store
+        machine = client.portal.call(
+            ingest,
+            store,
+            AssetObservation(
+                provider_id="fixture",
+                provider_instance_id="local",
+                asset_type="physical_host",
+                identifiers=[
+                    dict(
+                        identifier_type="system_uuid",
+                        value=item["status"]["nodeInfo"]["systemUUID"],
+                    )
+                ],
+            ),
+        )
+        client.portal.call(
+            ingest,
+            store,
+            AssetObservation(
+                provider_id="neighbors",
+                provider_instance_id="local",
+                identifiers=[dict(identifier_type="ipv4", value="192.0.2.10", scope="example")],
+            ),
+        )
+        discover(client)
+        row = client.get(nodes_url, headers=headers).json()["items"][0]
+        assert row["machine"] == str(machine.asset_id) != row["asset_id"]
+        assert len(row["passive_candidates"]) == 1
+
+
+def test_independent_instances(tmp_path, monkeypatch):
+    settings, data = fixture(tmp_path, monkeypatch)
+    settings.kubernetes_file.write_text(
+        json.dumps([dict(id=key, name=key, mode="in-cluster") for key in ("first", "second")])
+    )
+
+    def session(config):
+        if config.id == "second":
+            raise RuntimeError("private")
+        return nullcontext(data.__getitem__)
+
+    monkeypatch.setattr(kube_auth, "session", session)
+    with TestClient(create_app(settings)) as client:
+        service = client.app.state.discovery
+        run = client.portal.call(service.request, ("kubernetes", "second"))
+        client.portal.call(service.wait, run)
+        assert discover(client)["status"] == "success"
+        results = client.get("/api/v1/discovery/runs", headers=headers).json()
+        assert {r["status"] for r in results} == {"failed", "success"}
+        assert "private" not in str(results)

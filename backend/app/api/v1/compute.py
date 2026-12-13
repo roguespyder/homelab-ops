@@ -1,11 +1,13 @@
 from datetime import datetime
+from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from app.api.v1.operations import Limit, Offset, Service, authorize, read
 from app.discovery.providers.kubernetes import Kubernetes
+from app.inventory.compute import Node, latest
 
 router = APIRouter(dependencies=[Depends(authorize)])
 
@@ -23,14 +25,9 @@ class Cluster(BaseModel):
     distribution_hint: str | None = None
     capabilities: list[str] = []
     connected: bool | None = None
-
-
-def latest(repo):
-    clusters = {}
-    for obs in repo.compute_history():
-        if obs.asset_type == "cluster" and obs.provider_instance_id not in clusters:
-            clusters[obs.provider_instance_id] = obs
-    return clusters
+    nodes: int = 0
+    ready: int = 0
+    nodes_complete: bool = False
 
 
 @router.get("/inventory/clusters")
@@ -40,12 +37,16 @@ async def clusters(service: Service, limit: Limit = 50, offset: Offset = 0) -> l
         for p in service.registry.list_providers()
         if isinstance(p, Kubernetes)
     }
-    history = await read(service, lambda repo: repo.cached(latest))
+    history, nodes = await read(service, lambda repo: repo.cached(latest))
     rows = []
     for key in sorted(configured.keys() | history.keys())[offset : offset + limit]:
         obs = history.get(key)
+        members = [n for n in nodes if n.instance == key]
         row = Cluster(
             instance=key,
+            nodes=len(members),
+            ready=sum(n.readiness == "ready" for n in members),
+            nodes_complete=bool(obs and obs.attributes.get("nodes_complete")),
             name=configured.get(key) or obs.name,
             configured=key in configured,
             asset_id=obs.asset_id if obs else None,
@@ -71,3 +72,48 @@ async def clusters(service: Service, limit: Limit = 50, offset: Offset = 0) -> l
         )
         rows.append(row)
     return rows
+
+
+class NodePage(BaseModel):
+    items: list[Node]
+    total: int
+
+
+@router.get("/inventory/nodes")
+async def nodes(
+    service: Service,
+    limit: Limit = 10,
+    offset: Offset = 0,
+    search: Annotated[str, Query(max_length=128)] = "",
+    instance: Annotated[str, Query(max_length=48)] = "",
+    readiness: Literal["ready", "not_ready", "unknown"] | None = None,
+    sort: Literal["name", "cluster", "observed_at", "readiness"] = "name",
+    direction: Literal["asc", "desc"] = "asc",
+) -> NodePage:
+    def select(repo):
+        _, rows = repo.cached(latest)
+        matches = [
+            row
+            for row in rows
+            if (not instance or row.instance == instance)
+            and (not readiness or row.readiness == readiness)
+            and search.casefold()
+            in " ".join(
+                [
+                    row.name,
+                    row.cluster,
+                    *row.roles,
+                    row.image or "",
+                    row.runtime or "",
+                    *row.addresses["InternalIP"],
+                    *row.addresses["ExternalIP"],
+                ]
+            ).casefold()
+        ]
+        matches.sort(
+            key=lambda row: (getattr(row, sort), row.name, row.instance, row.observation),
+            reverse=direction == "desc",
+        )
+        return NodePage(items=matches[offset : offset + limit], total=len(matches))
+
+    return await read(service, select)

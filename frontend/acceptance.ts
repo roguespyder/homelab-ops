@@ -3,24 +3,26 @@ import { test } from 'node:test'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { randomBytes } from 'node:crypto'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium, expect } from '@playwright/test'
 import { dashboard } from './server.ts'
 
-test('manual discovery reconciles six assets and survives restart', async (t) => {
+test('manual discovery, restart and synthetic Kubernetes Compute', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'ops-acceptance-'))
   const token = randomBytes(32).toString('hex')
   let port = 0
-  async function start() {
+  async function start(compute = false) {
     const child = spawn(
       '.venv/bin/python',
       [
         '-m',
         'uvicorn',
-        'app.main:app',
+        ...(compute
+          ? ['--app-dir', 'tests', 'kube_acceptance:app']
+          : ['app.main:app']),
         '--host',
         '127.0.0.1',
         '--port',
@@ -31,7 +33,8 @@ test('manual discovery reconciles six assets and survives restart', async (t) =>
         cwd: '../backend',
         env: {
           OPS_API_TOKEN: token,
-          OPS_DEMO_ENABLED: 'true',
+          OPS_DEMO_ENABLED: String(!compute),
+          OPS_KUBERNETES_FILE: join(dir, 'instances.json'),
           OPS_SCHEDULING_ENABLED: 'false',
           OPS_DEMO_DATABASE_PATH: join(dir, 'demo.sqlite'),
           OPS_DATABASE_PATH: join(dir, 'unused.sqlite'),
@@ -412,9 +415,50 @@ asyncio.run(seed())
       await expect(
         page.getByRole('heading', { name: 'Terminal result' }),
       ).toBeVisible()
+      await page
+        .getByRole('link', { name: 'Compute', exact: true })
+        .first()
+        .click()
+      await expect(
+        page.getByText(/No Kubernetes clusters configured/),
+      ).toBeVisible()
+      await stop()
+      await writeFile(
+        join(dir, 'instances.json'),
+        JSON.stringify([
+          { id: 'synthetic', name: 'Synthetic', mode: 'in-cluster' },
+        ]),
+      )
+      stop = await start(true)
+      await page.goto(base + '/discovery')
+      await page.getByText('Start discovery').click()
+      await expect(
+        page.getByRole('heading', { name: 'Terminal result' }),
+      ).toBeVisible()
+      await page
+        .getByRole('link', { name: 'Compute', exact: true })
+        .first()
+        .click()
+      await expect(page.getByText('10 of 11 ready')).toBeVisible()
+      await page.getByText('Node details and evidence').first().click()
+      await expect(page.getByText('Member of Synthetic').first()).toBeVisible()
+      await layout()
+      await shot('compute')
+      await page.getByRole('button', { name: 'Next', exact: true }).click()
+      await expect(page.getByText('worker-10', { exact: true })).toBeVisible()
+      await page
+        .getByLabel('Readiness', { exact: true })
+        .selectOption('not_ready')
+      await page.getByLabel('Search nodes').fill('worker')
+      await page.getByText('Apply filters').click()
+      await expect(page.getByText('1 matching', { exact: true })).toBeVisible()
+      await expect(page.getByText('example.invalid/gpu')).toBeVisible()
+      await expect(page.getByText('8 GiB / 7 GiB')).toBeVisible()
+      await page.getByRole('button', { name: 'Refresh Nodes' }).click()
+      await layout()
       expect(leaked).toBe(false)
       t.diagnostic(
-        'Two successful runs, six stable identities, twelve observations, browser recovered after restart',
+        'Two demo runs, six stable identities, twelve observations, restart and 11 synthetic Kubernetes nodes',
       )
     } finally {
       await browser.close()

@@ -70,3 +70,43 @@ async def test_workers(monkeypatch):
     finally:
         gate.set()
         assert all(await asyncio.gather(*tasks))
+
+
+@pytest.mark.asyncio
+async def test_deadline_stops_followup_reads(monkeypatch):
+    from contextlib import nullcontext
+
+    gate = threading.Event()
+    reads = []
+    finished = threading.Event()
+
+    def read(path):
+        reads.append(path)
+        gate.wait(2)
+
+    def operation(get):
+        try:
+            get("/version")
+            get("/api/v1")
+        finally:
+            finished.set()
+
+    monkeypatch.setattr(auth, "_DEADLINE", 0.1)
+    monkeypatch.setattr(auth, "session", lambda _: nullcontext(read))
+    try:
+        assert await auth.request(None, operation) is None
+    finally:
+        gate.set()
+    assert await asyncio.to_thread(finished.wait, 2)
+    assert reads == ["/version"]
+
+
+def test_explicit_service_account(monkeypatch):
+    config = auth.Connection(id="local", name="Local", mode="in-cluster")
+    monkeypatch.delenv("KUBERNETES_SERVICE_HOST", raising=False)
+    with pytest.raises(KeyError):
+        auth._credentials(config)
+    monkeypatch.setenv("KUBERNETES_SERVICE_HOST", "2001:db8::1")
+    monkeypatch.setenv("KUBERNETES_SERVICE_PORT", "443")
+    monkeypatch.setattr(auth, "_read", lambda path: path.name)
+    assert auth._credentials(config) == ("https://[2001:db8::1]:443", "ca.crt", {"token": "token"})

@@ -189,12 +189,13 @@ nav a {
   @apply rounded-full w-1.5 h-1.5 bg-current shrink-0;
 }
 .ops
-  :is([data-state='enabled'], [data-state='running'], [data-state='saving']) {
+  :is([data-state='ready'], [data-state='enabled'], [data-state='running'], [data-state='saving']) {
   @apply text-cyan-300 border-cyan-800;
 }
 .ops
   :is(
     [data-state='partial'],
+    [data-state='not_ready'],
     [data-state='degraded'],
     [data-state='stale'],
     [data-state='misconfigured']

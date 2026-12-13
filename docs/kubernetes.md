@@ -36,3 +36,48 @@ Four shared worker slots reject excess operations. Cancellation or the
 30-second caller deadline cannot interrupt blocking DNS, TLS or socket I/O.
 Workers retain their slots until completion and may delay process exit.
 Each response is limited to 4 MiB.
+
+## Orion acceptance by the operator
+
+Use an existing least-privilege context that meets the requirements above.
+Inspect the selected server, CA and user locally. Do not print raw credentials.
+From the repository root, enter the absolute path and exact context at the
+prompts. This creates a new private manifest without copying credentials.
+The launchers require the existing shared token and installed dependencies
+described in the [development guide](development.md).
+
+```bash
+umask 077
+read -r -p 'Absolute kubeconfig path: ' file
+read -r -p 'Exact context: ' context
+read -r -p 'Stable lowercase instance ID: ' instance
+read -r -p 'Public display name: ' display
+mkdir -p "$HOME/.config/roguespyder"
+manifest=$(mktemp "$HOME/.config/roguespyder/clusters.XXXXXXXX")
+jq -n --arg file "$file" --arg context "$context" --arg id "$instance" \
+  --arg name "$display" '[{$file,$context,$id,$name,mode:"kubeconfig"}]' > "$manifest" &&
+  OPS_KUBERNETES_FILE="$manifest" ./run_backend.sh passive
+```
+
+1. In a second terminal at the same checkpoint run `./run_frontend.sh`.
+   Open http://127.0.0.1:5173 on Orion. Keep both listeners local.
+2. In Compute verify the display name. In Discovery check health for that
+   instance, then start discovery once. Check the terminal result and
+   reconciliation counts. A partial result warrants checking the read grants
+   and identity evidence. Never grant administrator access for this check.
+3. Compare version, node counts, readiness, roles, resources and GPU counts
+   with the operator's inventory. Expand node evidence. Follow the membership,
+   asset and run links. Try search, filters, sorting, paging and narrow layout.
+   Check Overview and Run history. Refresh only reloads stored evidence.
+4. Repeat discovery. Unchanged UIDs should retain asset links. Stop both
+   processes with Ctrl-C. Restart with the same manifest and verify persistence
+   before another run. To disable, restart without OPS_KUBERNETES_FILE and
+   ensure it is absent from .env. Historical observations remain in SQLite.
+
+Node listing stops at ten pages of 50. A truncated or malformed list is
+marked incomplete. Readiness is the last observed Ready condition. Cordon
+and taint keys/effects inform scheduling constraints. No workload placement
+decision or utilization is inferred. Only node-role.kubernetes.io/* and
+kubernetes.io/role labels are read. No annotations or taint values are kept.
+Client certificate authentication uses a private temporary directory while
+loading the key into TLS. Protect the host and temporary filesystem.

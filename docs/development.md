@@ -315,3 +315,5 @@ Neither launcher runs validation on startup.
 
 For [optional Kubernetes configuration](kubernetes.md), use synthetic fixtures
 and replace the transport in tests. Never run validation against a cluster.
+Chromium acceptance also runs a separate synthetic Kubernetes backend with
+the HTTP transport replaced, using the same loopback proxy and API.

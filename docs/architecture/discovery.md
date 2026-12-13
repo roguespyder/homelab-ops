@@ -341,3 +341,13 @@ A missing or malformed UID produces a partial run with weak configuration
 evidence only. Server version and platform come from /version. Distribution
 is inferred from version suffixes. Core API verbs describe advertised support,
 independent of the caller's actual permissions.
+
+Node object keys combine provider instance, cluster UID and Node UID.
+Recreation produces a separate asset. Missing UIDs leave weak evidence.
+Compute projects the latest snapshot per instance from persisted observations.
+Verified objects get a logical member_of edge with run, provider, timestamp
+and observation provenance. The passive topology remains independent.
+A system UUID can associate an existing verified host, VM or hypervisor.
+Conflicting UUID histories and duplicate claims suppress the association.
+An address overlap yields up to 20 passive candidates across scopes. Neither
+names nor addresses merge machines. All observations remain in history.
