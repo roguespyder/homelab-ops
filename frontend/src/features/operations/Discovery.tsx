@@ -1,8 +1,14 @@
+import { useList } from './list'
 import { Reconciliation } from './Reconciliation'
 import { page, size } from '../../lib/api/operations'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
+import {
+  useQueries,
+  useQuery,
+  useQueryClient,
+  useMutation,
+} from '@tanstack/react-query'
 import type { z } from 'zod'
 import {
   Detail,
@@ -11,8 +17,8 @@ import {
   Provider,
   State,
 } from '../../lib/api/contracts'
-import { cancel, read, submit } from '../../lib/api/operations'
-import { Badge, Pages, Panel, Pager } from './Panels'
+import { request, cancel, read, submit } from '../../lib/api/operations'
+import { Badge, Panel, Pager } from './Panels'
 import { Radar } from 'lucide-react'
 import { label, source, duration } from '../../lib/display'
 import {
@@ -30,12 +36,7 @@ function Instance({ provider: p }: { provider: z.infer<typeof Provider> }) {
     provider_id: p.provider_id,
     provider_instance_id: p.provider_instance_id,
   }
-  const path =
-    '/discovery/providers/' +
-    encodeURIComponent(p.provider_id) +
-    '/' +
-    encodeURIComponent(p.provider_instance_id)
-  const health = useQuery({ ...read(Health, path + '/health'), enabled: false })
+  const health = useQuery(healthQuery(p))
   const job = useMutation({
     mutationFn: () => submit(key),
     retry: false,
@@ -134,27 +135,148 @@ function Instance({ provider: p }: { provider: z.infer<typeof Provider> }) {
     </article>
   )
 }
+type Configured = z.infer<typeof Provider>
+function healthQuery(p: Configured) {
+  const path =
+    '/discovery/providers/' +
+    encodeURIComponent(p.provider_id) +
+    '/' +
+    encodeURIComponent(p.provider_instance_id)
+  return { ...read(Health, path + '/health'), enabled: false }
+}
+
+async function providers({ signal }: { signal: AbortSignal }) {
+  const rows: Configured[] = []
+  for (let offset = 0; offset <= 1000000; offset += 100) {
+    const batch = await request(
+      Provider.array(),
+      '/discovery/providers?limit=100&offset=' + offset,
+      { signal },
+    )
+    rows.push(...batch)
+    if (batch.length < 100) return rows
+  }
+  throw new Error('Provider list exceeds paging limit')
+}
+
+function ProviderList({ rows }: { rows: Configured[] }) {
+  const { index, set, limit, size, ordering, filters, apply } =
+    useList('discovery')
+  const health = useQueries({ queries: rows.map(healthQuery) })
+  const search = filters.get('search') ?? ''
+  const filtered = rows
+    .map((p, i) => ({ p, h: health[i].data }))
+    .filter(({ p }) => p.name.toLowerCase().includes(search.toLowerCase()))
+  const collator = new Intl.Collator('en', { numeric: true })
+  function value({ p, h }: (typeof filtered)[number]) {
+    switch (ordering.sort) {
+      case 'health':
+        return h?.status
+      case 'checked':
+        return h?.checked_at ? Date.parse(h.checked_at) : null
+      case 'latency':
+        return h?.latency_ms
+      default:
+        return p.name
+    }
+  }
+  filtered.sort((a, b) => {
+    const x = value(a),
+      y = value(b)
+    if (x == null || y == null) return Number(x == null) - Number(y == null)
+    return (
+      (ordering.direction === 'asc' ? 1 : -1) *
+      (typeof x === 'number' && typeof y === 'number'
+        ? x - y
+        : collator.compare(String(x), String(y)))
+    )
+  })
+  return (
+    <>
+      <form
+        className="bar"
+        key={filters.toString()}
+        onSubmit={(e) => {
+          e.preventDefault()
+          const q = new URLSearchParams()
+          new FormData(e.currentTarget).forEach((v, k) => {
+            if (v) q.set(k, String(v))
+          })
+          set(0)
+          apply(q)
+        }}
+      >
+        <input
+          type="search"
+          name="search"
+          placeholder="Provider name"
+          aria-label="Provider name"
+          defaultValue={search}
+        />
+        <select name="sort" aria-label="Sort by" defaultValue={ordering.sort}>
+          <option value="name">Provider</option>
+          <option value="health">Health</option>
+          <option value="checked">Last checked</option>
+          <option value="latency">Health check duration</option>
+        </select>
+        <select
+          name="direction"
+          aria-label="Direction"
+          defaultValue={ordering.direction}
+        >
+          <option value="asc">Ascending</option>
+          <option value="desc">Descending</option>
+        </select>
+        <button className="primary">Apply filters</button>
+      </form>
+      <div className="console-grid">
+        {filtered.slice(index * limit, (index + 1) * limit).map(({ p }) => (
+          <Instance
+            key={JSON.stringify([p.provider_id, p.provider_instance_id])}
+            provider={p}
+          />
+        ))}
+      </div>
+      <Pager
+        index={index}
+        set={set}
+        size={size}
+        more={(index + 1) * limit < filtered.length}
+      >
+        {filtered.length} matching
+      </Pager>
+    </>
+  )
+}
+
 export function Discovery() {
+  const q = useQuery({
+    queryKey: ['ops', 'configured-providers'],
+    queryFn: providers,
+    retry: false,
+    refetchOnWindowFocus: false,
+  })
   return (
     <div className="ops">
       <Heading title="Discovery">
         <Link to="/history">View run history →</Link>
       </Heading>
       <p>Manual execution uses only the scope configured on the backend.</p>
-      <Pages
-        schema={Provider.array()}
-        path="/discovery/providers"
-        title="Configured providers"
-      >
-        {(rows) =>
-          rows.map((p) => (
-            <Instance
-              key={JSON.stringify([p.provider_id, p.provider_instance_id])}
-              provider={p}
-            />
-          ))
-        }
-      </Pages>
+      <section>
+        <div className="bar">
+          <h2 className="mr-auto">Configured providers</h2>
+          <button disabled={q.isFetching} onClick={() => q.refetch()}>
+            Refresh Configured providers
+          </button>
+        </div>
+        {q.isError ? (
+          <p role="alert">{q.error.message}</p>
+        ) : q.isPending ? (
+          'Loading…'
+        ) : (
+          <ProviderList rows={q.data} />
+        )}
+      </section>
     </div>
   )
 }

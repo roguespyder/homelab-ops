@@ -1,19 +1,33 @@
+import { useList } from './list'
 import { Reconciliation } from './Reconciliation'
 import { Link } from 'react-router-dom'
-import type { z } from 'zod'
+import { z } from 'zod'
 import { Run } from '../../lib/api/contracts'
 import { source, duration } from '../../lib/display'
-import { Badge, Pages, Table } from './Panels'
+import { Badge, Panel, Table, Pager, type Ordering } from './Panels'
 import { Heading, Time } from './Presentation'
 export function Results({
   rows,
   recent = false,
+  ordering,
 }: {
   rows: z.infer<typeof Run>[]
   recent?: boolean
+  ordering?: Ordering
 }) {
   return (
     <Table
+      ordering={ordering}
+      fields={[
+        'provider',
+        'status',
+        'started_at',
+        'completed_at',
+        'duration',
+        'observation_count',
+        '',
+        'error_count',
+      ]}
       columns={[
         'Provider',
         'Outcome',
@@ -58,17 +72,89 @@ export function Results({
     </Table>
   )
 }
+const fields = {
+  started_at: 'Started',
+  completed_at: 'Finished',
+  provider: 'Provider',
+  status: 'Outcome',
+  duration: 'Duration',
+  observation_count: 'Observations',
+  error_count: 'Errors',
+}
+const schema = z
+  .object({ items: Run.array(), total: z.int() })
+  .or(Run.array().transform((items) => ({ items, total: items.length })))
 export function History() {
+  const { index, set, params, size, filters, apply, ordering, limit } = useList(
+    'history',
+    'started_at',
+    'desc',
+  )
+  params.set('paged', 'true')
   return (
     <div className="ops">
       <Heading title="Run history" />
-      <Pages
-        title="Completed executions"
-        path="/discovery/runs"
-        schema={Run.array()}
+      <form
+        className="bar"
+        key={filters.toString()}
+        onSubmit={(e) => {
+          e.preventDefault()
+          const q = new URLSearchParams()
+          new FormData(e.currentTarget).forEach((v, k) => {
+            if (v) q.set(k, String(v))
+          })
+          set(0)
+          apply(q)
+        }}
       >
-        {(rows) => <Results rows={rows} />}
-      </Pages>
+        <input
+          type="search"
+          name="search"
+          aria-label="Provider or outcome"
+          placeholder="Provider or outcome"
+          maxLength={128}
+          defaultValue={filters.get('search') ?? ''}
+        />
+        <select aria-label="Sort by" name="sort" defaultValue={ordering.sort}>
+          {Object.entries(fields).map(([v, k]) => (
+            <option key={v} value={v}>
+              {k}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Direction"
+          name="direction"
+          defaultValue={ordering.direction}
+        >
+          <option value="desc">Descending</option>
+          <option value="asc">Ascending</option>
+        </select>
+        <button className="primary">Apply filters</button>
+      </form>
+      <Panel
+        title="Completed executions"
+        path={'/discovery/runs?' + params}
+        schema={schema}
+      >
+        {({ items, total }) => (
+          <>
+            {items.length ? (
+              <Results rows={items} ordering={ordering} />
+            ) : (
+              'No records found.'
+            )}
+            <Pager
+              size={size}
+              index={index}
+              set={set}
+              more={(index + 1) * limit < total}
+            >
+              <span>{total} matching</span>
+            </Pager>
+          </>
+        )}
+      </Panel>
     </div>
   )
 }

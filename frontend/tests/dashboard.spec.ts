@@ -167,7 +167,7 @@ test('filters, pagination and escaped evidence', async ({ page }) => {
     r
       .url()
       .includes(
-        'limit=25&offset=0&paged=true&sort=name&direction=asc&search=a+%26+b&asset_type=router&status=online',
+        'limit=25&offset=0&paged=true&include_health=true&sort=name&direction=asc&search=a+%26+b&asset_type=router&status=online',
       ),
   )
   await page.getByText('Apply filters').click()
@@ -219,6 +219,7 @@ test('navigation stops polling', async ({ page }) => {
   await page.goto(base + '/history/' + id)
   await page.getByText('Cancel run').waitFor()
   await page.getByRole('link', { name: 'Assets', exact: true }).click()
+  await expect(page.getByRole("heading", {name:"Asset inventory"})).toBeVisible()
   const count = polls
   await page.waitForTimeout(1800)
   expect(polls).toBe(count)
@@ -352,6 +353,7 @@ test('read intervals persist, stop on navigation and pause after authorization f
   await page.clock.fastForward(16000)
   await expect.poll(() => reads).toBe(2)
   await page.getByRole('link', { name: 'Discovery', exact: true }).click()
+  await expect(page.getByRole("heading", {name:"Discovery",exact:true})).toBeVisible()
   await page.clock.fastForward(31000)
   expect(reads).toBe(2)
   fixtures['inventory/assets'] = 401

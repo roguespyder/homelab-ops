@@ -1,5 +1,3 @@
-import { NetworkPage } from '../features/operations/NetworkPage'
-import { Discovery, RunPage } from '../features/operations/Discovery'
 import { History } from '../features/operations/History'
 import { createBrowserRouter } from 'react-router-dom'
 import { AppShell } from '../components/layout/AppShell'
@@ -40,7 +38,13 @@ export const router = createBrowserRouter([
           Component: (await import('../features/operations/Compute')).Compute,
         }),
       },
-      { path: 'network', element: <NetworkPage /> },
+      {
+        path: 'network',
+        lazy: async () => ({
+          Component: (await import('../features/operations/NetworkPage'))
+            .NetworkPage,
+        }),
+      },
       {
         path: 'topology',
         lazy: async () => ({
@@ -62,9 +66,20 @@ export const router = createBrowserRouter([
             .AssetDetails,
         }),
       },
-      { path: 'discovery', element: <Discovery /> },
+      {
+        path: 'discovery',
+        lazy: async () => ({
+          Component: (await import('../features/operations/Discovery'))
+            .Discovery,
+        }),
+      },
       { path: 'history', element: <History /> },
-      { path: 'history/:id', element: <RunPage /> },
+      {
+        path: 'history/:id',
+        lazy: async () => ({
+          Component: (await import('../features/operations/Discovery')).RunPage,
+        }),
+      },
       {
         index: true,
         element: <DashboardPage />,

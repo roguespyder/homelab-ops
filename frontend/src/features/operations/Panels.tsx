@@ -1,3 +1,4 @@
+import { sizes } from './list'
 import { useContext, useState, type ReactNode } from 'react'
 import { IntervalContext } from './interval'
 import { label } from '../../lib/display'
@@ -99,10 +100,52 @@ export function Pages<T>({
     </Panel>
   )
 }
+export type Ordering = {
+  sort: string
+  direction: string
+  change: (field: string) => void
+}
+
+export function SortHeading({
+  field,
+  ordering,
+  children,
+}: {
+  field?: string
+  ordering?: Ordering
+  children: ReactNode
+}) {
+  const active = ordering && field === ordering.sort
+  const asc = ordering?.direction === 'asc'
+  return (
+    <th
+      scope="col"
+      aria-sort={active ? (asc ? 'ascending' : 'descending') : undefined}
+    >
+      {field && ordering ? (
+        <button
+          type="button"
+          className="sort-heading"
+          onClick={() => ordering.change(field)}
+        >
+          {children}
+          <span aria-hidden>{active ? (asc ? '↑' : '↓') : '↕'}</span>
+        </button>
+      ) : (
+        children
+      )}
+    </th>
+  )
+}
+
 export function Table({
+  fields,
+  ordering,
   columns,
   children,
 }: {
+  fields?: string[]
+  ordering?: Ordering
   columns: string[]
   children: ReactNode
 }) {
@@ -111,10 +154,10 @@ export function Table({
       <table>
         <thead>
           <tr>
-            {columns.map((c) => (
-              <th scope="col" key={c}>
+            {columns.map((c, i) => (
+              <SortHeading key={c} field={fields?.[i]} ordering={ordering}>
                 {c}
-              </th>
+              </SortHeading>
             ))}
           </tr>
         </thead>
@@ -124,11 +167,13 @@ export function Table({
   )
 }
 export function Pager({
+  size,
   index,
   set,
   more,
   children,
 }: {
+  size?: { limit: number; resize: (n: number) => void }
   index: number
   set: (i: number) => void
   more: boolean
@@ -136,12 +181,28 @@ export function Pager({
 }) {
   return (
     <div className="bar justify-end">
+      {size && (
+        <label className="mr-auto">
+          Rows{' '}
+          <select
+            value={size.limit}
+            onChange={(e) => size.resize(Number(e.target.value))}
+          >
+            {sizes.map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+        </label>
+      )}
       {children}
       <button disabled={!index} onClick={() => set(index - 1)}>
         Previous
       </button>
       <span>Page {index + 1}</span>
-      <button disabled={!more} onClick={() => set(index + 1)}>
+      <button
+        disabled={!more || (!!size && (index + 1) * size.limit > 1000000)}
+        onClick={() => set(index + 1)}
+      >
         Next
       </button>
     </div>

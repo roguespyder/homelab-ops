@@ -103,6 +103,7 @@ export const Summary = z.object({
   enabled: count,
 })
 export const Asset = z.object({
+ health:text.nullish(),
   kubernetes: z.boolean().optional(),
   id,
   name: text,
