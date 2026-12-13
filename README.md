@@ -2,7 +2,8 @@
 
 A discovery-first inventory application for trusted local development.
 FastAPI coordinates providers, reconciles evidence and stores assets in
-SQLite. React displays inventory, provider health and run history.
+SQLite. React displays inventory, provider health, run history and
+[passive network topology](docs/phase-06.md).
 
 Start with the [simulated walkthrough](docs/phase-05.md), or follow the
 [development guide](docs/development.md) for setup, normal operation and

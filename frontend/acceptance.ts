@@ -288,11 +288,11 @@ import asyncio
 import sys
 from pathlib import Path
 from app.persistence.sqlite import SQLiteStore
-from tests.test_network import sighting
+from tests.passive_fixture import seed as populate
 
 async def seed():
     store = SQLiteStore(Path(sys.argv[1]), demo=True)
-    await store.transact(lambda repo: [repo.append(sighting()) for _ in range(2)])
+    await populate(store)
     await store.close()
 
 asyncio.run(seed())
@@ -309,6 +309,8 @@ asyncio.run(seed())
       await page
         .getByRole('button', { name: 'Refresh Completed executions' })
         .click()
+      await expect(page.locator('tbody tr')).toHaveCount(5)
+      await page.getByText('Next', { exact: true }).click()
       await expect(page.locator('tbody tr')).toHaveCount(2)
       expect(await identities()).toEqual(ids)
       for (const id of ids)
@@ -351,11 +353,65 @@ asyncio.run(seed())
         ),
       ).toBe(true)
       await page.goto(base + '/network')
-      await expect(page.getByText('fe80::1')).toBeVisible()
+      await expect(page.getByText('6 matching · 6 discovered')).toBeVisible()
+      await page.getByLabel('Search devices').fill('192.0.2.9')
+      await page
+        .getByLabel('Identity', { exact: true })
+        .selectOption('ambiguous')
+      await page.getByText('Apply filters').click()
+      await expect(page.getByText('2 matching · 6 discovered')).toBeVisible()
+      await expect(page.getByText('192.0.2.9', { exact: true })).toHaveCount(2)
       await page.getByText('Show evidence (2)').click()
       await expect(page.getByText('neighbors · local')).toHaveCount(2)
       await layout()
       await shot('network-history')
+      await page.getByRole('link', { name: 'Topology', exact: true }).click()
+      const graph = page.getByLabel('Logical network graph')
+      await expect(graph).toBeVisible()
+      expect(await graph.locator('path').count()).toBeLessThanOrEqual(8)
+      await page.getByText('Next', { exact: true }).click()
+      await expect(page.getByText('Page 2')).toBeVisible()
+      await page.getByLabel('Relationship type').selectOption('route')
+      await page.getByText('Apply filters').click()
+      await expect(page.getByText(/3 matching · 3 interfaces/)).toBeVisible()
+      await page.getByLabel('Zoom in').click()
+      const map = graph.locator(':scope > g')
+      const before = await map.getAttribute('transform')
+      const box = (await graph.boundingBox())!
+      await page.mouse.move(box.x + 10, box.y + 10)
+      await page.mouse.down()
+      await page.mouse.move(box.x + 60, box.y + 40, { steps: 4 })
+      await page.mouse.up()
+      await expect(map).not.toHaveAttribute('transform', before!)
+      await page.getByText('Fit to view').click()
+      await expect(page.getByText('100%')).toBeVisible()
+      await page.getByRole('button', { name: 'Gateway fe80::1' }).click()
+      await expect(page.getByText('routes · local')).toBeVisible()
+      await layout()
+      await shot('routes')
+      await page.getByLabel('Relationship type').selectOption('membership')
+      await page.getByLabel('Search topology').fill('fe80::1')
+      await page.getByText('Apply filters').click()
+      await page.getByRole('button', { name: 'membership fe80::1' }).click()
+      await expect(
+        page.getByRole('heading', { name: 'Device identity' }),
+      ).toBeVisible()
+      await expect(page.getByText('Provisional', { exact: true })).toBeVisible()
+      await expect(page.getByText('interfaces · local')).toBeVisible()
+      await expect(
+        page.getByRole('heading', { name: 'Observation history' }),
+      ).toBeVisible()
+      await layout()
+      await shot('membership')
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.getByRole('button', { name: 'Table', exact: true }).click()
+      await page.getByText('Inspect inferred').click()
+      await layout()
+      await page.locator('summary').first().click()
+      await page.locator('details a').first().click()
+      await expect(
+        page.getByRole('heading', { name: 'Terminal result' }),
+      ).toBeVisible()
       expect(leaked).toBe(false)
       t.diagnostic(
         'Two successful runs, six stable identities, twelve observations, browser recovered after restart',

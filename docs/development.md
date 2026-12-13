@@ -299,3 +299,16 @@ For [manual application checks](architecture/api.md#optional-endpoint-health)
 set `OPS_MONITORING_ENABLED=true` and `OPS_ENDPOINTS_FILE` to an absolute
 private JSON file path. Checks require separate authenticated backend
 requests. Leave monitoring disabled for historical inspection.
+
+### Inspect existing topology
+
+With the [operator launchers](#operator-launchers) in passive mode, open
+[Topology](http://127.0.0.1:5173/topology). Filter by route to inspect
+gateways or membership to compare address and prefix timestamps. Select a
+node or use Table, then expand Technical details for a recorded run.
+Use Network sorted by scope to compare candidates. Leave Discovery idle.
+See [Phase 06 acceptance](phase-06.md) for limits and synthetic coverage.
+
+For launcher edits run `shellcheck run_backend.sh run_frontend.sh` with
+ShellCheck 0.9.0 and the [validation suite](#validation) during development.
+Neither launcher runs validation on startup.

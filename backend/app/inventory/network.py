@@ -3,7 +3,7 @@
 import hashlib
 import json
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from ipaddress import ip_address
 from uuid import UUID
 
@@ -109,6 +109,9 @@ def build(repo: Repositories):
                         device=device.id,
                         basis=basis,
                     )
+    for key, relation in graph.links.items():
+        if relation.device:
+            graph.links[key] = replace(relation, identity=devices[relation.device].identity)
     return list(devices.values()), graph
 
 

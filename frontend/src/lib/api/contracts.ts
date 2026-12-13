@@ -243,11 +243,14 @@ export const Relation = z.object({
     .string()
     .regex(/^[a-f0-9]{64}$/)
     .nullable(),
+  identity: z.enum(['provisional', 'verified', 'ambiguous']).nullish(),
   certainty: z.enum(['observed', 'inferred', 'unknown']),
   evidence: z
     .array(
       z.object({
         observation: id,
+        route_type: text.nullish(),
+        metric: z.number().nullish(),
         run: id.nullable(),
         provider: text,
         instance: text,
