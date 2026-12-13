@@ -2,6 +2,8 @@
 
 from collections import defaultdict
 
+from app.inventory.kube_health import evaluate
+
 
 def snapshots(repo):
     roots = {}
@@ -12,8 +14,18 @@ def snapshots(repo):
         else:
             groups[obs.provider_instance_id, obs.discovery_run_id].append(obs)
     result = []
+    incoming = defaultdict(list)
+    slices = defaultdict(list)
     for instance, root in roots.items():
-        members = groups[instance, root.discovery_run_id]
+        members = [
+            o
+            for o in groups[instance, root.discovery_run_id]
+            if o.attributes.get("cluster_uid") == root.attributes.get("cluster_uid")
+        ]
+        coverage = {
+            **root.attributes.get("collections", {}),
+            "Node": "complete" if root.attributes.get("nodes_complete") else "partial",
+        }
         index = defaultdict(list)
         consumers = defaultdict(list)
         for obs in members:
@@ -26,25 +38,59 @@ def snapshots(repo):
             if "kind" not in a:
                 continue
             links = []
+            unresolved = []
             ns = a["namespace"]
 
             def link(reason, kind, namespace, name, uid=None):
                 targets = index[kind, namespace, name]
-                if len(targets) != 1 or not root.asset_id:
-                    return
-                target = targets[0]
-                if target.asset_id and (not uid or uid == target.attributes.get("uid")):
-                    links.append(
-                        dict(
-                            reason=reason,
-                            kind=kind,
-                            name=name,
-                            asset_id=target.asset_id,
-                            observation=target.id,
+                target = targets[0] if len(targets) == 1 else None
+                inferred = reason.startswith("inferred") or " via " in reason
+                if not (
+                    root.asset_id
+                    and obs.asset_id
+                    and target
+                    and target.asset_id
+                    and (not uid or uid == target.attributes.get("uid"))
+                ):
+                    if not inferred:
+                        unresolved.append(
+                            dict(
+                                reason=reason,
+                                kind=kind,
+                                name=name,
+                                complete=coverage.get(kind) == "complete",
+                            )
                         )
+                    return
+                evidence = dict(
+                    reason=reason,
+                    basis="inferred" if inferred else "uid" if uid else "reference",
+                    run=root.discovery_run_id,
+                    instance=instance,
+                )
+                links.append(
+                    dict(
+                        **evidence,
+                        kind=kind,
+                        name=name,
+                        namespace=namespace,
+                        asset_id=target.asset_id,
+                        observation=target.id,
                     )
-
-                    return target
+                )
+                incoming[target.id].append(
+                    dict(
+                        **evidence,
+                        kind=a["kind"],
+                        name=obs.name,
+                        namespace=ns,
+                        asset_id=obs.asset_id,
+                        observation=obs.id,
+                    )
+                )
+                if a["kind"] == "EndpointSlice" and kind == "Service" and a.get("service") == name:
+                    slices[target.id].append(a)
+                return target
 
             def pod_chain(reason, pod):
                 target = link(reason, "Pod", ns, pod["name"], pod["uid"])
@@ -84,7 +130,9 @@ def snapshots(repo):
                 )
             if volume := a.get("volume"):
                 candidates = index["PersistentVolume", None, volume]
-                if len(candidates) == 1:
+                if len(candidates) != 1:
+                    link("volume name", "PersistentVolume", None, volume)
+                else:
                     ref = candidates[0].attributes.get("claim")
                     if not ref or (
                         ref["namespace"] == ns
@@ -92,12 +140,21 @@ def snapshots(repo):
                         and ref["uid"] in (None, a["uid"])
                     ):
                         link("volume name", "PersistentVolume", None, volume)
+                    else:
+                        unresolved.append(
+                            dict(
+                                reason="conflicting binding",
+                                kind="PersistentVolume",
+                                name=volume,
+                                complete=True,
+                            )
+                        )
             if storage_class := a.get("storage_class"):
                 link("storage class", "StorageClass", None, storage_class)
             for route in a.get("routes", []):
                 link("explicit backend", "Service", ns, route["service"])
+            owners = [ref for ref in a["owners"] if ref["kind"] == "Service"]
             if a.get("service"):
-                owners = [ref for ref in a["owners"] if ref["kind"] == "Service"]
                 if not owners:
                     link("service label", "Service", ns, a["service"])
             for endpoint in a.get("endpoints", []):
@@ -110,6 +167,20 @@ def snapshots(repo):
             if ns:
                 link("namespace", "Namespace", None, ns)
             for ref in a["owners"]:
+                if (
+                    a["kind"] == "EndpointSlice"
+                    and ref["kind"] == "Service"
+                    and (len(owners) != 1 or ref["name"] != a.get("service"))
+                ):
+                    unresolved.append(
+                        dict(
+                            reason="conflicting service",
+                            kind="Service",
+                            name=ref["name"],
+                            complete=True,
+                        )
+                    )
+                    continue
                 link("owner UID", ref["kind"], ns, ref["name"], ref["uid"])
             result.append(
                 dict(
@@ -126,6 +197,11 @@ def snapshots(repo):
                     health=a["health"],
                     facts=a,
                     links=links,
+                    unresolved=unresolved,
+                    incoming=incoming[obs.id],
                 )
             )
-    return result, {key: root.attributes.get("collections", {}) for key, root in roots.items()}
+    coverage = {key: root.attributes.get("collections", {}) for key, root in roots.items()}
+    for row in result:
+        row["evidence"] = evaluate(row, slices[row["observation"]], coverage[row["instance"]])
+    return result, coverage

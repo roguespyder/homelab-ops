@@ -129,3 +129,11 @@ direction (asc or desc). Capacity and allocatable values are decimal strings
 in cores, bytes or advertised resource units. Membership and machine matches
 can be null. Cluster ready and node counts cover the same snapshot. Inspect
 nodes_complete before treating counts as exhaustive.
+
+GET /api/v1/inventory/resources accepts the same pagination, search and direction,
+plus instance, namespace, kind, view (all, workloads or applications) and sort
+(name, kind, namespace, health, cluster or observed_at). The original health
+field describes lifecycle. Nodes and resources accept asset_id and assessment
+status. Counts cover matches before status filtering and pagination. Cluster,
+node, resource and container assessments include status and reason. See
+[interpretation and limitations](../kubernetes.md#snapshot-health).

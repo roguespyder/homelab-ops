@@ -1,4 +1,5 @@
-from datetime import datetime
+from collections import Counter
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -8,6 +9,7 @@ from pydantic import BaseModel
 from app.api.v1.operations import Limit, Offset, Service, authorize, read
 from app.discovery.providers.kube_resources import APPLICATIONS
 from app.discovery.providers.kubernetes import Kubernetes
+from app.inventory import kube_health as health
 from app.inventory.compute import Node, latest
 from app.inventory.resources import snapshots
 
@@ -15,6 +17,8 @@ router = APIRouter(dependencies=[Depends(authorize)])
 
 
 class Cluster(BaseModel):
+    assessment: health.Assessment
+    observation: UUID | None
     instance: str
     name: str
     configured: bool
@@ -45,6 +49,10 @@ async def clusters(service: Service, limit: Limit = 50, offset: Offset = 0) -> l
         obs = history.get(key)
         members = [n for n in nodes if n.instance == key]
         row = Cluster(
+            observation=obs.id if obs else None,
+            assessment=health.assess(
+                health.cluster(obs, members), obs.observed_at if obs else None
+            ),
             instance=key,
             nodes=len(members),
             ready=sum(n.readiness == "ready" for n in members),
@@ -77,6 +85,7 @@ async def clusters(service: Service, limit: Limit = 50, offset: Offset = 0) -> l
 
 
 class NodePage(BaseModel):
+    counts: dict[str, int]
     items: list[Node]
     total: int
 
@@ -86,6 +95,8 @@ async def nodes(
     service: Service,
     limit: Limit = 10,
     offset: Offset = 0,
+    status: health.Status | None = None,
+    asset_id: UUID | None = None,
     search: Annotated[str, Query(max_length=128)] = "",
     instance: Annotated[str, Query(max_length=48)] = "",
     readiness: Literal["ready", "not_ready", "unknown"] | None = None,
@@ -94,10 +105,14 @@ async def nodes(
 ) -> NodePage:
     def select(repo):
         _, rows = repo.cached(latest)
+        now = datetime.now(UTC)
         matches = [
-            row
+            row.model_copy(
+                update={"assessment": health.assess(health.node(row), row.observed_at, now)}
+            )
             for row in rows
             if (not instance or row.instance == instance)
+            and (not asset_id or row.asset_id == asset_id)
             and (not readiness or row.readiness == readiness)
             and search.casefold()
             in " ".join(
@@ -116,7 +131,10 @@ async def nodes(
             key=lambda row: (getattr(row, sort), row.name, row.instance, row.observation),
             reverse=direction == "desc",
         )
-        return NodePage(items=matches[offset : offset + limit], total=len(matches))
+        counts = Counter(r.assessment.status for r in matches)
+        if status:
+            matches = [r for r in matches if r.assessment.status == status]
+        return NodePage(counts=counts, items=matches[offset : offset + limit], total=len(matches))
 
     return await read(service, select)
 
@@ -126,6 +144,8 @@ async def resources(
     service: Service,
     limit: Limit = 10,
     offset: Offset = 0,
+    status: health.Status | None = None,
+    asset_id: UUID | None = None,
     search: Annotated[str, Query(max_length=128)] = "",
     instance: str = "",
     namespace: str = "",
@@ -139,22 +159,47 @@ async def resources(
         if view != "all":
             rows = [r for r in rows if (r["kind"] in APPLICATIONS) == (view == "applications")]
         scope = [r for r in rows if not instance or r["instance"] == instance]
+        now = datetime.now(UTC)
         matches = [
-            r
+            dict(r, assessment=health.assess(r["evidence"], r["observed_at"], now))
             for r in scope
             if (
                 not namespace
                 or r["namespace"] == namespace
                 or (r["kind"] == "Namespace" and r["name"] == namespace)
             )
+            and (not asset_id or r["asset_id"] == asset_id)
             and (not kind or r["kind"] == kind)
-            and search.casefold()
-            in f"{r['name']} {r['kind']} {r['namespace']} {r['facts']}".casefold()
+            and (
+                not search
+                or search.casefold()
+                in f"{r['name']} {r['kind']} {r['namespace']} {r['facts']}".casefold()
+            )
         ]
         matches.sort(
             key=lambda r: (r[sort] or "", r["name"], r["instance"], r["observation"]),
             reverse=direction == "desc",
         )
+        counts = Counter(r["assessment"].status for r in matches)
+        if status:
+            matches = [r for r in matches if r["assessment"].status == status]
+        page = matches[offset : offset + limit]
+        for row in page:
+            del row["evidence"]
+            facts = row["facts"]
+            if "containers" in facts:
+                row["facts"] = dict(
+                    facts,
+                    containers=[
+                        dict(
+                            c,
+                            assessment=health.assess(
+                                health.container(c, row["health"]), row["observed_at"], now
+                            ),
+                        )
+                        for c in facts["containers"]
+                    ],
+                )
         storage_counts = {
             k: sum(r["kind"] == k for r in scope)
             for k in ("PersistentVolume", "PersistentVolumeClaim", "StorageClass")
@@ -163,7 +208,8 @@ async def resources(
             r["kind"] == "PersistentVolumeClaim" and r["health"] == "Bound" for r in scope
         )
         return dict(
-            items=matches[offset : offset + limit],
+            items=page,
+            counts=counts,
             storage=storage_counts,
             total=len(matches),
             coverage=coverage,
