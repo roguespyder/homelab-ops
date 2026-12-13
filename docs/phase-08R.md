@@ -39,3 +39,24 @@ Local checkpoint for #100 passed Ruff, 337 backend tests, lint, types,
 36 frontend tests, build, full-stack Chromium and the eight-width matrix.
 Synthetic target rendering took 650 ms and chart selection took 38 ms.
 Screenshots are under ~/roguespyder-acceptance/overnight-phases-08R-13/08R1/.
+
+## 08R2 · #102 · phase08-r2
+
+08R1 merged in #101 as `83046de`. Both push workflows passed and
+the tree matched the tested branch. A local in-memory fixture indexed
+2000 nodes in 3.2 ms and resolved 2000 CPU readings in 188 ms cold,
+123 ms with cached metadata.
+
+The previous probe key substituted a matched asset for instance and
+omitted endpoint, protocol and phase. The new per-source key keeps all
+reviewed labels. Eight synthetic probes sharing an asset survive.
+Exact duplicate samples coalesce. Disagreeing samples on the same key
+remain unavailable. Unsafe identity labels yield partial coverage.
+The original eight live label sets are unknown.
+
+Compare the availability family against the operator's existing
+probe_success series at one evaluation time. Check job, instance,
+target, namespace, endpoint, module and protocol. Review each
+http_duration phase separately from overall latency. The connect
+history request remains supported. Missing expiry stays unknown.
+No probe is initiated. Next is 08R3 presentation.

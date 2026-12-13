@@ -588,3 +588,56 @@ async def test_exporter_snapshot(clients, monkeypatch):
     assert not (await read("gpu_usage")).match.asset
     history[0].observed_at -= timedelta(hours=2)
     assert not index(repo, client.config)({"node": "worker"}).asset
+
+
+@pytest.mark.asyncio
+async def test_distinct_probe_evidence(clients, monkeypatch):
+    from app.telemetry.metrics import Match, measure
+
+    base = dict(
+        job="one",
+        instance="https://fixture.invalid",
+        module="http",
+        endpoint="public",
+        namespace="demo",
+        protocol="https",
+    )
+    probes = [base] + [
+        dict(base, **{k: v})
+        for k, v in dict(
+            job="two",
+            instance="https://other.invalid",
+            module="alternate",
+            endpoint="private",
+            namespace="other",
+            protocol="http",
+            target="alias",
+        ).items()
+    ]
+
+    async def query(expr, now, duration):
+        assert "probe_http_duration_seconds" in expr
+
+        def sample(metric, labels, value):
+            return dict(metric=dict(labels, ops_metric=metric), value=[now, value])
+
+        return [
+            *(sample("probe", v, 1) for v in probes),
+            sample("probe", base, 1),
+            *(
+                sample("http_duration", dict(base, phase=phase), 0.1)
+                for phase in ("resolve", "connect", "tls", "processing", "transfer")
+            ),
+            sample("latency", base, 1),
+            sample("latency", base, 2),
+            sample("latency", probes[1], 3),
+            sample("probe", dict(base, instance="https://user:private@fixture.invalid"), 0),
+        ], False
+
+    monkeypatch.setattr(clients["a"], "query", query)
+    rows, partial = await measure(clients["a"], "availability", 0, lambda v: Match(asset="same"))
+    assert partial and "user:private" not in str(rows)
+    assert [r.points[0].value for r in rows if r.metric == "probe"] == [1] * 8
+    assert len({r.labels.get("phase") for r in rows if r.metric == "http_duration"}) == 5
+    assert [r.points[0].value for r in rows if r.metric == "latency"] == [None, 3]
+    assert all(r.metric != "certificate_expiry" for r in rows)
