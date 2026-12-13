@@ -278,3 +278,26 @@ transaction. The existing API and dashboard list registered instances
 automatically. Prefer URL-safe IDs for the local dashboard. Test with
 isolated fixtures, including overlap, cancellation and replay. Single-process
 coordination and synchronous SQLite transaction callbacks limit scale.
+
+## Passive Linux snapshots
+
+Each enabled instance uses ID `local` and runs only on explicit request,
+even when scheduling is enabled. Demo mode ignores these settings.
+Health checks Linux and executable availability only. Use iproute2 with
+JSON support in a standard system bin or sbin directory. Each fixed read
+has five seconds, 1 MiB stdout and 4096 rows. Errors discard the snapshot.
+No shell, diagnostics, inherited credentials, probes or privileges are needed.
+
+- `OPS_INTERFACES_ENABLED` registers `interfaces`. Detailed address JSON
+  supplies link kind, flags, MTU, state, index, master and scoped addresses.
+  Optional sysfs markers distinguish wireless and device-backed links.
+  Missing markers leave the reported link type. Interface names are weak
+  evidence even on unnumbered links.
+
+`OPS_PASSIVE_EXCLUDED_NETWORKS` is a JSON array of CIDRs. Filtering happens
+after local reads and before storage. Omit excluded addresses and links
+whose addresses are all excluded. Active grants never control these local
+reads. Observed networks never grant active permission. Scope is relative
+to this backend namespace. Keep separate databases per collector.
+Weak observations remain unresolved, so nonempty runs normally end
+partial without creating inventory. See [operator steps](../development.md).
