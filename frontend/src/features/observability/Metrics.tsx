@@ -44,10 +44,15 @@ function Targets({ sources }: z.infer<typeof inventory>) {
     'instance',
   )
   const search = filters.get('search') || ''
+  const scope = filters.get('targetState') || 'Active'
   const all = sources.flatMap((s) => s.items)
   const field = (t: z.infer<typeof target>, key: string) =>
     String(t.labels[key] ?? t[key as keyof typeof t] ?? '')
   const rows = all
+    .filter(
+      (t) =>
+        scope === 'All' || (scope === 'Dropped') === (t.health === 'dropped'),
+    )
     .filter((t) =>
       [t.source, t.exporter, t.health, ...Object.values(t.labels)]
         .join(' ')
@@ -75,6 +80,21 @@ function Targets({ sources }: z.infer<typeof inventory>) {
         Exporter hints ·{' '}
         {[...new Set(all.map((t) => t.exporter))].join(', ') || 'None'}
       </p>
+      <label>
+        Target state{' '}
+        <select
+          value={scope}
+          onChange={(e) => {
+            filters.set('targetState', e.target.value)
+            set(0)
+            apply(filters, { replace: true })
+          }}
+        >
+          <option>Active</option>
+          <option>Dropped</option>
+          <option>All</option>
+        </select>
+      </label>{' '}
       <label>
         Search targets{' '}
         <input

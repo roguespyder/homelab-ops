@@ -170,6 +170,26 @@ function History({ row }: { row: Row }) {
     </div>
   )
 }
+function describeInterface(device: string) {
+  if (
+    /^(lo$|veth|cali|cni|flannel|docker|br-|virbr|tun|tap|vxlan|wg|bond)/.test(
+      device,
+    )
+  )
+    return 'Virtual candidate'
+  if (/^(en[psox]|eth[0-9]|wl[pox])/.test(device)) return 'Physical candidate'
+  return 'Unknown interface type'
+}
+
+function probeKey(r: Row) {
+  return JSON.stringify([
+    r.source,
+    Object.entries(r.labels)
+      .filter(([key]) => key !== 'phase')
+      .sort(([a], [b]) => a.localeCompare(b)),
+  ])
+}
+
 function historic(r: Row) {
   return !/_(requests|limits)$/.test(r.metric)
 }
@@ -190,6 +210,28 @@ function Reading({
         {row.metric} · {p?.state ?? 'missing'}
       </small>
     )
+  if (unit === 's' && Math.abs(value) < 1)
+    return (
+      <span>
+        {row.metric.replaceAll('_', ' ')} · {(value * 1000).toLocaleString()} ms
+      </span>
+    )
+  if (unit === 'bytes' || unit === 'B/s') {
+    const i = Math.min(
+      4,
+      Math.floor(Math.log2(Math.max(1, Math.abs(value))) / 10),
+    )
+    return (
+      <span>
+        {row.metric.replaceAll('_', ' ')} ·{' '}
+        {(value / 1024 ** i).toLocaleString(undefined, {
+          maximumFractionDigits: 2,
+        })}{' '}
+        {['B', 'KiB', 'MiB', 'GiB', 'TiB'][i]}
+        {unit === 'B/s' && '/s'}
+      </span>
+    )
+  }
   if (row.metric === 'probe')
     return <span>{value === 1 ? 'Available' : 'Failed'}</span>
   if (unit === 'timestamp' && value > 0 && value < 253402300800)
@@ -229,7 +271,8 @@ export function Measured({
     refetchInterval: (query) => (query.state.error ? false : interval || false),
   })
   const [sort, change] = useState(
-    () => sessionStorage.getItem('ops.measure.' + group + '.sort') || 'metric',
+    () =>
+      sessionStorage.getItem('ops.measure.' + group + '.sort') || 'resource',
   )
   const [asc, toggle] = useState(
     () => sessionStorage.getItem('ops.measure.' + group + '.asc') !== 'false',
@@ -260,10 +303,37 @@ export function Measured({
       ? 'Cluster · ' + r.labels.coverage + ' measured nodes'
       : r.labels.resource ||
         r.labels.pod ||
+        r.labels.target ||
         r.labels.node ||
         r.labels.instance ||
         r.match.asset ||
         'Unresolved'
+  const probesByIdentity = new Map<string, Row[]>()
+  if (group === 'availability' && !compact) {
+    for (const row of rows) {
+      const key = probeKey(row)
+      const related = probesByIdentity.get(key) ?? []
+      related.push(row)
+      probesByIdentity.set(key, related)
+    }
+  }
+  const probeDetails = (r: Row) =>
+    r.metric === 'probe' && (
+      <div className="metadata">
+        <small>
+          {r.labels.job} {r.labels.module || r.labels.probe_module}{' '}
+          {r.labels.protocol} {r.labels.endpoint}
+        </small>
+        {probesByIdentity
+          .get(probeKey(r))
+          ?.filter((x) => x.metric !== 'probe')
+          .map((x) => (
+            <div key={JSON.stringify([x.metric, x.labels])}>
+              {x.labels.phase} {reading(x)}
+            </div>
+          ))}
+      </div>
+    )
   if (compact) {
     return (
       <article className="panel p-3">
@@ -274,18 +344,25 @@ export function Measured({
         </h3>
         {data.sources.map((s) => {
           const valid = s.items.filter((r) => r.points[0]?.value != null)
-          const probes = valid.filter((r) => r.metric === 'probe')
+          const probes = s.items.filter((r) => r.metric === 'probe')
           const selected =
             group === 'compute'
               ? valid.filter((r) => r.labels.scope === 'cluster')
-              : valid
-                  .filter((r) => ['filesystem', 'gpu_usage'].includes(r.metric))
-                  .sort((a, b) => b.points[0].value! - a.points[0].value!)
-                  .slice(0, 1)
+              : (group === 'gpu'
+                  ? ['gpu_usage', 'gpu_memory']
+                  : ['filesystem']
+                ).flatMap((metric) =>
+                  valid
+                    .filter((r) => r.metric === metric)
+                    .sort((a, b) => b.points[0].value! - a.points[0].value!)
+                    .slice(0, 1),
+                )
           return (
             <div key={s.name}>
               <small>
-                {s.name} · {s.state}
+                {s.name} · {q.isError ? 'Update failed' : s.state} ·{' '}
+                {s.items.filter((r) => r.points[0]?.state === 'stale').length}{' '}
+                stale
               </small>
               {group === 'availability' ? (
                 <p>
@@ -293,13 +370,24 @@ export function Measured({
                     ? probes.filter((r) => r.points[0].value === 1).length +
                       ' of ' +
                       probes.length +
-                      ' successful'
+                      ' successful · ' +
+                      probes.filter((r) => r.points[0]?.value == null).length +
+                      ' unknown'
                     : 'No probes'}
                 </p>
               ) : selected.length ? (
                 selected.map((r, i) => (
                   <div key={i}>
-                    {group === 'compute' ? name(r) : 'Peak · ' + name(r)}
+                    {group === 'compute'
+                      ? name(r)
+                      : [
+                          'Peak',
+                          name(r),
+                          r.labels.mountpoint || r.labels.modelName,
+                          r.labels.device,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
                     {reading(r)}
                   </div>
                 ))
@@ -312,10 +400,16 @@ export function Measured({
       </article>
     )
   }
+  const grouped = rows.filter(
+    (r) =>
+      group !== 'availability' ||
+      r.metric === 'probe' ||
+      !probesByIdentity.get(probeKey(r))?.some((x) => x.metric === 'probe'),
+  )
   if (asset || device)
     return (
       <div className="metadata">
-        {rows.map((r, i) => (
+        {grouped.map((r, i) => (
           <div key={i}>
             <small>
               {r.source} {r.labels.scope} {r.labels.namespace}{' '}
@@ -326,15 +420,27 @@ export function Measured({
                 r.labels.gpu ||
                 r.labels.index}{' '}
             </small>
+            {group === 'network' && (
+              <small>{describeInterface(r.labels.device)}</small>
+            )}
+            {group === 'workloads' && r.labels.coverage && (
+              <small>{r.labels.coverage} measured containers</small>
+            )}
+            {group === 'workloads' && <small>{r.match.evidence}</small>}
             {reading(r)}
-            {!only && historic(r) && <History row={r} />}
+            {probeDetails(r)}
+            {(!only || group === 'filesystems') && historic(r) && (
+              <History row={r} />
+            )}
           </div>
         ))}
       </div>
     )
   const options = [...new Set(rows.map((r) => r.metric))].sort()
   const selected = options.includes(filter) ? filter : ''
-  const filtered = rows.filter((r) => !selected || r.metric === selected)
+  const filtered = selected
+    ? rows.filter((r) => r.metric === selected)
+    : grouped
   const ordered = filtered.sort((a, b) => {
     const x = a.points[0]?.value,
       y = b.points[0]?.value
@@ -364,7 +470,9 @@ export function Measured({
               set(0)
             }}
           >
-            <option value="">All measurements</option>
+            <option value="">
+              {group === 'availability' ? 'Grouped probes' : 'All measurements'}
+            </option>
             {options.map((o) => (
               <option key={o}>{o}</option>
             ))}
@@ -419,6 +527,7 @@ export function Measured({
                   )}{' '}
                   · {r.source}
                   <p>
+                    {group === 'network' && describeInterface(r.labels.device)}{' '}
                     {r.labels.scope} {r.labels.namespace} {r.labels.container}{' '}
                     {r.labels.device} {r.labels.mountpoint} {r.labels.fstype}{' '}
                     {r.labels.modelName || r.labels.name}{' '}
@@ -432,9 +541,12 @@ export function Measured({
                     {JSON.stringify(r.labels)}
                   </details>
                 </td>
-                <td data-column="Metric">{r.metric.replaceAll('_', ' ')}</td>
+                <td data-column="Metric">
+                  {r.metric.replaceAll('_', ' ')} {r.labels.phase}
+                </td>
                 <td data-column="Value">
                   {reading(r)}
+                  {probeDetails(r)}
                   {historic(r) && <History row={r} />}
                 </td>
                 <td data-column="Sample">
