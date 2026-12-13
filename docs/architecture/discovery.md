@@ -248,7 +248,12 @@ interval before its first request and after completion. Busy ticks are
 discarded. Manual requests use identical policy without needing timers.
 
 Success and partial outcomes reconcile atomically with result storage.
-Identity conflicts yield partial results. Failed, skipped and cancelled
+Run history and details expose nullable `reconciliation` counts. Reconciled,
+unresolved and conflicting observations sum to the collected total. Counts
+are unavailable for older runs and when reconciliation did not run.
+Weak evidence and unassigned retries are unresolved. Identity conflicts
+yield partial results without provider errors. Reusing an observation ID
+for different evidence also records a validation error. Failed, skipped and cancelled
 outcomes only enter history. Processing exceptions roll back the batch
 and attempt a separate failed record. If storage remains unavailable,
 the latest 100 storage_failed IDs stay in memory. No external queue,
@@ -299,8 +304,8 @@ after local reads and before storage. Omit excluded addresses and links
 whose addresses are all excluded. Active grants never control these local
 reads. Observed networks never grant active permission. Scope is relative
 to this backend namespace. Keep separate databases per collector.
-Weak observations remain unresolved, so nonempty runs normally end
-partial without creating inventory. See [operator steps](../development.md).
+Weak observations persist unassigned without changing a successful run
+or creating inventory. See [operator steps](../development.md).
 
 ### Routes
 

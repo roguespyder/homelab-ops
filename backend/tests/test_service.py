@@ -1,4 +1,5 @@
 import asyncio
+from uuid import uuid4
 
 import pytest
 
@@ -164,7 +165,7 @@ async def test_outcomes(mode):
             if mode == "invalid":
                 result.observations[0].provider_id = "other"
             if mode == "conflict":
-                result.observations[0].identifiers[0].identifier_type = "hostname"
+                result.observations[0].asset_id = uuid4()
             if mode == "partial":
                 result.errors.append(DiscoveryError(code="timeout", message="limited"))
                 result.status = "partial"
@@ -177,6 +178,10 @@ async def test_outcomes(mode):
     try:
         result = await execute(service)
         assert result.status == {"invalid": "failed", "skipped": "skipped"}.get(mode, "partial")
+        if mode == "conflict":
+            assert result.reconciliation.conflicting == 1 and result.error_count == 0
+        if mode == "partial":
+            assert result.reconciliation.reconciled == 1 and result.errors[0].code == "timeout"
         assert len(await service.store.transact(lambda r: r.assets())) == int(mode == "partial")
     finally:
         await service.close()
@@ -255,5 +260,47 @@ async def test_pending_execution_uses_approved_instance():
         service.registry.register(replacement)
         await service.wait(run)
         assert len(original.runs) == 1 and not replacement.runs
+    finally:
+        await service.close()
+
+
+async def test_mixed_evidence_and_invalid_replay():
+    class Mixed(SimulatedProvider):
+        async def discover(self, context):
+            result = await super().discover(context)
+            obs = result.observations[0]
+            weak = obs.model_copy(deep=True, update={"id": uuid4()})
+            weak.identifiers[0].identifier_type = "hostname"
+            result.observations.extend([weak, weak, obs.model_copy(update={"name": "changed"})])
+            return result
+
+    service = service_for(Mixed("one"))
+    try:
+        result = await execute(service)
+        assert result.status == "partial"
+        assert [error.code for error in result.errors] == ["invalid_response"]
+        assert result.reconciliation.model_dump() == {
+            "reconciled": 1,
+            "unresolved": 2,
+            "conflicting": 1,
+        }
+        assert len(await service.store.transact(lambda r: r.observations())) == 2
+    finally:
+        await service.close()
+
+
+async def test_provider_cannot_supply_reconciliation_counts():
+    class Forged(SimulatedProvider):
+        async def discover(self, context):
+            result = await super().discover(context)
+            result.reconciliation = {"reconciled": 0, "unresolved": 1, "conflicting": 0}
+            return result
+
+    service = service_for(Forged("one"))
+    try:
+        result = await execute(service)
+        assert result.status == "failed" and result.reconciliation is None
+        assert result.errors[0].code == "invalid_response"
+        assert not await service.store.transact(lambda r: r.observations())
     finally:
         await service.close()

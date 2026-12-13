@@ -198,11 +198,24 @@ The repository validation script includes this check.
 ## Orion passive acceptance
 
 Run manually on Linux with JSON-capable iproute2 installed. From the repo
-root in Bash, use a fresh private database and a loopback-only server.
+root in Bash, use a loopback-only server. To repeat acceptance on the same
+collector, stop the previous backend first. Set OPS_DATABASE_PATH to the
+absolute path of its existing private SQLite file and retain the configured
+exclusions. Verify the file before starting. If the check fails, stop and
+correct the path. Never delete or reset the database.
+
+    [[ "$OPS_DATABASE_PATH" = /* && -s "$OPS_DATABASE_PATH" && -f "$OPS_DATABASE_PATH" ]]
+
+For a fresh isolated run only, set a temporary path instead.
+
+    umask 077
+    export OPS_DATABASE_PATH="$(mktemp -d)/inventory.sqlite"
+
+With the chosen path, run the following.
 
     umask 077
     export OPS_API_TOKEN="$(openssl rand -hex 32)"
-    export OPS_DATABASE_PATH="$(mktemp -d)/inventory.sqlite"
+    export OPS_DATABASE_PATH
     export OPS_DEMO_ENABLED=false OPS_SCHEDULING_ENABLED=false
     export OPS_INTERFACES_ENABLED=true
     export OPS_ROUTES_ENABLED=true
@@ -211,14 +224,18 @@ root in Bash, use a fresh private database and a loopback-only server.
     api_pid=$!
     api() { printf 'Authorization: Bearer %s\n' "$OPS_API_TOKEN" | curl --noproxy "*" -fsS -H @- "http://127.0.0.1:8000/api/v1/discovery/$1"; }
     curl --noproxy "*" -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/api/v1/health
+    api runs
     api providers
     for provider in interfaces routes neighbors; do api "providers/$provider/local/health"; done
     (cd frontend && npm run build && OPS_LOCAL_PROXY=1 API_PORT=8000 UI_PORT=5173 npm run serve)
 
 Open http://127.0.0.1:5173 and use Discovery to check health and start
 each enabled provider once. Compare Run history with the API after stopping
-the UI with Ctrl+C. Expect success for empty snapshots or partial with
-unresolved observations and no new assets. Review [scope](architecture/discovery.md)
+the UI with Ctrl+C. Compare timestamps with the initial history. Healthy
+snapshots should succeed with zero errors and as many unresolved observations
+as collected, including zero for empty snapshots. Expect no new assets.
+Older partial runs retain their recorded errors and show unavailable counts.
+Review [scope](architecture/discovery.md)
 before collection. Protect the database as sensitive.
 
     api runs

@@ -162,6 +162,9 @@ export const Run = RequestBody.extend({
   started_at: time,
   completed_at: time,
   observation_count: count,
+  reconciliation: z
+    .object({ reconciled: count, unresolved: count, conflicting: count })
+    .nullish(),
   error_count: count,
 })
 export const Detail = Run.extend({

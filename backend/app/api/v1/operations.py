@@ -7,9 +7,17 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.discovery.execution import DiscoveryErrorCode, DiscoveryResult, DiscoveryRunStatus
+from app.discovery.execution import (
+    DiscoveryErrorCode,
+    DiscoveryResult,
+    DiscoveryRunStatus,
+    ReconciliationCounts,
+)
 from app.discovery.models import DiscoveryCapability, DiscoveryMode, ProviderHealthStatus
 from app.discovery.providers.demo import DemoProvider
+from app.discovery.providers.interfaces import Interfaces
+from app.discovery.providers.neighbors import Neighbors
+from app.discovery.providers.routes import Routes
 from app.discovery.service import Busy, DiscoveryService, Key
 from app.domain.assets import AssetIdentifier, AssetStatus, AssetType
 from app.persistence.contracts import Sort
@@ -139,6 +147,7 @@ class RunView(View):
     started_at: datetime
     completed_at: datetime
     status: DiscoveryRunStatus
+    reconciliation: ReconciliationCounts | None = None
     observation_count: int
     error_count: int
 
@@ -248,6 +257,14 @@ async def observations(
     return [named(service, ObservationView.model_validate(o)) for o in rows]
 
 
+_DESCRIPTIONS = {
+    DemoProvider: DemoProvider.metadata.description,
+    Interfaces: "Reads local Linux interfaces and their assigned addresses.",
+    Routes: "Reads IPv4 and IPv6 routes from local Linux routing tables.",
+    Neighbors: "Reads cached ARP and IPv6 neighbor entries without probing devices.",
+}
+
+
 def describe(service: DiscoveryService, key: Key) -> ProviderView:
     try:
         instance = service.registry.get(*key)
@@ -259,7 +276,7 @@ def describe(service: DiscoveryService, key: Key) -> ProviderView:
         provider_instance_id=key[1],
         name=meta.name,
         # Publish only reviewed static copy. Third-party metadata can include secrets.
-        description=DemoProvider.metadata.description if type(instance) is DemoProvider else None,
+        description=_DESCRIPTIONS.get(type(instance)),
         version=meta.version,
         capabilities=sorted(meta.capabilities),
         discovery_modes=sorted(meta.discovery_modes),

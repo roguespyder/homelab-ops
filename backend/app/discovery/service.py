@@ -14,12 +14,13 @@ from app.discovery.execution import (
     DiscoveryResult,
     DiscoveryRunStatus,
     DiscoveryScope,
+    ReconciliationCounts,
 )
 from app.discovery.models import DiscoveryMode, ProviderHealth, ProviderHealthStatus
 from app.discovery.orchestrator import DiscoveryOrchestrator
 from app.discovery.registry import DiscoveryProviderRegistry
 from app.domain.base import DomainModel
-from app.inventory.reconcile import reconcile
+from app.inventory.reconcile import Conflict, reconcile
 from app.persistence.contracts import Repositories, Store
 
 type Key = tuple[str, str]
@@ -62,23 +63,32 @@ def _outcome(context: DiscoveryContext, status: DiscoveryRunStatus) -> Discovery
 
 
 def _persist(repo: Repositories, result: DiscoveryResult) -> None:
-    conflicts = []
     if result.status in (DiscoveryRunStatus.SUCCESS, DiscoveryRunStatus.PARTIAL):
+        reconciled = unresolved = conflicting = 0
+        errors = list(result.errors)
         for observation in result.observations:
             resolution = reconcile(repo, observation)
-            if resolution.conflict:
-                conflicts.append(
-                    DiscoveryError(
-                        code=DiscoveryErrorCode.INVALID_RESPONSE,
-                        message=f"Identity conflict: {resolution.conflict}",
+            if resolution.asset_id is not None:
+                reconciled += 1
+            elif resolution.conflict in (Conflict.WEAK, Conflict.UNRESOLVED):
+                unresolved += 1
+            else:
+                conflicting += 1
+                if resolution.conflict == Conflict.REPLAY:
+                    errors.append(
+                        DiscoveryError(
+                            code=DiscoveryErrorCode.INVALID_RESPONSE,
+                            message="Observation ID reused with different evidence",
+                        )
                     )
-                )
-    if conflicts:
         result = DiscoveryResult.model_validate(
             {
                 **result.model_dump(),
-                "status": DiscoveryRunStatus.PARTIAL,
-                "errors": [*result.errors, *conflicts],
+                "status": DiscoveryRunStatus.PARTIAL if conflicting else result.status,
+                "errors": errors,
+                "reconciliation": ReconciliationCounts(
+                    reconciled=reconciled, unresolved=unresolved, conflicting=conflicting
+                ),
             }
         )
     repo.record(result)

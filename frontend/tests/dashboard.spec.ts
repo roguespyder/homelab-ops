@@ -373,3 +373,38 @@ test('loading, unnamed device and long provider text on mobile', async ({
     390,
   )
 })
+
+test('history and execution distinguish unresolved evidence from errors', async ({
+  page,
+}) => {
+  const run = {
+    ...provider,
+    status: 'success',
+    discovery_run_id: id,
+    started_at: time,
+    completed_at: time,
+    observation_count: 3,
+    error_count: 0,
+    reconciliation: { reconciled: 0, unresolved: 3, conflicting: 0 },
+  }
+  fixtures['discovery/runs'] = [
+    run,
+    { ...run, discovery_run_id: randomUUID(), reconciliation: undefined },
+  ]
+  fixtures['discovery/runs/' + id] = {
+    ...run,
+    errors: [],
+    observation_ids: [id, randomUUID(), randomUUID()],
+  }
+  fixtures['discovery/runs/' + id + '/status'] = run
+  await page.goto(base + '/history')
+  const counts = page.getByText('Reconciled 0 · Unresolved 3 · Conflicts 0')
+  await expect(counts).toBeVisible()
+  await expect(page.getByText('Counts unavailable')).toBeVisible()
+  await expect(page.locator('[data-column="Errors"]').first()).toHaveText('0')
+  await page.locator('a[href="/history/' + id + '"]').click()
+  await expect(page.getByText('Terminal result')).toBeVisible()
+  await expect(counts).toBeVisible()
+  await expect(page.locator('dt:has-text("Errors") + dd')).toHaveText('0')
+  await expect(page.getByText('Invalid response')).toHaveCount(0)
+})

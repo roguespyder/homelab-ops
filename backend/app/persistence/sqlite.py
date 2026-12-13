@@ -45,7 +45,10 @@ def _encode(model: type[DomainModel], value: DomainModel) -> str:
 def _decode[T: DomainModel](model: type[T], row: tuple[str, str]) -> T:
     key, data = row
     value = model.model_validate_json(data)
-    if value.model_fields_set != set(model.model_fields):
+    missing = set(model.model_fields) - value.model_fields_set
+    if model is DiscoveryResult:
+        missing.discard("reconciliation")  # Pre-count run records
+    if missing:
         raise ValueError("Incomplete record")
     if str(value.discovery_run_id if isinstance(value, DiscoveryResult) else value.id) != key:
         raise ValueError("Stored identity mismatch")

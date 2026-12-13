@@ -79,7 +79,8 @@ class DiscoveryOrchestrator:
                 # Rebuild mutable nested models and run the observation provenance validator.
                 validated = DiscoveryResult.model_validate(result.model_dump(warnings="error"))
                 if (
-                    validated.provider_id != request.provider_id
+                    validated.reconciliation is not None
+                    or validated.provider_id != request.provider_id
                     or validated.provider_instance_id != request.provider_instance_id
                     or validated.discovery_run_id != request.discovery_run_id
                 ):
