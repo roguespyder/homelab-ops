@@ -1,6 +1,9 @@
 import asyncio
+import time
+from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import TypeAdapter
 
 from app.api.v1.operations import Service, authorize, read
 from app.telemetry.alerts import alerts
@@ -8,8 +11,9 @@ from app.telemetry.catalog import CATALOG, GROUPS, weighted
 from app.telemetry.client import Unavailable
 from app.telemetry.metrics import index, measure
 from app.telemetry.targets import targets
-from app.telemetry.workloads import summaries
+from app.telemetry.workloads import rollup_history, summaries
 
+encode = TypeAdapter(Any).dump_json
 router = APIRouter(prefix="/telemetry", dependencies=[Depends(authorize)])
 
 
@@ -29,6 +33,22 @@ async def telemetry(
         raise HTTPException(422, "Unsupported telemetry request")
     state = request.app.state
 
+    async def bounded(client):
+        try:
+            async with asyncio.timeout(31):
+                return await fetch(client)
+        except TimeoutError:
+            c = client.config
+            return dict(
+                id=c.id,
+                name=c.name,
+                items=[],
+                state="unavailable",
+                connected=False,
+                version=None,
+                capabilities=[],
+            )
+
     async def fetch(client):
         config = client.config
         base = dict(id=config.id, name=config.name)
@@ -42,25 +62,51 @@ async def telemetry(
                 rows, partial = await targets(client)
                 items = [dict(**row.model_dump(), match=resolve(row.labels)) for row in rows]
             else:
-                items, partial = await measure(client, metric, duration, resolve)
+                end = int(time.time())
+                items, partial = await measure(client, metric, duration, resolve, end=end)
+                if duration and metric in GROUPS["workloads"]:
+                    items.extend(rollup_history(items))
+                if duration and metric in ("cpu", "memory"):
+                    weight = "logical" if metric == "cpu" else "memory_total"
+                    if any(row.match.cluster and row.match.asset for row in items):
+                        try:
+                            weights, incomplete = await measure(
+                                client, weight, duration, resolve, end=end
+                            )
+                            items.extend(
+                                r
+                                for r in rollup_history(items + weights, cluster=True)
+                                if r.metric == metric
+                            )
+                            partial |= incomplete
+                        except Unavailable:
+                            partial = True
                 if metric == "compute":
                     items.extend(list(weighted(items)))
                 if metric == "workloads":
                     items.extend(list(summaries(items)))
             return dict(**base, items=items, state="partial" if partial else "available")
-        except Unavailable:
+        except (Unavailable, ValueError, OverflowError, RecursionError):
             return dict(**base, items=[], state="unavailable")
 
     async def load():
-        return await asyncio.gather(
+        results = await asyncio.gather(
             *(
-                fetch(c)
+                bounded(c)
                 for c in state.telemetry.values()
                 if (c.config.kind == "alertmanager") == (view == "alerts")
             )
         )
+        # Encode once for concurrent readers, without retaining expanded sample objects.
+        return encode(
+            {
+                "thresholds": state.settings.utilization_thresholds,
+                "sources": results,
+                "units": {key: v.unit for key, v in CATALOG.items()},
+            }
+        )
 
-    return {
-        "sources": await state.telemetry_cache.get((view, metric, duration), load),
-        "units": {key: v.unit for key, v in CATALOG.items()},
-    }
+    payload = await state.telemetry_cache.get((view, metric, duration), load)
+    return Response(
+        content=payload, media_type="application/json", headers={"Cache-Control": "no-store"}
+    )

@@ -1,7 +1,7 @@
 # Operations dashboard
 
 React Router renders Overview, Assets, Network, Compute, Workloads,
-Applications, Topology, Discovery and Run history in the Tailwind shell. Other integration pages remain placeholders.
+Applications, Topology, Discovery and Run history in the Tailwind shell. [Metrics and Alerts](../phase-08.md) use optional integrations.
 Mark future routes Planned and describe unavailable actions. Use local
 Lucide icons, semantic colors from themes.css, visible keyboard focus and text
 alongside status colors. Respect reduced motion. Reuse Heading, Panel,
@@ -117,7 +117,7 @@ green, incomplete readiness amber and uncertain coverage neutral. Omit
 bars without a positive denominator or a supported numerator. Show raw
 counts even during a replica surge. The reserved Utilization component
 accepts measured percentages only, with configurable yellow, orange and
-red boundaries at 60, 80 and 90 percent. No inventory view supplies it.
+red boundaries at 60, 80 and 90 percent. Telemetry views supply measured percentages.
 Requests, limits, claim sizes and provisioned capacity retain their units.
 Keep technical fields in disclosures and relationship links next to the
 supporting health and configuration evidence.

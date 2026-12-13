@@ -154,3 +154,9 @@ in ascending order. GPU sums advertised /gpu keys. Restarts require
 counts for every container. Endpoint readiness orders slices by known
 ready count divided by total endpoints. Health on assets comes only from
 matching snapshot IDs. Historical or unrelated records have no assessment.
+
+### Optional telemetry
+
+See [Phase 08](../phase-08.md) for the authenticated telemetry GET routes,
+query catalog, freshness rules and source configuration. No discovery or
+monitoring operation is triggered by telemetry reads.

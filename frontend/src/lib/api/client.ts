@@ -20,7 +20,7 @@ export async function apiRequest<T>(
   options: ApiRequestOptions = {},
 ): Promise<T> {
   const {
-    timeoutMs = DEFAULT_TIMEOUT_MS,
+    timeoutMs = path.startsWith('/telemetry/') ? 35000 : DEFAULT_TIMEOUT_MS,
     signal,
     headers,
     ...requestOptions

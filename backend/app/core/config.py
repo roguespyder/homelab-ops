@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     database_path: Path | None = None
     kubernetes_file: Path | None = None
     telemetry_file: Path | None = None
+    utilization_thresholds: tuple[int, int, int] = (60, 80, 90)
     endpoints_file: Path | None = None
     monitoring_enabled: bool = False
     hosts_file: Path | None = None

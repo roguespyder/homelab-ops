@@ -34,6 +34,6 @@ flowchart TD
 - [Phase 06 completion and limitations](../phase-06.md)
 - [Phase 07 Blocks 3 and 4 validation and operator acceptance](../phase-07.md)
 
-[Kubernetes inventory](../kubernetes.md) is optional. Observability, remote infrastructure providers,
+[Kubernetes inventory](../kubernetes.md) and [observability](../phase-08.md) are optional. Remote infrastructure providers,
 [AI intelligence](intelligence.md) and container deployments are future
 options. None are required to run the application.

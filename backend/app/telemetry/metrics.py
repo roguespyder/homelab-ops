@@ -48,6 +48,12 @@ def sample(pair, now):
     if pair is None:
         return Sample()
     try:
+        if (
+            not isinstance(pair, (list, tuple))
+            or len(pair) != 2
+            or any(type(v) is bool for v in pair)
+        ):
+            raise ValueError
         stamp, value = pair
         stamp, value = float(stamp), float(value)
         if not (0 < stamp <= now + 30 and math.isfinite(value)):
@@ -108,6 +114,8 @@ def index(repo, config):
         match = Match(asset=asset, device=device if device in devices else None)
         if asset or match.device:
             match.evidence = "operator mapping"
+        if config.cluster_label and config.cluster_label != values.get("cluster"):
+            return Match(evidence="cluster label mismatch")
         if not root:
             return match
         match.cluster = str(root.asset_id)
@@ -181,10 +189,10 @@ def reviewed(config, raw, dimensions=()):
     return labels(mapped, LABELS.union(dimensions))
 
 
-async def measure(client, key, duration, resolve):
+async def measure(client, key, duration, resolve, end=None):
     from .catalog import GROUPS, expression
 
-    now = int(time.time())
+    now = end or int(time.time())
     rows, partial = await client.query(expression(key), now, duration)
     result = {}
     for row in rows:
@@ -198,6 +206,13 @@ async def measure(client, key, duration, resolve):
         definition = CATALOG[metric]
         values = reviewed(client.config, row.get("metric"), definition.dimensions)
         gpu = metric in GROUPS["gpu"]
+        if any(metric in GROUPS[g] for g in ("compute", "filesystems", "disks", "network", "gpu")):
+            # Exporter pods identify the collector, not the measured node.
+            for label in ("pod", "namespace", "container", "service"):
+                values.pop(label, None)
+        if "device" in definition.dimensions and not gpu and not values.get("device"):
+            partial = True
+            continue
         if gpu:
             for label in ("pod", "container", "namespace", "service", "uid"):
                 values.pop(label, None)
@@ -227,14 +242,18 @@ async def measure(client, key, duration, resolve):
         if not any(identity[1:]):
             partial = True
             continue
-        points = (
-            [
-                sample(p, p[0] if isinstance(p, list) and p and type(p[0]) in (int, float) else now)
-                for p in row.get("values", [])
-            ]
-            if duration
-            else [sample(row.get("value"), now)]
-        )
+        if duration:
+            points = []
+            for pair in row.get("values", []):
+                point = sample(pair, now)
+                if point.state == "stale":
+                    point = sample(pair, point.timestamp)
+                if point.timestamp and point.timestamp < now - duration:
+                    partial = True
+                    continue
+                points.append(point)
+        else:
+            points = [sample(row.get("value"), now)]
         if gpu:
             for point in points:
                 if point.value is not None and (
@@ -253,6 +272,11 @@ async def measure(client, key, duration, resolve):
             elif match.created:
                 boundary = match.created + (300 if metric != "working_set" else 0)
                 points = [p if (p.timestamp or 0) >= boundary else Sample() for p in points]
+        if definition.unit == "%" and not gpu:
+            for point in points:
+                if point.value is not None and not 0 <= point.value <= 100:
+                    point.state = "invalid"
+                    point.value = None
         if metric == "probe":
             for p in points:
                 if p.value is not None and p.value not in (0, 1):
@@ -265,6 +289,8 @@ async def measure(client, key, duration, resolve):
             match=match,
             points=points or [Sample()],
         )
+        if any(p.state != "fresh" for p in series.points):
+            partial = True
         if identity in result:
             previous = result[identity]
             if previous.points != series.points:
@@ -286,7 +312,14 @@ class Cache:
             if key in self.values and self.values[key][0] > time.monotonic():
                 return self.values[key][1]
             value = await load()
+            for item, (expiry, _) in list(self.values.items()):
+                if expiry <= time.monotonic():
+                    del self.values[item]
             self.values[key] = (time.monotonic() + 10, value)
-            if len(self.values) > 24:
+            while (
+                len(self.values) > 24
+                or sum(len(v) for _, v in self.values.values() if isinstance(v, bytes))
+                > 64 * 1024**2
+            ):
                 self.values.popitem(last=False)
             return value

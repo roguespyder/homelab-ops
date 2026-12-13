@@ -27,6 +27,7 @@ const series = z.object({
   points: point.array(),
 })
 const schema = z.object({
+  thresholds: z.tuple([z.number(), z.number(), z.number()]).optional(),
   units: z.record(text, text),
   sources: z.object({ name: text, state: text, items: series.array() }).array(),
 })
@@ -59,14 +60,17 @@ function History({ row }: { row: Row }) {
           r.source === row.source &&
           r.match.asset === row.match.asset &&
           Object.keys({ ...r.labels, ...row.labels }).every(
-            (k) => r.labels[k] === row.labels[k],
+            (k) => k === 'coverage' || r.labels[k] === row.labels[k],
           ),
       )?.points ?? []
   const samples = points.filter(
     (p) => p.timestamp !== null && p.value !== null && p.state === 'fresh',
   )
   const unit = query.data?.units[row.metric] ?? ''
-  const high = Math.max(unit === '%' ? 100 : 0, ...samples.map((p) => p.value!))
+  const high = Math.max(
+    unit === '%' ? 100 : unit === 'state' ? 1 : 0,
+    ...samples.map((p) => p.value!),
+  )
   const low = Math.min(0, ...samples.map((p) => p.value!))
   const step = Math.max(15, Math.ceil(duration / 300))
   const end = query.dataUpdatedAt / 1000
@@ -167,9 +171,17 @@ function History({ row }: { row: Row }) {
   )
 }
 function historic(r: Row) {
-  return !r.labels.scope && !/_(requests|limits)$/.test(r.metric)
+  return !/_(requests|limits)$/.test(r.metric)
 }
-function Reading({ row, unit }: { row: Row; unit: string }) {
+function Reading({
+  row,
+  unit,
+  thresholds,
+}: {
+  row: Row
+  unit: string
+  thresholds?: [number, number, number]
+}) {
   const p = row.points[0]
   const value = p?.value
   if (value == null)
@@ -184,7 +196,11 @@ function Reading({ row, unit }: { row: Row; unit: string }) {
     return <Time value={new Date(value * 1000).toISOString()} />
   if (unit === '%' && !row.metric.includes('_vs_'))
     return (
-      <Utilization metric={row.metric+' utilization'} percent={Number(value.toFixed(2))} />
+      <Utilization
+        thresholds={thresholds}
+        metric={row.metric + ' utilization'}
+        percent={Number(value.toFixed(2))}
+      />
     )
   return (
     <span>
@@ -212,10 +228,20 @@ export function Measured({
     staleTime: 10000,
     refetchInterval: (query) => (query.state.error ? false : interval || false),
   })
-  const [sort, change] = useState('metric')
-  const [asc, toggle] = useState(true)
+  const [sort, change] = useState(
+    () => sessionStorage.getItem('ops.measure.' + group + '.sort') || 'metric',
+  )
+  const [asc, toggle] = useState(
+    () => sessionStorage.getItem('ops.measure.' + group + '.asc') !== 'false',
+  )
   const [page, set] = useState(0)
+  const preference = 'ops.measure.' + group
+  const [filter, filterBy] = useState(
+    () => sessionStorage.getItem(preference + '.filter') || '',
+  )
   const data = q.data
+  if (q.isError && !asset && !device && !data)
+    return <p role="alert">{group} measurements unavailable</p>
   if (!data?.sources.length || asset === null) return null
   const rows = data.sources
     .flatMap((s) => s.items)
@@ -226,7 +252,9 @@ export function Measured({
         (!only || r.metric === only),
     )
   if ((asset || device) && !rows.length) return null
-  const reading = (r: Row) => <Reading row={r} unit={data.units[r.metric]} />
+  const reading = (r: Row) => (
+    <Reading thresholds={data.thresholds} row={r} unit={data.units[r.metric]} />
+  )
   const name = (r: Row) =>
     r.labels.scope === 'cluster'
       ? 'Cluster · ' + r.labels.coverage + ' measured nodes'
@@ -304,7 +332,10 @@ export function Measured({
         ))}
       </div>
     )
-  const ordered = rows.sort((a, b) => {
+  const options = [...new Set(rows.map((r) => r.metric))].sort()
+  const selected = options.includes(filter) ? filter : ''
+  const filtered = rows.filter((r) => !selected || r.metric === selected)
+  const ordered = filtered.sort((a, b) => {
     const x = a.points[0]?.value,
       y = b.points[0]?.value
     if (sort === 'value' && (x == null || y == null))
@@ -318,10 +349,34 @@ export function Measured({
           : a.metric.localeCompare(b.metric))
     )
   })
-  const index = Math.min(page, Math.max(0, Math.ceil(rows.length / 10) - 1))
+  const index = Math.min(page, Math.max(0, Math.ceil(filtered.length / 10) - 1))
   return (
     <section>
       <h2>Measured {group}</h2>
+      <div className="bar">
+        <label>
+          Filter {group}{' '}
+          <select
+            value={selected}
+            onChange={(e) => {
+              filterBy(e.target.value)
+              sessionStorage.setItem(preference + '.filter', e.target.value)
+              set(0)
+            }}
+          >
+            <option value="">All measurements</option>
+            {options.map((o) => (
+              <option key={o}>{o}</option>
+            ))}
+          </select>
+        </label>
+        <button disabled={q.isFetching} onClick={() => q.refetch()}>
+          Refresh {group}
+        </button>
+      </div>
+      {q.isError && (
+        <p role="alert">Update failed. Showing previous readings.</p>
+      )}
       {data.sources.map((s) => (
         <small key={s.name}>
           {s.name} · {s.state} · {s.items.length} series{' '}
@@ -337,6 +392,11 @@ export function Measured({
               direction: asc ? 'asc' : 'desc',
               change: (key) => {
                 change(key)
+                sessionStorage.setItem(preference + '.sort', key)
+                sessionStorage.setItem(
+                  preference + '.asc',
+                  String(key !== sort || !asc),
+                )
                 toggle(key !== sort || !asc)
                 set(0)
               },
@@ -394,7 +454,7 @@ export function Measured({
           <Pager
             index={index}
             set={set}
-            more={(index + 1) * 10 < rows.length}
+            more={(index + 1) * 10 < filtered.length}
           />
         </>
       ) : (

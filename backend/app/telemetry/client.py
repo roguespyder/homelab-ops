@@ -28,6 +28,7 @@ class Source(BaseModel):
     ca_file: Path | None = Field(default=None, repr=False)
     cluster_instance: str | None = None
     cluster_uid: str | None = None
+    cluster_label: str | None = None
     mappings: dict[str, str] = {}
     assets: dict[str, UUID] = {}
     devices: dict[str, str] = {}
@@ -48,7 +49,8 @@ class Client:
         self.context = ssl.create_default_context(cafile=config.ca_file)
         self._headers = {"Accept-Encoding": "identity"}
         if path := config.authorization_file:
-            auth = path.read_bytes()[:8193].decode("ascii").strip()
+            with path.open("rb") as stream:
+                auth = stream.read(8193).decode("ascii").strip()
             if not re.fullmatch(r"(Bearer|Basic) [A-Za-z0-9._~+/=-]{1,8000}", auth):
                 raise ValueError("Invalid authorization")
             self._headers["Authorization"] = auth
@@ -90,6 +92,9 @@ class Client:
                     finally:
                         await response.aclose()
                 payload = json.loads(body)
+                auth = self._headers.get("Authorization")
+                if auth and auth.split(" ", 1)[1] in json.dumps(payload, ensure_ascii=False):
+                    raise Unavailable
                 if operation == "alerts":
                     if isinstance(payload, list) and len(payload) <= 5000:
                         return payload

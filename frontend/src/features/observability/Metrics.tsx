@@ -9,6 +9,7 @@ import { Time } from '../operations/Presentation'
 import { useList } from '../operations/list'
 
 const text = z.string()
+const natural = new Intl.Collator(undefined, { numeric: true })
 const status = z.object({
   sources: z
     .object({
@@ -55,11 +56,8 @@ function Targets({ sources }: z.infer<typeof inventory>) {
     )
     .sort(
       (a, b) =>
-        field(a, ordering.sort).localeCompare(
-          field(b, ordering.sort),
-          undefined,
-          { numeric: true },
-        ) * (ordering.direction === 'asc' ? 1 : -1),
+        natural.compare(field(a, ordering.sort), field(b, ordering.sort)) *
+        (ordering.direction === 'asc' ? 1 : -1),
     )
   const page = Math.min(index, Math.max(0, Math.ceil(rows.length / limit) - 1))
   if (!sources.length) return <p>Prometheus disabled</p>
@@ -159,7 +157,7 @@ function Targets({ sources }: z.infer<typeof inventory>) {
         set={set}
         more={(page + 1) * limit < rows.length}
       >
-        {rows.length} targets
+        {rows.length} {rows.length === 1 ? 'target' : 'targets'}
       </Pager>
     </>
   )

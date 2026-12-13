@@ -1,4 +1,4 @@
-import { OverviewSignals } from '../observability/Metrics'
+import { lazy, Suspense } from 'react'
 import { Strip, Distribution } from '../../components/ui/Indicators'
 import { Composition } from '../operations/Composition'
 import { Network, Boxes, Radar, Power, Activity } from 'lucide-react'
@@ -10,6 +10,9 @@ import { Summary, Run } from '../../lib/api/contracts'
 import { label } from '../../lib/display'
 import { Refresh } from '../operations/Refresh'
 import { DeviceIcon, Empty } from '../operations/Presentation'
+const OverviewSignals = lazy(async () => ({
+  default: (await import('../observability/Metrics')).OverviewSignals,
+}))
 export function DashboardPage() {
   return (
     <Refresh
@@ -157,7 +160,9 @@ export function DashboardPage() {
           </>
         )}
       </Panel>
-      <OverviewSignals />
+      <Suspense fallback={null}>
+        <OverviewSignals />
+      </Suspense>
     </Refresh>
   )
 }

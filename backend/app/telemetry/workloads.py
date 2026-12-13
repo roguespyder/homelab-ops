@@ -5,7 +5,7 @@ from collections import defaultdict
 from .metrics import Match, Sample, Series
 
 
-def summaries(rows):
+def summaries(rows, history=False):
     groups = defaultdict(list)
     for row in rows:
         match = row.match
@@ -21,7 +21,7 @@ def summaries(rows):
             if scope == "controller" and not asset:
                 continue
             groups[row.source, match.cluster, scope, asset, name, ns, row.metric].append(point)
-        if row.metric == "restarts":
+        if history or row.metric == "restarts":
             continue
         resource = "cpu" if row.metric == "container_cpu" else "memory"
         for suffix in ("requests", "limits"):
@@ -59,3 +59,31 @@ def summaries(rows):
                 )
             ],
         )
+
+
+def rollup_history(rows, cluster=False):
+    """Join only equal evaluation timestamps, keeping gaps in coverage visible."""
+    from .catalog import weighted
+
+    frames = defaultdict(list)
+    for row in rows:
+        for point in row.points:
+            if point.timestamp and point.value is not None:
+                frames[point.timestamp].append(row.model_copy(update={"points": [point]}))
+    combined = {}
+    for stamp in sorted(frames):
+        frame = frames[stamp]
+        for series in weighted(frame) if cluster else summaries(frame, history=True):
+            key = (
+                series.source,
+                series.match.cluster,
+                series.match.asset,
+                series.metric,
+                series.labels["scope"],
+                series.labels.get("namespace"),
+            )
+            if key in combined:
+                combined[key].points.extend(series.points)
+            else:
+                combined[key] = series
+    return list(combined.values())
