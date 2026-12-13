@@ -70,3 +70,13 @@ unavailable share, including reserved space. Show bind mounts separately
 without summing devices. Common pseudo filesystems are filtered by type.
 Disk activity and interface counters use five-minute rates per device.
 Speed is bit/s, throughput B/s. No link or volume totals are inferred.
+
+## GPUs
+
+08E merged in #89. 08F (#90) adds gpu. Next is 08G workloads.
+DCGM framebuffer values use MiB converted to bytes. Total here means
+used plus free framebuffer. Selected nvidia_smi alternatives use bytes
+and ratios. UUID, index and partition labels distinguish devices.
+Unknown readings and sentinel values supply no utilization. Scheduled
+pod requests and limits are configuration evidence only. They cannot
+prove a specific GPU assignment or activity.

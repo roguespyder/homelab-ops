@@ -168,6 +168,13 @@ async def measure(client, key, duration, resolve):
                 continue
         definition = CATALOG[metric]
         values = reviewed(client.config, row.get("metric"), definition.dimensions)
+        gpu = metric in GROUPS["gpu"]
+        if gpu:
+            for label in ("pod", "container", "namespace", "service", "uid"):
+                values.pop(label, None)
+            if not any(values.get(k) for k in ("UUID", "uuid", "gpu", "device", "index")):
+                partial = True
+                continue
         match = resolve(values)
         identity = (
             metric,
@@ -188,6 +195,14 @@ async def measure(client, key, duration, resolve):
             if duration
             else [sample(row.get("value"), now)]
         )
+        if gpu:
+            for point in points:
+                if point.value is not None and (
+                    abs(point.value) >= 2**62
+                    or (definition.unit == "%" and not 0 <= point.value <= 100)
+                ):
+                    point.value = None
+                    point.state = "invalid"
         series = Series(
             source=client.config.id,
             metric=metric,

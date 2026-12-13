@@ -132,3 +132,23 @@ register(
     },
     ("device",),
 )
+
+fb = "DCGM_FI_DEV_FB_USED"
+fb_total = f"({fb} + DCGM_FI_DEV_FB_FREE)"
+register(
+    "gpu",
+    {
+        "gpu_usage": ("DCGM_FI_DEV_GPU_UTIL or nvidia_smi_utilization_gpu_ratio * 100", "%"),
+        "gpu_memory": (
+            f"100 * {fb} / {fb_total} or nvidia_smi_memory_used_bytes"
+            " / nvidia_smi_memory_total_bytes * 100",
+            "%",
+        ),
+        "vram_used": (f"{fb} * 1048576 or nvidia_smi_memory_used_bytes", "bytes"),
+        "vram_total": (f"{fb_total} * 1048576 or nvidia_smi_memory_total_bytes", "bytes"),
+        "temperature": ("DCGM_FI_DEV_GPU_TEMP or nvidia_smi_temperature_gpu", "°C"),
+        "power": ("DCGM_FI_DEV_POWER_USAGE or nvidia_smi_power_draw_watts", "W"),
+        "power_limit": ("DCGM_FI_DEV_POWER_MGMT_LIMIT or nvidia_smi_power_limit_watts", "W"),
+    },
+    ("UUID", "gpu", "device", "modelName", "uuid", "index", "name", "GPU_I_ID"),
+)
