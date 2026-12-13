@@ -3,15 +3,16 @@
 React Router renders Overview, Assets, Network, Compute, Workloads,
 Applications, Topology, Discovery and Run history in the Tailwind shell. Other integration pages remain placeholders.
 Mark future routes Planned and describe unavailable actions. Use local
-Lucide icons, navy surfaces, cyan actions, visible keyboard focus and text
+Lucide icons, semantic colors from themes.css, visible keyboard focus and text
 alongside status colors. Respect reduced motion. Reuse Heading, Panel,
 MetricCard, Badge, DeviceIcon, Table, Pager and Technical. Give table cells
 matching data-column labels for stacked layouts through 900 px. Keep long
 evidence wrappable and use React text nodes.
 
-Use display.ts and Time for local calendar dates, relative activity and
-durations in milliseconds, seconds or minutes. Hover or focus for precise
-UTC. Use asset names and provider names with execution times. Missing or
+Use display.ts and Time for local calendar dates and times with seconds.
+Keep UTC in machine-readable time attributes and technical evidence.
+Calendar labels update when rendered. Sort using the original values.
+Use asset names and provider names with execution times. Missing or
 UUID-only asset names use a short hint. History falls back to the provider
 key when metadata is unavailable. Technical details retain copyable full
 IDs and scopes. Only full IDs belong in routes, keys and requests.
@@ -27,7 +28,7 @@ React Query keys reads by path and filters. Zod checks responses. The
 fetch client cancels obsolete reads and times out after five seconds.
 Overview and inventory share a read interval (off by default, 15, 30
 or 60 seconds). Each panel shows its last successful refresh. Hidden
-tabs pause intervals and errors require manual refresh. Only density,
+tabs pause intervals and errors require manual refresh. Only theme, density,
 node and topology layouts, interval, row count and sidebar preferences use local storage. API connectivity
 retains its separate ten-second check. Provider health remains manual.
 Schedules and in-flight timing are unavailable through the API.
@@ -58,7 +59,7 @@ Network presents the [passive projection](persistence.md#network-evidence)
 in ten-row pages. Filter by identity or search scoped links, names,
 vendors and addresses. Expand a device for dated observation and name
 sources. Refresh rereads persisted evidence without initiating collection.
-Age measures time since observation. Cached state does not establish
+Cached state does not establish
 availability. Overview and Assets separate discovery from verification.
 
 Topology uses React SVG and the same paged data for keyboard and table
@@ -89,12 +90,19 @@ independent of passive topology. See [snapshot rules](../kubernetes.md#snapshot-
 
 Use the fluid .ops surface, .bar for wrapping toolbars, .console-grid for
 responsive cards and .metadata for detail fields. Use the shared spacing
-variables for compact (default), comfortable and expanded density. The
-header stores the selected density locally. Keep keyboard focus visible
+variables for compact (default), comfortable and expanded density.
+Heading sends route context and actions to the persistent header through
+RouteSlot. Theme and density persist independently. The entry point applies
+RogueSpyder (default), Graphite or Daylight before React mounts.
+Keep keyboard focus visible
 below the sticky header and provide text for every color indication.
 
 Inventory uses Table with sort fields, useList and Pager. Header buttons
 change direction and expose aria-sort. Use the toolbar on small screens.
+Desktop filters and column headings stick below the measured header.
+Only horizontally overflowing tables use a bounded scroll area. Keep
+cached panel content alongside refresh errors and key rows by resource
+identity so new observations preserve open evidence.
 Filters and sort travel in the query string and sidebar links retain them
 in memory. Row counts are local per view. Provider sorting uses registered
 instances and manual health results only. Workloads includes dedicated
@@ -103,8 +111,8 @@ controller, pod and storage groups. See [API ordering](api.md).
 ## Visual evidence
 
 Use Distribution for counts with linked text legends, Strip for a labelled
-part of a known whole, and Readiness for replicas and endpoints. Neutral
-cyan indicates composition or allocatable share. Complete readiness is
+part of a known whole, and Readiness for replicas and endpoints. The primary
+accent indicates composition or allocatable share. Complete readiness is
 green, incomplete readiness amber and uncertain coverage neutral. Omit
 bars without a positive denominator or a supported numerator. Show raw
 counts even during a replica surge. The reserved Utilization component

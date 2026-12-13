@@ -1,3 +1,4 @@
+import { Heading } from '../operations/Presentation'
 import {
   Bot,
   Clock,
@@ -34,24 +35,15 @@ const capabilities = [
 export function AssistantPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      <div>
-        <div className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-ops-accent">
-          Infrastructure Intelligence
-        </div>
-
-        <h1 className="text-3xl font-bold">
-          AI Operations Assistant
-        </h1>
-
-        <p className="mt-2 text-sm text-ops-muted">
-          Evidence-based infrastructure investigation and analysis.
-        </p>
-      </div>
+      <Heading
+        title="AI Operations Assistant"
+        description="Evidence-based infrastructure investigation and analysis"
+      />
 
       <div className="flex items-center gap-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-4 text-sm text-amber-300">
         <span className="h-2 w-2 shrink-0 rounded-full bg-amber-400" />
-        AI inference is not configured. Infrastructure query tools are
-        not yet available.
+        AI inference is not configured. Infrastructure query tools are not yet
+        available.
       </div>
 
       <section className="rounded-xl border border-ops-border bg-ops-surface p-6 md:p-10">
@@ -65,8 +57,8 @@ export function AssistantPage() {
           </h2>
 
           <p className="mt-2 text-sm text-ops-muted">
-            Ask questions about discovered assets, metrics, logs,
-            events and infrastructure relationships.
+            Ask questions about discovered assets, metrics, logs, events and
+            infrastructure relationships.
           </p>
         </div>
 
@@ -80,9 +72,7 @@ export function AssistantPage() {
 
               <h3 className="text-sm font-medium">{title}</h3>
 
-              <p className="mt-2 text-sm text-ops-muted">
-                {question}
-              </p>
+              <p className="mt-2 text-sm text-ops-muted">{question}</p>
             </div>
           ))}
         </div>

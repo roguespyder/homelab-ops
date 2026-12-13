@@ -296,14 +296,11 @@ export function Compute() {
     () => localStorage.getItem('ops.nodes') === 'table',
   )
   return (
-    <Refresh title="Compute">
-      <div className="bar">
-        <span>
-          Kubernetes readiness describes the snapshot, independent of network
-          availability. Refresh reloads stored evidence.
-        </span>
-        <Link to="/discovery">Start discovery</Link>
-      </div>
+    <Refresh
+      title="Compute"
+      description="Kubernetes readiness reflects stored snapshots, independent of network availability."
+      action={<Link to="/discovery">Start discovery</Link>}
+    >
       <Panel
         title="Kubernetes clusters"
         path="/inventory/clusters?limit=100"
@@ -539,13 +536,25 @@ export function Compute() {
                           ]}
                         >
                           {data.items.map((r) => (
-                            <NodeRow key={r.observation} row={r} />
+                            <NodeRow
+                              key={JSON.stringify([
+                                r.instance,
+                                r.node_uid ?? r.asset_id ?? r.name,
+                              ])}
+                              row={r}
+                            />
                           ))}
                         </Table>
                       ) : (
                         <div className="console-grid">
                           {data.items.map((row) => (
-                            <Member key={row.observation} row={row} />
+                            <Member
+                              key={JSON.stringify([
+                                row.instance,
+                                row.node_uid ?? row.asset_id ?? row.name,
+                              ])}
+                              row={row}
+                            />
                           ))}
                         </div>
                       )

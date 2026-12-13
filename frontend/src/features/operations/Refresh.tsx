@@ -6,9 +6,13 @@ const key = 'ops.refresh'
 
 export function Refresh({
   title,
+  description,
+  action,
   children,
 }: {
   title: string
+  description: string
+  action?: ReactNode
   children: ReactNode
 }) {
   const [seconds, set] = useState(() => {
@@ -18,8 +22,9 @@ export function Refresh({
   return (
     <IntervalContext.Provider value={seconds * 1000}>
       <div className="ops">
-        <Heading title={title}>
-          <label>
+        <Heading title={title} description={description}>
+          {action}
+          <label className="refresh-control">
             Auto refresh{' '}
             <select
               value={seconds}

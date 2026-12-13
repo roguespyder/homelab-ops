@@ -45,28 +45,11 @@ export function duration(ms: number) {
   const seconds = Math.round(ms / 1000)
   return Math.floor(seconds / 60) + 'm ' + (seconds % 60) + 's'
 }
-export function timestamp(
-  value: string | null | undefined,
-  now = new Date(),
-  relative = false,
-  seconds = false,
-) {
+export function timestamp(value: string | null | undefined, now = new Date()) {
   if (!value) return 'Unavailable'
   const date = new Date(value)
   const delta = date.getTime() - now.getTime()
   if (!Number.isFinite(delta)) return 'Unavailable'
-  if (relative && Math.abs(delta) < 86400000) {
-    const unit =
-      Math.abs(delta) < 60000
-        ? 'second'
-        : Math.abs(delta) < 3600000
-          ? 'minute'
-          : 'hour'
-    return new Intl.RelativeTimeFormat('en', { numeric: 'auto' }).format(
-      Math.trunc(delta / { hour: 3600000, minute: 60000, second: 1000 }[unit]),
-      unit,
-    )
-  }
   const yesterday = new Date(now)
   yesterday.setDate(now.getDate() - 1)
   const day =
@@ -79,7 +62,7 @@ export function timestamp(
     day +
     ' at ' +
     date.toLocaleTimeString('en-US', {
-      timeStyle: seconds ? 'medium' : 'short',
+      timeStyle: 'medium',
     })
   )
 }

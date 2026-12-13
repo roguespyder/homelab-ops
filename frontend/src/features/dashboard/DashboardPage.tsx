@@ -11,7 +11,10 @@ import { Refresh } from '../operations/Refresh'
 import { DeviceIcon, Empty } from '../operations/Presentation'
 export function DashboardPage() {
   return (
-    <Refresh title="Operations overview">
+    <Refresh
+      title="Operations overview"
+      description="Inventory health and recent discovery activity"
+    >
       <Panel title="Inventory" schema={Summary} path="/inventory/summary">
         {(s) => (
           <>
@@ -142,7 +145,7 @@ export function DashboardPage() {
         {(rows) => (
           <>
             {rows.length ? (
-              <Results rows={rows} recent />
+              <Results rows={rows} />
             ) : (
               <Empty>No completed executions yet.</Empty>
             )}

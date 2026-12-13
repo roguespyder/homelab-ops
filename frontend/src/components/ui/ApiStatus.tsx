@@ -1,3 +1,4 @@
+import { timestamp } from '../../lib/display'
 import { useApiHealth } from '../../hooks/useApiHealth'
 import type { ApiConnectionState } from '../../types/api'
 
@@ -48,7 +49,7 @@ export function ApiStatus() {
     style.label,
     data?.version ? `Last reported API version: ${data.version}` : null,
     lastCheckedAt
-      ? `Last check: ${new Date(lastCheckedAt).toLocaleTimeString()}`
+      ? `Last check: ${timestamp(new Date(lastCheckedAt).toISOString())}`
       : null,
     error instanceof Error ? error.message : null,
   ]
@@ -59,7 +60,7 @@ export function ApiStatus() {
     <div
       role="status"
       aria-live="polite"
-      title={details}
+      aria-label={details}
       className={['flex items-center gap-2 text-xs', style.text].join(' ')}
     >
       <span

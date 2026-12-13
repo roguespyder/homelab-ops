@@ -5,7 +5,11 @@ import { visible } from './visible'
 
 type Edge = z.infer<typeof Relation>
 const home = { x: 0, y: 0, k: 1 }
-const colors = { observed: '#22d3ee', inferred: '#c4b5fd', unknown: '#94a3b8' }
+const colors = {
+  observed: 'var(--color-ops-accent)',
+  inferred: 'var(--secondary)',
+  unknown: 'var(--color-ops-muted)',
+}
 
 export function LogicalGraph({
   links: input,
@@ -67,7 +71,7 @@ export function LogicalGraph({
           width="208"
           height="60"
           rx="12"
-          fill={active ? '#203653' : '#101d30'}
+          fill={active ? 'var(--color-ops-hover)' : 'var(--color-ops-surface)'}
           stroke={color}
           strokeWidth={active ? 3 : 1}
         />
@@ -75,7 +79,7 @@ export function LogicalGraph({
         <text x="-74" y="-6" fontSize="11" letterSpacing="1.3" fill={color}>
           {title.toUpperCase()}
         </text>
-        <text x="-90" y="16" fontSize="14" fill="#f1f5f9">
+        <text x="-90" y="16" fontSize="14" fill="var(--color-ops-text)">
           {visible(label).length > 22
             ? visible(label).slice(0, 19) + '…'
             : visible(label)}
@@ -136,9 +140,9 @@ export function LogicalGraph({
                   width="830"
                   height={indices.length * 82 - 4}
                   rx="12"
-                  fill="#122439"
+                  fill="var(--color-ops-sidebar)"
                   fillOpacity=".5"
-                  stroke="#233e56"
+                  stroke="var(--color-ops-border)"
                 />
 
                 {indices.map((i) => {
@@ -177,7 +181,7 @@ export function LogicalGraph({
                           links[shared],
                           edge.kind === 'membership'
                             ? colors.inferred
-                            : '#fbbf24',
+                            : 'var(--warning)',
                         )}
                       {node(
                         718,
@@ -206,7 +210,7 @@ export function LogicalGraph({
                     indices
                       .map((i) => links[i])
                       .find((edge) => edge === selected) ?? first,
-                    '#5eead4',
+                    'var(--positive)',
                   )}
               </g>
             )

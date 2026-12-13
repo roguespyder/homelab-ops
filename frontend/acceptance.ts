@@ -565,7 +565,58 @@ asyncio.run(seed())
         page.getByRole('combobox', { name: 'Rows', exact: true }),
       ).toHaveValue('100')
       await expect(first).toHaveText('▸ batch-249')
+      const frame = page.locator('.table-frame')
+      const header = page.locator('header')
+      const filters = page.locator('form.bar')
+      const frozen = page.locator('thead')
+      await page.setViewportSize({ width: 1024, height: 800 })
+      await expect(frame).toHaveClass(/wide/)
+      await expect(frame).toHaveCSS('overflow-x', 'auto')
+      await frame.evaluate((el) => {
+        el.scrollIntoView({ block: 'start' })
+        el.scrollTo(100, 500)
+      })
+      expect(await frame.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
+      await expect
+        .poll(async () =>
+          Math.abs(
+            (await frame.boundingBox())!.y - (await frozen.boundingBox())!.y,
+          ),
+        )
+        .toBeLessThan(2)
+      await expect(frozen).toBeInViewport()
+      await frame.evaluate((el) => el.scrollTo(0, 0))
+      for (const theme of ['Graphite', 'Daylight', 'RogueSpyder']) {
+        await page.getByLabel('Theme').selectOption(theme)
+        await layout()
+        await frame.evaluate((el) => {
+          el.scrollIntoView({ block: 'start' })
+          if (el.classList.contains('wide')) el.scrollTop = 500
+          else window.scrollBy(0, 500)
+        })
+        await expect.poll(async () => (await header.boundingBox())!.y).toBe(0)
+        const top = (await header.boundingBox())!.height
+        await expect
+          .poll(async () => Math.abs((await filters.boundingBox())!.y - top))
+          .toBeLessThan(2)
+        await expect
+          .poll(async () =>
+            Math.abs(
+              (await frozen.boundingBox())!.y -
+                top -
+                (await filters.boundingBox())!.height,
+            ),
+          )
+          .toBeLessThan(2)
+        await expect(nameButton).toBeInViewport()
+        await expect(page.locator('tbody tr').first()).not.toBeInViewport()
+        if (process.env.OPS_SCREENSHOTS)
+          await page.screenshot({
+            path: join(process.env.OPS_SCREENSHOTS, theme + '-frozen.png'),
+          })
+      }
       await nameButton.click()
+      await expect(nameHeader).toHaveAttribute('aria-sort', 'ascending')
       await expect(first).toHaveText('▸ batch-000')
       await page
         .getByRole('combobox', { name: 'Rows', exact: true })

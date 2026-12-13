@@ -33,7 +33,10 @@ export function Inventory() {
   const order = filters.get('order') || 'name-asc'
   filters.delete('order')
   return (
-    <Refresh title="Asset inventory">
+    <Refresh
+      title="Asset inventory"
+      description="Discovered devices and verified infrastructure"
+    >
       <form
         key={query.toString()}
         className="bar"
@@ -258,20 +261,21 @@ export function AssetDetails() {
   const path = '/inventory/assets/' + encodeURIComponent(id ?? '')
   return (
     <div className="ops" key={path}>
-      <Link to="/assets">← All assets</Link>
+      <Heading title="Asset details">
+        <Link to="/assets">← All assets</Link>
+      </Heading>
       <Panel schema={Asset} path={path} title="Device overview">
         {(a) => (
           <>
-            <Heading
-              title={
+            <div className="bar">
+              <h2>
                 <span className="device">
                   <DeviceIcon kind={a.asset_type} />
                   {device(a)}
                 </span>
-              }
-            >
+              </h2>
               <Badge value={a.status} />
-            </Heading>
+            </div>
             {a.kubernetes && (
               <>
                 <p>
@@ -359,7 +363,7 @@ export function AssetDetails() {
               <div className="bar">
                 <strong>{source(o)}</strong>
                 <Badge value={o.status} />
-                <Time seconds value={o.observed_at} />
+                <Time value={o.observed_at} />
                 {o.discovery_run_id && (
                   <Link to={'/history/' + o.discovery_run_id}>
                     View execution →

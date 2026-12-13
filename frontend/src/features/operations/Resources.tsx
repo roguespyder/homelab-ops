@@ -423,9 +423,9 @@ function ResourceRow({
                   (r.restarts ?? '—')
                 )}
               </td>
-              <td data-column="Age">
+              <td data-column="Created">
                 {typeof r.facts.created === 'string' ? (
-                  <Time value={r.facts.created} relative />
+                  <Time value={r.facts.created} />
                 ) : (
                   '—'
                 )}
@@ -467,8 +467,19 @@ export function Workloads({
     : filters.get('view') || 'workloads'
   const storage = view === 'storage'
   params.set('view', view)
+  // The API and toolbar order by age. Newest first is descending creation time.
+  const columnOrder =
+    ordering.sort === 'age'
+      ? {
+          ...ordering,
+          direction: ordering.direction === 'asc' ? 'desc' : 'asc',
+        }
+      : ordering
   return (
-    <Refresh title={applications ? 'Applications' : 'Workloads'}>
+    <Refresh
+      description="Latest Kubernetes snapshots by cluster and namespace"
+      title={applications ? 'Applications' : 'Workloads'}
+    >
       <Panel
         title="Kubernetes resources"
         path={'/inventory/resources?' + params}
@@ -630,7 +641,7 @@ export function Workloads({
             )}
             {data.items.length ? (
               <Table
-                ordering={ordering}
+                ordering={columnOrder}
                 fields={[
                   'name',
                   'kind',
@@ -654,13 +665,22 @@ export function Workloads({
                     ? ['Class', 'Requested', 'Provisioned']
                     : applications
                       ? ['Endpoints / config']
-                      : ['Replicas / pod', 'Restarts', 'Age']),
+                      : ['Replicas / pod', 'Restarts', 'Created']),
                   'Observed',
                 ]}
               >
                 {data.items.map((item) => (
                   <ResourceRow
-                    key={item.observation}
+                    key={
+                      item.asset_id ??
+                      JSON.stringify([
+                        item.instance,
+                        item.kind,
+                        item.namespace,
+                        item.name,
+                        item.facts.uid,
+                      ])
+                    }
                     item={item}
                     storage={storage}
                     applications={applications}

@@ -1,0 +1,76 @@
+:root {
+  --wash: #0d2438;
+  --track: #2b3c57;
+  --positive: #34d399;
+  --warning: #facc15;
+  --high: #fb923c;
+  --critical: #fb7185;
+  --secondary: #c4b5fd;
+  --action-text: #071321;
+  --control-border: #53657f;
+  --color-cyan-100: #cffafe;
+  --color-cyan-200: #a5f3fc;
+  --color-cyan-300: #67e8f9;
+}
+:root[data-theme='Graphite'] {
+  --color-ops-background: #141719;
+  --color-ops-sidebar: #1b1f22;
+  --color-ops-surface: #22272b;
+  --color-ops-hover: #30383c;
+  --color-ops-border: #40484d;
+  --color-ops-accent: #50e3bd;
+  --color-ops-text: #edf2f1;
+  --color-ops-muted: #b1bfbe;
+  --wash: #203631;
+  --track: #455253;
+  --control-border: #667674;
+  --color-cyan-100: #c7fff1;
+  --color-cyan-200: #98f8db;
+  --color-cyan-300: #70eacb;
+}
+:root[data-theme='Daylight'] {
+  color-scheme: light;
+  --color-ops-background: #f3f6fa;
+  --color-ops-sidebar: #edf2f8;
+  --color-ops-surface: #fff;
+  --color-ops-hover: #e0ecfa;
+  --color-ops-border: #c6d2e1;
+  --color-ops-accent: #104eb1;
+  --color-ops-text: #17263c;
+  --color-ops-muted: #455870;
+  --wash: #e2ecfa;
+  --track: #ccd7e7;
+  --positive: #006742;
+  --warning: #824700;
+  --high: #a13800;
+  --critical: #b11239;
+  --secondary: #6542ad;
+  --action-text: white;
+  --control-border: #788aa0;
+  --color-cyan-100: #0b3479;
+  --color-cyan-200: #103f92;
+  --color-cyan-300: #124bad;
+  --color-rose-950: #ffe4ea;
+}
+:root {
+  --color-cyan-400: var(--color-ops-accent);
+  --color-cyan-500: var(--color-ops-accent);
+  --color-cyan-800: var(--color-ops-accent);
+  --color-slate-300: var(--color-ops-text);
+  --color-slate-400: var(--color-ops-muted);
+  --color-slate-500: var(--color-ops-muted);
+  --color-slate-600: var(--control-border);
+  --color-slate-800: var(--color-ops-sidebar);
+  --color-slate-950: var(--action-text);
+  --color-emerald-300: var(--positive);
+  --color-emerald-400: var(--positive);
+  --color-emerald-800: var(--positive);
+  --color-amber-300: var(--warning);
+  --color-amber-400: var(--warning);
+  --color-amber-800: var(--warning);
+  --color-violet-300: var(--secondary);
+  --color-red-400: var(--critical);
+  --color-rose-300: var(--critical);
+  --color-rose-800: var(--critical);
+  --color-rose-900: var(--critical);
+}

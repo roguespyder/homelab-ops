@@ -18,7 +18,7 @@ import {
   State,
 } from '../../lib/api/contracts'
 import { request, cancel, read, submit } from '../../lib/api/operations'
-import { Badge, Panel, Pager } from './Panels'
+import { Badge, Panel, Pager, Table } from './Panels'
 import { Radar } from 'lucide-react'
 import { label, source, duration } from '../../lib/display'
 import {
@@ -46,47 +46,36 @@ function Instance({ provider: p }: { provider: z.infer<typeof Provider> }) {
     health.data?.status ?? '',
   )
   return (
-    <article className="panel">
-      <div className="bar">
-        <span className="glyph">
-          <Radar />
-        </span>
-        <h2>{p.name}</h2>
-        <Badge value={p.enabled ? 'enabled' : 'disabled'} />
-      </div>
-      <p>{p.description ?? 'Description unavailable'}</p>
-      <dl className="metadata">
+    <tr>
+      <td data-column="Provider">
+        <article>
+          <div className="bar">
+            <span className="glyph">
+              <Radar />
+            </span>
+            <h2>{p.name}</h2>
+            <Badge value={p.enabled ? 'enabled' : 'disabled'} />
+          </div>
+          <p>{p.description ?? 'Description unavailable'}</p>
+
+          <Technical>
+            <ProviderIds item={p} />
+            <small>Version {p.version}</small>
+          </Technical>
+        </article>
+      </td>
+      <td data-column="Configuration">
         <div>
-          <dt>Mode</dt>
-          <dd>
-            {p.discovery_modes.map(label).join(', ') || 'Unknown'}
-            {p.agentless ? ' · Agentless' : ''}
-          </dd>
+          {p.discovery_modes.map(label).join(', ') || 'Unknown'}
+          {p.agentless ? ' · Agentless' : ''}
+          <small>
+            Capabilities ·{' '}
+            {p.capabilities.map(label).join(', ') || 'None declared'}
+          </small>
+          <small>Schedule · Unavailable</small>
         </div>
-        <div>
-          <dt>Capabilities</dt>
-          <dd>{p.capabilities.map(label).join(', ') || 'None declared'}</dd>
-        </div>
-        <div>
-          <dt>Schedule</dt>
-          <dd>Unavailable</dd>
-        </div>
-      </dl>
-      <Technical>
-        <ProviderIds item={p} />
-        <small>Version {p.version}</small>
-      </Technical>
-      {health.data?.checked_at && (
-        <small>
-          Last checked <Time value={health.data.checked_at} />
-          {health.data.latency_ms != null &&
-            ' · ' + duration(health.data.latency_ms)}
-        </small>
-      )}
-      <div className="bar">
-        <button disabled={health.isFetching} onClick={() => health.refetch()}>
-          Check health
-        </button>
+      </td>
+      <td data-column="Health">
         <Badge
           value={
             health.isFetching
@@ -94,45 +83,64 @@ function Instance({ provider: p }: { provider: z.infer<typeof Provider> }) {
               : (health.data?.status ?? 'unchecked')
           }
         />
-        <button
-          className="primary"
-          disabled={
-            !p.enabled ||
-            blocked ||
-            health.isError ||
-            health.isFetching ||
-            job.isPending ||
-            job.isSuccess
-          }
-          onClick={() => {
-            if (submitting.current) return
-            submitting.current = true
-            job.mutate(undefined, {
-              onError: () => {
-                submitting.current = false
-              },
-              onSuccess: (r) =>
-                navigate('/history/' + r.discovery_run_id, {
-                  state: { provider: p.name },
-                }),
-            })
-          }}
-        >
-          {job.isPending ? 'Submitting…' : 'Start discovery'}
-        </button>
-      </div>
-      {health.isError && <p>Check health again before starting discovery.</p>}
-      {!p.enabled ? (
-        <p>Disabled by backend configuration</p>
-      ) : (
-        blocked && (
-          <p>Provider unavailable. Check configuration and refresh health.</p>
-        )
-      )}
-      {(job.error || health.error) && (
-        <p role="alert">{(job.error ?? health.error)?.message}</p>
-      )}
-    </article>
+      </td>
+      <td data-column="Last checked">
+        {health.data?.checked_at ? (
+          <Time value={health.data.checked_at} />
+        ) : (
+          '—'
+        )}
+      </td>
+      <td data-column="Duration">
+        {health.data?.latency_ms != null
+          ? duration(health.data.latency_ms)
+          : '—'}
+      </td>
+      <td data-column="Actions">
+        <div className="bar">
+          <button disabled={health.isFetching} onClick={() => health.refetch()}>
+            Check health
+          </button>
+          <button
+            className="primary"
+            disabled={
+              !p.enabled ||
+              blocked ||
+              health.isError ||
+              health.isFetching ||
+              job.isPending ||
+              job.isSuccess
+            }
+            onClick={() => {
+              if (submitting.current) return
+              submitting.current = true
+              job.mutate(undefined, {
+                onError: () => {
+                  submitting.current = false
+                },
+                onSuccess: (r) =>
+                  navigate('/history/' + r.discovery_run_id, {
+                    state: { provider: p.name },
+                  }),
+              })
+            }}
+          >
+            {job.isPending ? 'Submitting…' : 'Start discovery'}
+          </button>
+        </div>
+        {health.isError && <p>Check health again before starting discovery.</p>}
+        {!p.enabled ? (
+          <p>Disabled by backend configuration</p>
+        ) : (
+          blocked && (
+            <p>Provider unavailable. Check configuration and refresh health.</p>
+          )
+        )}
+        {(job.error || health.error) && (
+          <p role="alert">{(job.error ?? health.error)?.message}</p>
+        )}
+      </td>
+    </tr>
   )
 }
 type Configured = z.infer<typeof Provider>
@@ -229,14 +237,25 @@ function ProviderList({ rows }: { rows: Configured[] }) {
         </select>
         <button className="primary">Apply filters</button>
       </form>
-      <div className="console-grid">
+      <Table
+        ordering={ordering}
+        columns={[
+          'Provider',
+          'Configuration',
+          'Health',
+          'Last checked',
+          'Duration',
+          'Actions',
+        ]}
+        fields={['name', '', 'health', 'checked', 'latency', '']}
+      >
         {filtered.slice(index * limit, (index + 1) * limit).map(({ p }) => (
           <Instance
             key={JSON.stringify([p.provider_id, p.provider_instance_id])}
             provider={p}
           />
         ))}
-      </div>
+      </Table>
       <Pager
         index={index}
         set={set}
@@ -258,10 +277,12 @@ export function Discovery() {
   })
   return (
     <div className="ops">
-      <Heading title="Discovery">
+      <Heading
+        title="Discovery"
+        description="Manual execution uses only the scope configured on the backend."
+      >
         <Link to="/history">View run history →</Link>
       </Heading>
-      <p>Manual execution uses only the scope configured on the backend.</p>
       <section>
         <div className="bar">
           <h2 className="mr-auto">Configured providers</h2>
@@ -327,8 +348,13 @@ function Tracker({ id }: { id: string }) {
   }, [client, done, attempt, q.isError, storageFailed])
   return (
     <div className="ops">
-      <Link to="/history">← Run history</Link>
-      <Heading title="Discovery execution" />
+      <Heading
+        title="Discovery execution"
+        description="Execution status and evidence"
+      >
+        {' '}
+        <Link to="/history">← Run history</Link>
+      </Heading>
       {typeof provider === 'string' && !done && <h2>{provider}</h2>}
       <Technical>
         <IdentifierValue name="Execution UUID" value={id} />
@@ -387,13 +413,13 @@ function PagesForResult({ path }: { path: string }) {
             <div>
               <dt>Started</dt>
               <dd>
-                <Time seconds value={r.started_at} />
+                <Time value={r.started_at} />
               </dd>
             </div>
             <div>
               <dt>Completed</dt>
               <dd>
-                <Time seconds value={r.completed_at} />
+                <Time value={r.completed_at} />
               </dd>
             </div>
             <div>
@@ -421,7 +447,7 @@ function PagesForResult({ path }: { path: string }) {
           </dl>
           {r.errors.slice(0, size).map((e, i) => (
             <p className="timeline" key={i}>
-              <Time seconds value={e.occurred_at} /> · {label(e.code)} ·{' '}
+              <Time value={e.occurred_at} /> · {label(e.code)} ·{' '}
               {e.retryable ? 'Retryable' : 'Not retryable'}
             </p>
           ))}

@@ -561,6 +561,25 @@ test('Logical topology supports keyboard inspection, zoom and table navigation',
   await page.getByRole('link', { name: 'Topology', exact: true }).click()
   await page.getByLabel('Zoom in').click()
   await expect(page.getByText('125%')).toBeVisible()
+  const graph = page.locator('.logical-map')
+  await graph.scrollIntoViewIfNeeded()
+  const box = (await graph.boundingBox())!
+  await page.mouse.move(box.x + 4, box.y + 4)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 50, box.y + 20)
+  await page.mouse.up()
+  const view = graph.locator(':scope > g')
+  const transform = await view.getAttribute('transform')
+  expect(transform).not.toContain('translate(420 ')
+  await page.getByRole('button', { name: 'Gateway fe80::1' }).press('Enter')
+  const response = page.waitForResponse((r) =>
+    r.url().includes('/network/topology?'),
+  )
+  await page.getByLabel('Refresh Logical relationships').click()
+  await response
+  await expect(page.getByLabel('Refresh Logical relationships')).toBeEnabled()
+  await expect(view).toHaveAttribute('transform', transform!)
+  await expect(page.getByText('routes · local')).toBeVisible()
   await page.getByText('Fit to view').click()
   await expect(page.getByText('100%')).toBeVisible()
   await page.getByRole('button', { name: 'Gateway fe80::1' }).press('Enter')
@@ -816,52 +835,161 @@ test('provider order spans pages and reads only manually checked health', async 
   expect(posts).toEqual([])
 })
 
-test('console text, status and focus contrast on navy surfaces', async ({
+for (const [theme, focus] of [
+  ['RogueSpyder', 'rgb(34, 211, 238)'],
+  ['Graphite', 'rgb(80, 227, 189)'],
+  ['Daylight', 'rgb(16, 78, 177)'],
+])
+  test(
+    'console text, status and focus contrast in ' + theme,
+    async ({ page }) => {
+      fixtures['inventory/assets'] = [asset]
+      await page.goto(base + '/assets')
+      await expect(page.locator('tbody .badge')).toBeVisible()
+      await page.getByLabel('Theme').selectOption(theme)
+      await page.evaluate(() =>
+        Promise.all(
+          document
+            .getAnimations()
+            .filter((a) => a instanceof CSSTransition)
+            .map((a) => a.finished),
+        ),
+      )
+      const ratios = await page.evaluate(() => {
+        function luminance(color: string) {
+          // Convert browser colors (including OKLCH) to sRGB before linearizing.
+          const ctx = document.createElement('canvas').getContext('2d')!
+          ctx.fillStyle = color
+          ctx.fillRect(0, 0, 1, 1)
+          const rgb = Array.from(ctx.getImageData(0, 0, 1, 1).data)
+            .slice(0, 3)
+            .map((n) => Number(n) / 255)
+            .map((n) =>
+              n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4,
+            )
+          return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722
+        }
+        function contrast(text: string, background: string) {
+          const a = luminance(text),
+            b = luminance(background)
+          return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+        }
+        const surface = getComputedStyle(
+          document.querySelector('.ops section')!,
+        ).backgroundColor
+        return [
+          '.ops small',
+          '.ops .primary',
+          '.ops td a',
+          '.ops .badge',
+          '.ops .sort-heading',
+        ].map((selector) => {
+          const style = getComputedStyle(document.querySelector(selector)!)
+          return contrast(
+            style.color,
+            style.backgroundColor === 'rgba(0, 0, 0, 0)'
+              ? surface
+              : style.backgroundColor,
+          )
+        })
+      })
+      for (const ratio of ratios) expect(ratio).toBeGreaterThanOrEqual(4.5)
+      const button = page.locator('th button').first()
+      await page.keyboard.press('Tab')
+      await button.focus()
+      await expect(button).toHaveCSS('outline-style', 'solid')
+      await expect(button).toHaveCSS('outline-color', focus)
+    },
+  )
+
+test('persistent route controls, independent preferences and stable local time', async ({
   page,
 }) => {
   fixtures['inventory/assets'] = [asset]
-  await page.goto(base + '/assets')
-  await expect(page.locator('tbody .badge')).toBeVisible()
-  const ratios = await page.evaluate(() => {
-    function luminance(color: string) {
-      // Convert browser colors (including OKLCH) to sRGB before linearizing.
-      const ctx = document.createElement('canvas').getContext('2d')!
-      ctx.fillStyle = color
-      ctx.fillRect(0, 0, 1, 1)
-      const rgb = Array.from(ctx.getImageData(0, 0, 1, 1).data)
-        .slice(0, 3)
-        .map((n) => Number(n) / 255)
-        .map((n) => (n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4))
-      return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722
-    }
-    function contrast(text: string, background: string) {
-      const a = luminance(text),
-        b = luminance(background)
-      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
-    }
-    const surface = getComputedStyle(
-      document.querySelector('.ops section')!,
-    ).backgroundColor
-    return [
-      '.ops small',
-      '.ops .primary',
-      '.ops td a',
-      '.ops .badge',
-      '.ops .sort-heading',
-    ].map((selector) => {
-      const style = getComputedStyle(document.querySelector(selector)!)
-      return contrast(
-        style.color,
-        style.backgroundColor === 'rgba(0, 0, 0, 0)'
-          ? surface
-          : style.backgroundColor,
-      )
-    })
-  })
-  for (const ratio of ratios) expect(ratio).toBeGreaterThanOrEqual(4.5)
-  const button = page.locator('th button').first()
-  await page.keyboard.press('Tab')
-  await button.focus()
-  await expect(button).toHaveCSS('outline-style', 'solid')
-  await expect(button).toHaveCSS('outline-color', 'rgb(34, 211, 238)')
+  await page.goto(base + '/assets?search=Example')
+  const timeCell = page.locator('tbody time').first()
+  await expect(timeCell).toHaveText(/\d+:\d\d:\d\d [AP]M/)
+  await expect(
+    page.locator('time[title], [title] time, time [title]'),
+  ).toHaveCount(0)
+  const rect = await timeCell.boundingBox()
+  await timeCell.hover()
+  expect(await timeCell.boundingBox()).toEqual(rect)
+  await expect(timeCell).not.toHaveCSS('cursor', 'help')
+  const theme = page.getByLabel('Theme')
+  const density = page.getByLabel('Display density')
+  await density.selectOption('expanded')
+  await theme.selectOption('Graphite')
+  await expect(page.getByLabel('Search assets')).toHaveValue('Example')
+  await page.getByRole('link', { name: 'Discovery', exact: true }).click()
+  await expect(page.locator('header h1')).toHaveText('Discovery')
+  await expect(page.locator('header')).toContainText('Manual execution')
+  await expect(page.locator('main h1')).toHaveCount(0)
+  await expect(theme).toHaveValue('Graphite')
+  await theme.selectOption('Daylight')
+  await page.reload()
+  await expect(theme).toHaveValue('Daylight')
+  await expect(density).toHaveValue('expanded')
+  await density.selectOption('compact')
+  await expect(theme).toHaveValue('Daylight')
+  await page.locator('header').getByText('View run history').click()
+  await expect(page.locator('header h1')).toHaveText('Run history')
+  expect(posts).toEqual([])
+})
+
+test('automatic refresh keeps scroll, expanded resource and cached data on failure', async ({
+  page,
+}) => {
+  await page.clock.install()
+  await page.setViewportSize({ width: 1920, height: 800 })
+  const items = Array.from({ length: 25 }, (_, i) => ({
+    kind: 'Pod',
+    name: 'example-' + i,
+    instance: 'one',
+    namespace: 'team',
+    health: 'Running',
+    observed_at: time,
+    observation: randomUUID(),
+    run: id,
+    cluster_asset: id,
+    cluster: 'Sample',
+    asset_id: randomUUID(),
+    facts: {},
+    links: [],
+  }))
+  fixtures['inventory/resources'] = {
+    items,
+    total: items.length,
+    storage: {},
+    coverage: { one: {} },
+    kinds: ['Pod'],
+    namespaces: ['team'],
+  }
+  await page.goto(base + '/workloads')
+  const created = page.getByRole('columnheader', { name: 'Created' })
+  await created.getByRole('button').click()
+  await expect(created).toHaveAttribute('aria-sort', 'descending')
+  await expect(page.getByLabel('Direction')).toHaveValue('asc')
+  await created.getByRole('button').click()
+  await expect(created).toHaveAttribute('aria-sort', 'ascending')
+  await expect(page.getByLabel('Direction')).toHaveValue('desc')
+  const toggle = page.locator('.resource-toggle').nth(10)
+  await toggle.click()
+  await page.getByLabel('Auto refresh').selectOption('15')
+  await page.evaluate(() => scrollTo(0, 650))
+  const y = await page.evaluate(() => scrollY)
+  expect(y).toBeGreaterThan(0)
+  items[10].observation = randomUUID()
+  items[10].health = 'Pending'
+  await page.clock.fastForward(16000)
+  await expect(page.locator('td[data-column=State]').nth(10)).toHaveText(
+    'Pending',
+  )
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  expect(await page.evaluate(() => scrollY)).toBe(y)
+  fixtures['inventory/resources'] = 503
+  await page.clock.fastForward(16000)
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  expect(posts).toEqual([])
 })
