@@ -473,6 +473,15 @@ asyncio.run(seed())
         page.getByText(/owner UID · ReplicaSet site-rs/),
       ).toBeVisible()
       await expect(page.getByText(/example\/web:v1/)).toBeVisible()
+      await page.goto(base + '/applications')
+      for (const [resource, evidence] of [
+        ['web-route', 'explicit backend · Service web-service'],
+        ['web-service', 'inferred selector · Pod web-pod'],
+        ['web-slice', 'explicit endpoint target · Pod web-pod'],
+      ]) {
+        await page.getByText('▸ ' + resource, { exact: true }).click()
+        await expect(page.getByText(evidence, { exact: true })).toBeVisible()
+      }
       await layout()
       expect(leaked).toBe(false)
       t.diagnostic(

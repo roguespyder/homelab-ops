@@ -70,3 +70,41 @@ pod = resource(
     ),
 )
 pod["ownerReferences"] = [owner("ReplicaSet", rs)]
+
+pod["labels"] = {"app": "site"}
+resource(
+    "Service",
+    "web-service",
+    spec=dict(
+        selector={"app": "site"}, ports=[dict(port=80, targetPort=8080)], clusterIP="192.0.2.1"
+    ),
+)
+resource(
+    "Ingress",
+    "web-route",
+    spec=dict(
+        rules=[
+            dict(
+                host="site.invalid",
+                http=dict(
+                    paths=[
+                        dict(
+                            path="/",
+                            pathType="Prefix",
+                            backend=dict(service=dict(name="web-service", port=dict(number=80))),
+                        )
+                    ]
+                ),
+            )
+        ]
+    ),
+)
+slice_meta = resource(
+    "EndpointSlice",
+    "web-slice",
+    addressType="IPv4",
+    endpoints=[
+        dict(addresses=["192.0.2.2"], conditions=dict(ready=True), targetRef=owner("Pod", pod))
+    ],
+)
+slice_meta["labels"] = {"kubernetes.io/service-name": "web-service"}

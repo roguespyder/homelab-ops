@@ -94,7 +94,7 @@ check=(kubectl --kubeconfig="${out:?}/kubeconfig" --context="${ns:?}/${sa:?}" au
 "${check[@]}" get /api/v1
 "${check[@]}" get namespaces/kube-system
 "${check[@]}" list nodes
-for r in namespaces pods deployments.apps statefulsets.apps daemonsets.apps replicasets.apps jobs.batch cronjobs.batch; do
+for r in namespaces pods services ingresses.networking.k8s.io endpointslices.discovery.k8s.io deployments.apps statefulsets.apps daemonsets.apps replicasets.apps jobs.batch cronjobs.batch; do
   "${check[@]}" list "$r" --all-namespaces
 done
 "${check[@]}" get namespaces/default

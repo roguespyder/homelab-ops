@@ -372,3 +372,63 @@ def test_pod_slots(tmp_path, monkeypatch):
         node = client.get(nodes_url, headers=headers).json()["items"][0]
         assert row["links"][0]["asset_id"] == node["asset_id"]
         assert node["pods"][0]["asset_id"] == row["asset_id"]
+
+
+def test_application_evidence(tmp_path, monkeypatch):
+    settings, data = fixture(tmp_path, monkeypatch)
+    for ns in ("other", "team"):
+        pod = add(data, "Pod", "web", ns)
+        pod["metadata"]["labels"] = {"app": "private"}
+    add(
+        data,
+        "Service",
+        "web",
+        spec=dict(
+            selector={"app": "private"},
+            ports=[dict(port=80, targetPort="http")],
+            clusterIP="192.0.2.8",
+        ),
+    )
+    add(
+        data,
+        "Ingress",
+        "route",
+        spec=dict(
+            tls=[dict(secretName="private")],
+            defaultBackend=dict(service=dict(name="web", port=dict(number=80))),
+        ),
+    )
+    endpoints = add(
+        data,
+        "EndpointSlice",
+        "web-v1",
+        endpoints=[
+            dict(
+                addresses=["192.0.2.9"],
+                conditions=dict(ready=True),
+                targetRef=dict(kind="Pod", name="web", uid=pod["metadata"]["uid"]),
+            ),
+            dict(addresses=["192.0.2.11"]),
+        ],
+    )
+    endpoints["metadata"]["labels"] = {"kubernetes.io/service-name": "web"}
+    with TestClient(create_app(settings)) as client:
+        assert discover(client)["status"] == "success"
+        page = resources(client, "?view=applications")
+        assert page["total"] == 3 and "private" not in str(resources(client))
+        rows = {r["kind"]: r for r in page["items"]}
+        assert rows["Ingress"]["links"][0]["reason"] == "explicit backend"
+        service = rows["Service"]
+        assert len(service["links"]) == 1 and service["links"][0]["reason"] == "inferred selector"
+        ep = rows["EndpointSlice"]
+        assert ep["facts"]["ready"] == ep["facts"]["unknown"] == 1
+        assert ep["links"][0]["asset_id"] == service["asset_id"]
+        assert ep["links"][1]["asset_id"] == service["links"][0]["asset_id"]
+        assert resources(client, "?view=workloads")["total"] == 2
+        rs = add(data, "ReplicaSet", "owner")
+        pod["metadata"]["ownerReferences"] = [
+            dict(kind="ReplicaSet", name="owner", uid=rs["metadata"]["uid"], controller=True)
+        ]
+        discover(client)
+        links = resources(client, "?kind=Service")["items"][0]["links"]
+        assert links[1]["reason"] == "inferred selector via web owner UID"

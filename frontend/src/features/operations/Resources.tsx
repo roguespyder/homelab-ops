@@ -32,6 +32,12 @@ const schema = z.object({
   namespaces: str.array(),
 })
 function summary({ facts: f }: z.infer<typeof row>) {
+  if (Array.isArray(f.endpoints))
+    return (
+      f.ready + ' ready · ' + f.unknown + ' unknown of ' + f.endpoints.length
+    )
+  if (Array.isArray(f.routes)) return f.routes.length + ' routes'
+  if (Array.isArray(f.ports)) return f.ports.length + ' ports'
   if (Array.isArray(f.containers))
     return f.containers.length + ' containers · Ready ' + f.readiness
   if ('desired' in f)
@@ -87,13 +93,18 @@ function Evidence({ item: r }: { item: z.infer<typeof row> }) {
     </details>
   )
 }
-export function Workloads() {
+export function Workloads({
+  applications = false,
+}: {
+  applications?: boolean
+}) {
   const [filters, set] = useState('')
   const [index, page] = useState(0)
   const params = new URLSearchParams(filters)
+  params.set('view', applications ? 'applications' : 'workloads')
   params.set('offset', String(index * 10))
   return (
-    <Refresh title="Workloads">
+    <Refresh title={applications ? 'Applications' : 'Workloads'}>
       <Panel
         title="Kubernetes resources"
         path={'/inventory/resources?' + params}
@@ -169,11 +180,20 @@ export function Workloads() {
               ))}
               <button className="primary">Apply filters</button>
             </form>
-            <p>Replicas · desired / current / available / ready</p>
-            <small>
-              Container requests and limits use CPU cores, bytes and extended
-              units. Utilization is unavailable.
-            </small>
+            {applications ? (
+              <p>
+                Recorded service configuration and endpoint readiness · No live
+                availability checks
+              </p>
+            ) : (
+              <>
+                <p>Replicas · desired / current / available / ready</p>
+                <small>
+                  Container requests and limits use CPU cores, bytes and
+                  extended units. Utilization is unavailable.
+                </small>
+              </>
+            )}
             {data.items.length ? (
               data.items.map((item) => (
                 <Evidence key={item.observation} item={item} />
