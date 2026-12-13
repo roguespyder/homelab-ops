@@ -3,24 +3,95 @@
 import asyncio
 import json
 import re
-from datetime import datetime
+import ssl
+from collections import deque
+from datetime import UTC, datetime
 from ipaddress import ip_address
 from time import perf_counter
+from typing import Literal
 from urllib.parse import urlsplit
 
 import httpx2
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from app.core.config import Settings
+from app.discovery.providers.applications import dependencies
+from app.domain.applications import Alias, Application, Product, ServiceEvidence
 from app.domain.base import utc_now
 from app.inventory.names import hostname
 
 
-class Sample(BaseModel):
+class Endpoint(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True, strict=True)
+    url: str = Field(max_length=512, repr=False, exclude=True)
+    expected_status: int | None = Field(default=None, ge=100, le=599)
+    application: Alias | None = None
+    product: Product = "http"
+    environment: Alias = "unspecified"
+    owner: Alias | None = None
+    generation: Alias = "initial"
+    dependencies: list[Alias] = Field(default_factory=list, max_length=32)
+
+    def identity(self, alias):
+        return Application(
+            instance=alias,
+            application=self.application or alias,
+            **self.model_dump(exclude={"expected_status", "application"}),
+        )
+
+
+class Connection(BaseModel):
+    peer: str | None = None
+    tls_verified: bool | None = None
+    valid_from: datetime | None = None
+    expires: datetime | None = None
+    subject: str | None = None
+    issuer: str | None = None
+
+
+def common_name(groups):
+    for group in groups:
+        for k, v in group:
+            if (
+                k == "commonName"
+                and re.fullmatch(r"[a-zA-Z0-9.* -]{1,100}", v)
+                and not re.search("token|secret|password|bearer|basic ", v, re.I)
+            ):
+                return v
+    return None
+
+
+def connection(response, https):
+    result = Connection(tls_verified=True if https else None)
+    stream = response.extensions.get("network_stream")
+    if stream is None:
+        return result
+    try:
+        peer = stream.get_extra_info("server_addr")
+        if peer:
+            result.peer = str(ip_address(peer[0]))
+        tls = stream.get_extra_info("ssl_object") if https else None
+        if tls and (cert := tls.getpeercert()):
+            for key, field in [("notBefore", "valid_from"), ("notAfter", "expires")]:
+                if key in cert:
+                    setattr(
+                        result,
+                        field,
+                        datetime.fromtimestamp(ssl.cert_time_to_seconds(cert[key]), UTC),
+                    )
+            result.subject = common_name(cert.get("subject", ()))
+            result.issuer = common_name(cert.get("issuer", ()))
+    except (AttributeError, TypeError, ValueError, IndexError, OSError, OverflowError, KeyError):
+        pass
+    return result
+
+
+class Sample(Connection):
     checked_at: datetime
     latency_ms: int
     available: bool
     status: int | None
+    error: Literal["timeout", "unavailable", "headers", "unexpected status"] | None = None
 
 
 def valid_url(value: str) -> bool:
@@ -41,25 +112,28 @@ def valid_url(value: str) -> bool:
     return str(httpx2.URL(value)) == value
 
 
-def endpoints(settings: Settings) -> dict[str, str]:
+def unique(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError
+        result[key] = value
+    return result
+
+
+def endpoints(settings: Settings) -> dict[str, Endpoint]:
     if settings.demo_enabled or not settings.monitoring_enabled:
         return {}
     try:
         path = settings.endpoints_file
         if path and path.stat().st_size <= 65536:
-            data = json.loads(path.read_text(encoding="utf8"))
-            if (
-                isinstance(data, dict)
-                and 0 < len(data) <= 32
-                and all(
-                    re.fullmatch("[a-z][a-z0-9_-]{0,39}", key)
-                    and isinstance(url, str)
-                    and len(url) <= 512
-                    and valid_url(url)
-                    for key, url in data.items()
+            data = json.loads(path.read_text(encoding="utf8"), object_pairs_hook=unique)
+            if isinstance(data, dict) and 0 < len(data) <= 32:
+                targets = TypeAdapter(dict[Alias, Endpoint]).validate_python(
+                    {k: {"url": v} if isinstance(v, str) else v for k, v in data.items()}
                 )
-            ):
-                return data
+                if all(valid_url(v.url) for v in targets.values()):
+                    return targets
     except (OSError, ValueError, httpx2.InvalidURL, RecursionError):
         pass
     raise ValueError("Invalid monitoring configuration") from None
@@ -72,16 +146,34 @@ class Busy(Exception):
 class Monitor:
     def __init__(self, settings: Settings):
         self._targets = endpoints(settings)
+        self.applications = {k: v.identity(k) for k, v in self._targets.items()}
+        self.history: dict[str, deque[Sample]] = {k: deque(maxlen=64) for k in self._targets}
         self.latest: dict[str, Sample | None] = dict.fromkeys(self._targets)
         self._running: set[str] = set()
 
+    def evidence(self, key: str):
+        for sample in self.history[key]:
+            yield ServiceEvidence(
+                provider="endpoint",
+                source=key,
+                identity=self.applications[key].generation,
+                observed_at=sample.checked_at,
+                protocol=urlsplit(self._targets[key].url).scheme,
+                endpoint=key,
+                availability=sample.available,
+                dependencies=list(dependencies(self.applications[key], self.applications)),
+            )
+
     async def check(self, key: str) -> Sample:
-        url = self._targets[key]
+        target = self._targets[key]
+        url = target.url
         if key in self._running or len(self._running) >= 4:
             raise Busy
         self._running.add(key)
         start = perf_counter()
         status = None
+        facts = Connection()
+        error = None
         try:
             async with asyncio.timeout(5):
                 request = httpx2.Request("HEAD", url, headers={"Connection": "close"})
@@ -90,18 +182,34 @@ class Monitor:
                     verify=True, trust_env=False, retries=0
                 ) as transport:
                     response = await transport.handle_async_request(request)
-                    await response.aclose()
-                    if sum(len(k) + len(v) for k, v in response.headers.raw) <= 16384:
-                        status = response.status_code
-        except (TimeoutError, OSError, httpx2.HTTPError):
-            status = None
+                    try:
+                        if sum(len(k) + len(v) for k, v in response.headers.raw) <= 16384:
+                            status = response.status_code
+                            facts = connection(response, url.startswith("https://"))
+                        else:
+                            error = "headers"
+                    finally:
+                        await response.aclose()
+        except (TimeoutError, httpx2.TimeoutException):
+            error = "timeout"
+        except (OSError, httpx2.HTTPError):
+            error = "unavailable"
         finally:
             self._running.remove(key)
+        if error:
+            status = None
+        elif status is not None and not (
+            status == target.expected_status if target.expected_status else 200 <= status < 300
+        ):
+            error = "unexpected status"
         result = Sample(
+            **facts.model_dump(),
+            error=error,
             checked_at=utc_now(),
             latency_ms=round((perf_counter() - start) * 1000),
-            available=status is not None and 200 <= status < 300,
+            available=status is not None and error is None,
             status=status,
         )
+        self.history[key].append(result)
         self.latest[key] = result
         return result

@@ -82,8 +82,8 @@ Use authenticated GET /monitoring/endpoints for aliases and latest samples
 manual only, independent of discovery, with one outstanding per alias and
 four total. HEAD has a five-second deadline, verified TLS, no redirects,
 no retries and zero body consumption. Reject headers over 16 KiB after
-transport parsing. Only 2xx counts as available. Null status includes
-timeouts and transport failures. Latest samples reset on restart.
+transport parsing. By default 2xx counts as available. Null status includes
+timeouts and transport failures. See [application evidence](../phase-09.md) for overrides and retention.
 
 ### Passive device reads
 
