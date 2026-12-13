@@ -301,3 +301,16 @@ reads. Observed networks never grant active permission. Scope is relative
 to this backend namespace. Keep separate databases per collector.
 Weak observations remain unresolved, so nonempty runs normally end
 partial without creating inventory. See [operator steps](../development.md).
+
+### Routes
+
+`OPS_ROUTES_ENABLED` registers `routes`. Sequential IPv4 and IPv6 JSON
+dumps cover all visible tables. Each normalized path preserves its table
+(main if omitted), device, prefix, metric and gateway when reported.
+Exact duplicate paths collapse within a run. Network prefixes are weak
+evidence. Direct link-scope unicast paths and direct IPv6 kernel unicast
+paths count as connected. Other non-default unicast routes count as remote.
+Non-unicast paths retain their type. A default is a single /0 record and
+never expands into targets. Drop paths with excluded gateways or overlapping
+destinations, including defaults for any family with exclusions. Reject
+snapshots above 8192 distinct paths.

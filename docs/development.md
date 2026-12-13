@@ -205,6 +205,7 @@ root in Bash, use a fresh private database and a loopback-only server.
     export OPS_DATABASE_PATH="$(mktemp -d)/inventory.sqlite"
     export OPS_DEMO_ENABLED=false OPS_SCHEDULING_ENABLED=false
     export OPS_INTERFACES_ENABLED=true
+    export OPS_ROUTES_ENABLED=true
     (cd backend && exec .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000) &
     api_pid=$!
     api() { printf 'Authorization: Bearer %s\n' "$OPS_API_TOKEN" | curl -fsS -H @- "http://127.0.0.1:8000/api/v1/discovery/$1"; }
