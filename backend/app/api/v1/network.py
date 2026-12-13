@@ -9,7 +9,7 @@ from app.api.v1.operations import Limit, Offset, Service, authorize, read
 from app.domain.observations import AssetObservation
 from app.inventory.names import Name, names
 from app.inventory.network import Device, build, project
-from app.inventory.topology import Relation
+from app.inventory.topology import Relation, group_links
 from app.inventory.vendors import vendor
 from app.monitoring import Sample
 from app.ordering import address, natural, order
@@ -177,12 +177,16 @@ class Topology(BaseModel):
     latest: datetime | None
     endpoints: dict[str, Sample | None]
     items: list[Relation]
+    groups: list[dict]
+    group_count: int
 
 
 @router.get("/network/topology")
 async def topology(
     request: Request,
     service: Service,
+    group: Key | None = None,
+    identity: Identity | None = None,
     limit: Limit = 25,
     offset: Offset = 0,
     search: Annotated[str, Field(max_length=128)] = "",
@@ -216,7 +220,8 @@ async def topology(
         links = [
             link
             for link in graph.links.values()
-            if (not kind or link.kind == kind)
+            if (not identity or link.identity == identity)
+            and (not kind or link.kind == kind)
             and (
                 not query
                 or link.device in matching
@@ -238,7 +243,10 @@ async def topology(
                 link.device or "",
             )
         )
+        groups, links = group_links(links, group)
         return Topology(
+            group_count=len(groups),
+            groups=groups[:128],
             total=len(links),
             relationships=len(graph.links),
             interfaces=len(graph.interfaces),

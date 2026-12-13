@@ -63,3 +63,26 @@ are observations, including ambiguous ones. No physical link is
 verified by shared addressing. Decreasing counters or changed identity
 invalidate the affected rate. Confirm two successive reads against
 device counters before relying on rates. No live acceptance performed.
+
+## Network and topology
+
+#110 merged as `99ba717` in #111. Both push checks passed and the
+tested tree matched main. #112 remains open for pfSense and Omada.
+#113 on phase10-df covers the dashboard and logical overview.
+
+Choose Network or Topology and expand a managed device. Check source,
+generation, age, interface state, counter rates and device-local VLANs.
+Samples older than five minutes show stale. Multiple LLDP observations
+on one interface show ambiguous. Use Metrics for Prometheus history.
+
+Select a group in Logical overview to focus the existing graph or table.
+Select again to collapse. Search and identity filters apply before
+aggregation. Matching provider instances and interface scopes remain
+separate even for identical prefixes. The overview shows the largest
+128 groups and the existing graph limits detail to a page. Drag to pan,
+zoom or fit the view. Inspect a relationship to see evidence, confidence
+and provenance. Device identity does not establish physical cabling.
+
+A synthetic in-memory run grouped 10000 memberships into 200 groups
+in 12.6 ms excluding storage and rendering. Use OPS_CAPTURE_NETWORK
+with the frontend test matching 'managed groups' for the width matrix.
