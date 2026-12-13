@@ -12,6 +12,7 @@ if [[ ! -s "$NVM_DIR/nvm.sh" ]]; then
     exit 1
 fi
 
+# shellcheck source=/dev/null
 source "$NVM_DIR/nvm.sh"
 
 cd "$ROOT"

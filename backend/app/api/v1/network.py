@@ -8,8 +8,10 @@ from pydantic import BaseModel, Field
 from app.api.v1.operations import Limit, Offset, Service, authorize, read
 from app.domain.observations import AssetObservation
 from app.inventory.names import Name, names
-from app.inventory.network import Device, project
+from app.inventory.network import Device, build, project
+from app.inventory.topology import Relation
 from app.inventory.vendors import vendor
+from app.monitoring import Sample
 
 router = APIRouter(dependencies=[Depends(authorize)])
 type Key = Annotated[str, Field(pattern="^[a-f0-9]{64}$")]
@@ -55,6 +57,29 @@ def states(event: AssetObservation) -> list[str]:
     return [s[:32] for s in raw[:16] if isinstance(s, str)] if isinstance(raw, list) else []
 
 
+def row_for(device, request, aliases=None, owner=None):
+    if aliases is None:
+        aliases = sorted({n.value for n in names(device, request.app.state.names)})
+        owner = vendor(device.hardware, request.app.state.vendors)
+    neighbor = next((e for e in device.history if e.provider_id == "neighbors"), None)
+    return Row(
+        id=device.id,
+        scope=device.scope[:128],
+        hardware=device.hardware,
+        addresses=sorted(device.addresses)[:16],
+        address_count=len(device.addresses),
+        names=aliases[:8],
+        name_count=len(aliases),
+        vendor=owner,
+        identity=device.identity,
+        asset_id=device.asset_id,
+        first_seen=device.history[-1].observed_at,
+        last_seen=device.history[0].observed_at,
+        states=states(neighbor) if neighbor else [],
+        observations=len(device.history),
+    )
+
+
 @router.get("/network/devices")
 async def devices(
     request: Request,
@@ -77,25 +102,7 @@ async def devices(
             fields = [device.scope, device.hardware or "", owner or "", *aliases, *device.addresses]
             if search and not any(search.casefold() in f.casefold() for f in fields):
                 continue
-            neighbor = next((e for e in device.history if e.provider_id == "neighbors"), None)
-            rows.append(
-                Row(
-                    id=device.id,
-                    scope=device.scope[:128],
-                    hardware=device.hardware,
-                    addresses=sorted(device.addresses)[:16],
-                    address_count=len(device.addresses),
-                    names=aliases[:8],
-                    name_count=len(aliases),
-                    vendor=owner,
-                    identity=device.identity,
-                    asset_id=device.asset_id,
-                    first_seen=device.history[-1].observed_at,
-                    last_seen=device.history[0].observed_at,
-                    states=states(neighbor) if neighbor else [],
-                    observations=len(device.history),
-                )
-            )
+            rows.append(row_for(device, request, aliases, owner))
         rows.sort(key=lambda row: (getattr(row, sort), row.id), reverse=direction == "desc")
         return Page(total=len(rows), discovered=len(devices), items=rows[offset : offset + limit])
 
@@ -104,6 +111,12 @@ async def devices(
 
 async def find(service: Service, key: str) -> Device:
     return await read(service, lambda r: next((d for d in project(r) if d.id == key), None))
+
+
+@router.get("/network/devices/{key}")
+async def detail(request: Request, service: Service, key: Key) -> Row:
+    device = await find(service, key)
+    return row_for(device, request)
 
 
 @router.get("/network/devices/{key}/observations")
@@ -136,3 +149,86 @@ async def aliases(
 ) -> list[Name]:
     device = await find(service, key)
     return names(device, request.app.state.names)[offset : offset + limit]
+
+
+class Topology(BaseModel):
+    total: int
+    relationships: int
+    interfaces: int
+    subnets: int
+    gateways: int
+    devices: int
+    ambiguous: int
+    ipv4: int
+    ipv6: int
+    latest: datetime | None
+    endpoints: dict[str, Sample | None]
+    items: list[Relation]
+
+
+@router.get("/network/topology")
+async def topology(
+    request: Request,
+    service: Service,
+    limit: Limit = 25,
+    offset: Offset = 0,
+    search: Annotated[str, Field(max_length=128)] = "",
+    kind: Literal[
+        "interface",
+        "subnet",
+        "route",
+        "neighbor",
+        "local address",
+        "local link",
+        "membership",
+        "non-device",
+    ]
+    | None = None,
+) -> Topology:
+    samples = request.app.state.monitor.latest.copy()
+
+    def select(repo):
+        devices, graph = repo.cached(build)
+        matching = set()
+        query = search.casefold()
+        if query:
+            for device in devices:
+                fields = [
+                    device.hardware or "",
+                    vendor(device.hardware, request.app.state.vendors) or "",
+                    *[n.value for n in names(device, request.app.state.names)],
+                ]
+                if any(query in field.casefold() for field in fields):
+                    matching.add(device.id)
+        links = [
+            link
+            for link in graph.links.values()
+            if (not kind or link.kind == kind)
+            and (
+                not query
+                or link.device in matching
+                or any(
+                    query in field.casefold()
+                    for field in (link.scope, link.target, link.via or "", link.kind)
+                )
+            )
+        ]
+        links.sort(key=lambda link: (link.scope, link.kind, link.target, link.device or ""))
+        return Topology(
+            total=len(links),
+            relationships=len(graph.links),
+            interfaces=len(graph.interfaces),
+            subnets=len(graph.prefixes),
+            gateways=len(graph.gateways),
+            devices=len(devices),
+            ambiguous=sum(d.ambiguous for d in devices),
+            ipv4=sum(any(":" not in a for a in d.addresses) for d in devices),
+            ipv6=sum(any(":" in a for a in d.addresses) for d in devices),
+            latest=max(
+                (link.evidence[0].observed_at for link in graph.links.values()), default=None
+            ),
+            endpoints=samples,
+            items=links[offset : offset + limit],
+        )
+
+    return await read(service, select)

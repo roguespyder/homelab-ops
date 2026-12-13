@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from collections.abc import Callable, Iterator
 from typing import Literal, Protocol
 from uuid import UUID
@@ -32,6 +34,7 @@ class Inventory(Protocol):
 
 
 class History(Protocol):
+    def cached[T](self, build: Callable[[Repositories], T]) -> T: ...
     def network_history(self) -> Iterator[AssetObservation]: ...
     def append(self, observation: AssetObservation) -> None: ...
     def observation(self, key: UUID) -> AssetObservation | None: ...

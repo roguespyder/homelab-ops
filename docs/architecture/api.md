@@ -95,3 +95,17 @@ Each row previews 16 addresses and eight names. Use GET
 for paged evidence. Observation previews include up to 64 addresses.
 Inventory summary adds discovered separately from verified total.
 All three reads use the same bearer boundary as inventory.
+
+### Logical topology
+
+Authenticated GET /network/topology accepts limit, offset, search and kind
+(interface, local address, local link, subnet, neighbor, route, membership
+or non-device). Counts and latest time cover the whole inventory. total
+counts matching relationships. Each item carries interface scope and latest
+support with provider instance, timestamp, confidence, observation and run.
+A route's via is a gateway and table identifies the routing table. Missing
+interface attribution is unknown. Membership via a prefix is inferred from
+two inputs which may differ in age. Other records describe observations.
+GET /network/devices/{key} returns the associated Network row if present.
+Endpoint aliases and latest process-local samples remain separate since
+configuration supplies no verified inventory mapping. Reads never run checks.

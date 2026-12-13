@@ -40,11 +40,23 @@ private existing directory without symlinks. Never repurpose an existing file.
 
 ## Network evidence
 
-The Network read model replays durable interface and neighbor rows in
-one transaction. No migration or second write path is required. Cost grows
-with retained history. One candidate represents a collector instance,
+Network and topology share a read-only projection of interface, route and
+neighbor rows. The first read after startup or writes rebuilds it inside
+one transaction. Connection change counts and SQLite data_version detect
+local and external writes. Discard results after writes including rollback.
+Offline hints load separately on restart. Schema v1 is unchanged.
+One candidate represents a collector instance,
 interface scope and MAC, or a separate IP set when MAC is absent.
 Different links stay separate even on one host. Shared historical IPs
 within scope flag ambiguity indefinitely, including DHCP reuse. Only
 existing reconciled associations can establish verification. Cache state
 and timestamps describe evidence and never imply availability.
+
+Cold reads and retained memory scale with history. Warm reads still filter
+and sort projected rows. Membership compares each unique address with
+prefixes in its own scope. The synthetic regression requires a single
+history traversal for 20 reads of 2,000 sightings. Historical prefixes
+can outlive reconfiguration. Directed broadcasts use scoped IPv4 prefixes
+shorter than /31 or explicit broadcast routes. Loopback, unspecified,
+multicast and broadcast evidence remains visible without device promotion.
+No physical link, end-to-end path or present reachability is established.

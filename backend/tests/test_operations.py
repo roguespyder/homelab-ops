@@ -322,3 +322,21 @@ def test_network_pages(client):
         == 401
     )
     assert client.get(BASE + "/inventory/summary").json()["discovered"] == 3
+
+
+def test_topology(client):
+    from tests.test_network import sighting
+
+    event = sighting(provider="routes")
+    event.attributes = {"prefix": "::/0", "gateway": "fe80::1", "dev": "test0", "table": "main"}
+    client.portal.call(
+        client.app.state.discovery.store.transact,
+        lambda r: [r.append(e) for e in [event, sighting()]],
+    )
+    path = BASE + "/network/topology"
+    assert client.get(path, headers={"Authorization": "Bearer wrong"}).status_code == 401
+    data = client.get(path + "?kind=route&search=FE80").json()
+    assert data["gateways"] == data["devices"] == data["total"] == 1
+    assert data["items"][0]["evidence"][0]["observation"] == str(event.id)
+    key = client.get(path + "?kind=neighbor").json()["items"][0]["device"]
+    assert client.get(BASE + "/network/devices/" + key).json()["addresses"] == ["fe80::1"]
