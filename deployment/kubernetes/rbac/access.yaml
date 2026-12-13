@@ -22,7 +22,7 @@ rules:
     resourceNames: ["kube-system"]
     verbs: ["get"]
   - apiGroups: [""]
-    resources: ["nodes", "namespaces"]
+    resources: ["nodes", "namespaces", "pods"]
     verbs: ["list"]
   - apiGroups: ["apps"]
     resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]

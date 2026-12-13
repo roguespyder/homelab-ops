@@ -22,15 +22,27 @@ class Node(NodeFacts):
     machine: UUID | None = None
     machine_status: str = "unresolved"
     passive_candidates: list[str] = []
+    pods: list[dict] = []
 
 
 def latest(repo):
     clusters = {}
     history = []
+    pods = defaultdict(list)
     machines = defaultdict(set)
     for obs in repo.compute_history():
         if obs.asset_type == "cluster":
             clusters.setdefault(obs.provider_instance_id, obs)
+        elif obs.attributes.get("kind") == "Pod" and obs.attributes.get("node"):
+            a = obs.attributes
+            pods[obs.provider_instance_id, obs.discovery_run_id, a["node"]].append(
+                dict(
+                    name=obs.name,
+                    namespace=a["namespace"],
+                    asset_id=obs.asset_id,
+                    containers=[c["name"] for c in a["containers"]],
+                )
+            )
         elif obs.asset_type == "compute_node":
             history.append(obs)
             if obs.asset_id and obs.attributes.get("system_uuid"):
@@ -59,6 +71,9 @@ def latest(repo):
                 attributes={"run": str(obs.discovery_run_id), "observation": str(obs.id)},
             )
         row = Node(
+            pods=pods[obs.provider_instance_id, obs.discovery_run_id, obs.name]
+            if root.asset_id and obs.asset_id
+            else [],
             **obs.attributes,
             name=obs.name,
             instance=obs.provider_instance_id,

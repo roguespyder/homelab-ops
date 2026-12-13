@@ -31,7 +31,7 @@ Use short-lived credentials and rotate files externally.
 
 Grant only GET /version for health. Inventory additionally needs GET /api/v1,
 get on core namespaces restricted by resourceNames to kube-system, and
-list on core nodes and namespaces, apps deployments, statefulsets, daemonsets,
+list on core nodes, pods and namespaces, apps deployments, statefulsets, daemonsets,
 replicasets and batch jobs and cronjobs. Use a dedicated read-only ClusterRole.
 No other resources or administrative grants are needed.
 
@@ -95,3 +95,10 @@ require same-run scoped name and UID evidence. Compare replica columns and
 batch schedules with operator inventory and expand the evidence and run links.
 List responses may include sensitive fields in transit. Only allowlisted facts
 are retained. Review these grants before [upgrading](kubernetes-access.md#upgrade-discovery-rules-in-place).
+
+Pod evidence includes regular, init and ephemeral container slots scoped
+by pod UID, role and name (128 per pod maximum). Compare requested and
+limited cores, memory bytes and extended quantities separately from runtime
+state. Utilization is unavailable. Runtime ID prefixes are display hints only.
+Compute links use node assignment within the same run. Verify owner links
+through ReplicaSets to Deployments. No pod subresource is requested.

@@ -265,7 +265,7 @@ async def observations(
 
 
 _DESCRIPTIONS = {
-    Kubernetes: "Reads cluster, node and workload evidence via the selected Kubernetes API.",
+    Kubernetes: "Reads cluster, node, pod and workload evidence via the selected Kubernetes API.",
     DemoProvider: DemoProvider.metadata.description,
     Interfaces: "Reads local Linux interfaces and their assigned addresses.",
     Routes: "Reads IPv4 and IPv6 routes from local Linux routing tables.",

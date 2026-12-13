@@ -5,7 +5,7 @@ from datetime import datetime
 from urllib.parse import quote
 
 from app.discovery.execution import DiscoveryError
-from app.discovery.providers.kube_nodes import uid
+from app.discovery.providers.kube_nodes import resources, uid
 from app.domain.assets import AssetIdentifier
 from app.domain.observations import AssetObservation
 
@@ -14,6 +14,7 @@ APPS = "/apis/apps/v1/"
 BATCH = "/apis/batch/v1/"
 PATHS = {
     "Namespace": CORE + "namespaces",
+    "Pod": CORE + "pods",
     "Deployment": APPS + "deployments",
     "StatefulSet": APPS + "statefulsets",
     "DaemonSet": APPS + "daemonsets",
@@ -121,7 +122,7 @@ def normalize(kind, item, cluster, provenance):
         )
     spec = item.get("spec", {})
     state = item.get("status", {})
-    facts = workload(kind, spec, state)
+    facts = pod(spec, state) if kind == "Pod" else workload(kind, spec, state)
     return AssetObservation(
         **provenance,
         name=name(meta["name"]),
@@ -193,3 +194,63 @@ def collect(get, root, provenance, errors):
                 )
             )
     return result
+
+
+def container(role, definition, status):
+    image = definition.get("image")
+    if image is not None and not re.fullmatch(
+        r"[A-Za-z0-9._:/-]{1,400}(?:@sha256:[a-fA-F0-9]{64})?", image
+    ):
+        image = None
+    config = definition.get("resources", {})
+    spec = dict(
+        image=image,
+        requests=resources(config.get("requests", {})),
+        limits=resources(config.get("limits", {})),
+    )
+    runtime = None
+    if status:
+        identifier = status.get("containerID", "")
+        match = re.fullmatch(r"(containerd|cri-o|docker)://([a-f0-9]{12,128})", identifier)
+        state = status.get("state", {})
+        phase = next((k for k in ("running", "waiting", "terminated") if k in state), "unknown")
+        times = state.get(phase, {})
+        ready = status.get("ready")
+        runtime = dict(
+            identifier=match[1] + "://" + match[2][:12] if match else None,
+            state=phase,
+            ready=ready if type(ready) is bool else None,
+            restarts=count(status.get("restartCount")),
+            started=timestamp(times.get("startedAt")),
+            finished=timestamp(times.get("finishedAt")),
+        )
+    return dict(role=role, name=name(definition["name"]), spec=spec, runtime=runtime)
+
+
+def pod(spec, state):
+    containers = []
+    for role, key, status_key in (
+        ("regular", "containers", "containerStatuses"),
+        ("init", "initContainers", "initContainerStatuses"),
+        ("ephemeral", "ephemeralContainers", "ephemeralContainerStatuses"),
+    ):
+        statuses = {s["name"]: s for s in state.get(status_key, [])}
+        for definition in spec.get(key, []):
+            if len(containers) >= 128:
+                raise ValueError
+            containers.append(container(role, definition, statuses.get(definition["name"])))
+    conditions = {
+        c["type"]: c["status"]
+        for c in state.get("conditions", [])
+        if c.get("type")
+        in ("Ready", "ContainersReady", "Initialized", "PodScheduled", "PodReadyToStartContainers")
+        and c.get("status") in ("True", "False", "Unknown")
+    }
+    return dict(
+        health=word(state.get("phase")) or "Unknown",
+        readiness=conditions.get("Ready", "Unknown"),
+        conditions=conditions,
+        node=name(spec["nodeName"]) if spec.get("nodeName") else None,
+        started=timestamp(state.get("startTime")),
+        containers=containers,
+    )

@@ -53,6 +53,16 @@ const node = z.object({
   machine_status: z.string(),
   machine: z.guid().nullable(),
   passive_candidates: z.array(z.string()),
+  pods: z
+    .array(
+      z.object({
+        name: z.string(),
+        namespace: z.string(),
+        asset_id: z.guid().nullable(),
+        containers: z.string().array(),
+      }),
+    )
+    .default([]),
 })
 const page = z.object({ items: z.array(node), total: count })
 type RecordNode = z.infer<typeof node>
@@ -128,6 +138,24 @@ function Member({ row }: { row: RecordNode }) {
       <Resources row={row} />
       <details className="space-y-2">
         <summary>Node details and evidence</summary>
+        {row.pods.length > 0 && (
+          <div>
+            <strong>Scheduled pods · {row.pods.length}</strong>
+            {row.pods.map((p, i) => (
+              <p key={i}>
+                {p.asset_id ? (
+                  <Link to={'/assets/' + p.asset_id}>
+                    {p.namespace}/{p.name}
+                  </Link>
+                ) : (
+                  p.name
+                )}{' '}
+                · Containers · {p.containers.join(', ')}
+              </p>
+            ))}
+            <Link to="/workloads">View Workloads</Link>
+          </div>
+        )}
         <p>
           Kubelet {row.kubelet || 'unknown'} · Kernel {row.kernel || 'unknown'}{' '}
           · {row.cordoned ? 'Cordoned' : 'Uncordoned'}

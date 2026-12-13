@@ -41,6 +41,8 @@ def snapshots(repo):
                         )
                     )
 
+            if a.get("node"):
+                link("scheduled by node name", "Node", None, a["node"])
             if ns:
                 link("namespace", "Namespace", None, ns)
             for ref in a["owners"]:
