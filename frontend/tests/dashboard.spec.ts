@@ -1016,3 +1016,22 @@ test('suppressed alerts stay separate and annotation markup stays inert',async({
  await expect(page.getByText('<b>text</b>')).toBeVisible()
  await expect(page.getByText('Open resource')).toHaveAttribute('href','/assets/'+id)
 })
+
+test('history isolates gaps and retains the selected range on refresh',async({page})=>{
+ const now=Math.floor(Date.now()/1000)
+ const fixture=(points:unknown[])=>({units:{cpu:'%'},sources:[{name:'Fixture',state:'available',items:[{metric:'cpu',source:'fixture',labels:{instance:'unit'},match:{asset:null,cluster:null,device:null,evidence:'unresolved'},points}]}]})
+ fixtures['telemetry/status']={sources:[]}
+ fixtures['telemetry/targets']={sources:[]}
+ await page.route('**/telemetry/measurements?*',route=>{
+ const history=route.request().url().includes('duration=')
+ const sample=(t:number)=>({timestamp:t,value:72,state:'fresh'})
+ return route.fulfill({json:fixture(history?[sample(now-90),sample(now-75),{timestamp:now-60,value:null,state:'missing'},sample(now-45),sample(now-30)]:[sample(now)])})
+ })
+ await page.goto(base+'/metrics')
+ await page.getByRole('combobox',{name:'History',exact:true}).selectOption('900')
+ const graph=page.getByRole('img',{name:/fixture · cpu · 4 samples/})
+ await expect(graph).toBeVisible()
+ expect((await graph.locator('path[stroke-width="3"]').getAttribute('d'))?.match(/M/g)).toHaveLength(2)
+ await page.getByRole('button',{name:'Refresh Scrape targets'}).click()
+ await expect(page.getByRole('combobox',{name:'History',exact:true})).toHaveValue('900')
+})

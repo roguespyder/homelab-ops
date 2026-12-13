@@ -105,3 +105,15 @@ reviewed labels. Filtering cannot recognize every secret. Grouping is
 local. Suppressed alerts are distinct from active counts. No event
 history or writes. The availability batch reads existing Prometheus
 probe metrics. HTTP codes and certificate timestamps are observations.
+
+## Dashboards
+
+08H merged in #95. 08I (#96) integrates Overview and historical charts.
+Next is 08J consolidated acceptance. Choose a measurement family in
+Metrics or open a resource. Select History on a raw measurement. The
+server fetches that metric across the source and shares the response.
+SVG uses the current theme, splits lines at missing samples and includes
+a text summary. Ranges are 15 minutes, one, six or 24 hours and seven
+days. Aggregated snapshots and configured requests have no invented history.
+Overview shows peak filesystem and GPU values, measured cluster shares,
+successful probes and current alerts by severity. No probes are initiated.

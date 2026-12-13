@@ -1,3 +1,6 @@
+import { Measured } from './Measured'
+import { AlertPanel } from './Alerts'
+import { useState } from 'react'
 import { z } from 'zod'
 import { Link } from 'react-router-dom'
 import { Panel, Table, Pager } from '../operations/Panels'
@@ -184,6 +187,64 @@ export function Metrics() {
       >
         {(data) => <Targets {...data} />}
       </Panel>
+      <Explorer />
     </Refresh>
+  )
+}
+
+function Explorer() {
+  const [group, set] = useState('compute')
+  return (
+    <>
+      <section>
+        <label>
+          Measurement family{' '}
+          <select value={group} onChange={(e) => set(e.target.value)}>
+            {[
+              'compute',
+              'filesystems',
+              'disks',
+              'network',
+              'gpu',
+              'workloads',
+              'availability',
+            ].map((g) => (
+              <option key={g}>{g}</option>
+            ))}
+          </select>
+        </label>
+      </section>
+      <Measured key={group} group={group} />
+    </>
+  )
+}
+export function OverviewSignals() {
+  return (
+    <>
+      <div className="console-grid">
+        {['compute', 'filesystems', 'gpu', 'availability'].map((g) => (
+          <Measured compact group={g} key={g} />
+        ))}
+      </div>
+      <Panel title="Scrape health" schema={inventory} path="/telemetry/targets">
+        {({ sources }) => (
+          <Link to="/metrics">
+            {sources.length
+              ? sources.map((s) => {
+                  const active = s.items.filter((t) => t.health !== 'dropped')
+                  return (
+                    <p key={s.id}>
+                      {s.name} ·{' '}
+                      {active.filter((t) => t.health === 'up').length} of{' '}
+                      {active.length} up · {s.state}
+                    </p>
+                  )
+                })
+              : 'Prometheus disabled'}
+          </Link>
+        )}
+      </Panel>
+      <AlertPanel compact />
+    </>
   )
 }
