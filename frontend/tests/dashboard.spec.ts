@@ -1007,3 +1007,12 @@ test('metrics orders all targets before paging and denies arbitrary proxy querie
  expect((await request.get(base+'/api/v1/telemetry/'+path,{headers:{'X-Ops':'1'}})).status()).toBe(403)
  }
 })
+
+test('suppressed alerts stay separate and annotation markup stays inert',async({page})=>{
+ fixtures['telemetry/alerts']={sources:[{id:'one',name:'Fixture',state:'partial',items:[{key:'key',name:'Down',severity:'critical',state:'suppressed',flags:['silenced'],start:null,updated:time,labels:{},annotations:{summary:'<b>text</b>'},match:{asset:id,cluster:null,evidence:'mapped'}}]}]}
+ await page.goto(base+'/alerts')
+ await expect(page.getByText('0 active · 1 reported')).toBeVisible()
+ await page.locator('tbody summary').click()
+ await expect(page.getByText('<b>text</b>')).toBeVisible()
+ await expect(page.getByText('Open resource')).toHaveAttribute('href','/assets/'+id)
+})

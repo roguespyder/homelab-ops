@@ -93,3 +93,15 @@ specifications, can exceed 100% and are separate from utilization bars.
 Pod, highest verified owner and namespace summaries independently sum
 available leaf containers. Coverage can be incomplete. Never add these
 levels together or combine sources.
+
+## Alerts and availability
+
+08G merged in #93. 08H (#94) adds alerts. Next is 08I dashboards.
+Add a separate entry with kind alertmanager and a unique id using the
+same TLS and authorization fields. Permit only GET /api/v2/alerts.
+The local API exposes GET /api/v1/telemetry/alerts, up to 5000 current
+alerts per source. Never publish secrets in summary, description or
+reviewed labels. Filtering cannot recognize every secret. Grouping is
+local. Suppressed alerts are distinct from active counts. No event
+history or writes. The availability batch reads existing Prometheus
+probe metrics. HTTP codes and certificate timestamps are observations.

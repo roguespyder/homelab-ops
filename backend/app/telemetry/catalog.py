@@ -166,3 +166,16 @@ for metric in ("container_cpu", "working_set"):
     for suffix in ("requests", "limits"):
         CATALOG[metric + "_" + suffix] = Metric(expression="", unit=CATALOG[metric].unit)
         CATALOG[metric + "_vs_" + suffix] = Metric(expression="", unit="%")
+
+register(
+    "availability",
+    {
+        "probe": ("probe_success", "state"),
+        "latency": ("probe_duration_seconds", "s"),
+        "http_status": ("probe_http_status_code", "code"),
+        "certificate_expiry": ("probe_ssl_earliest_cert_expiry", "timestamp"),
+        "dns": ("probe_dns_lookup_time_seconds", "s"),
+        "connect": ('probe_http_duration_seconds{phase="connect"}', "s"),
+    },
+    ("job", "target", "module"),
+)

@@ -37,6 +37,7 @@ const live = new Set([
   '/applications',
   '/topology',
   '/metrics',
+  '/alerts',
 ])
 const navigation = [
   {
