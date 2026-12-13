@@ -1,3 +1,4 @@
+import { Strip } from '../../components/ui/Indicators'
 import { useList } from './list'
 import {
   Health,
@@ -98,13 +99,14 @@ function Resources({ row }: { row: RecordNode }) {
   const keys = new Set([
     'cpu',
     'memory',
+    'ephemeral-storage',
     ...Object.keys(row.capacity),
     ...Object.keys(row.allocatable),
   ])
   return (
-    <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-2">
+    <div className="grid gap-2 grid-cols-2">
       {[...keys].map((key) => (
-        <div className="rounded-lg bg-ops-sidebar p-3" key={key}>
+        <div className="rounded-lg bg-ops-surface p-2" key={key}>
           <small>
             {key === 'cpu'
               ? 'CPU cores'
@@ -118,9 +120,19 @@ function Resources({ row }: { row: RecordNode }) {
             {amount(key, row.capacity[key])}{' '}
             <span className="text-ops-muted">/</span>{' '}
             {amount(key, row.allocatable[key])}
+            <Strip
+              value={Number(row.allocatable[key])}
+              total={Number(row.capacity[key])}
+              name={key + ' allocatable'}
+            />
           </div>
         </div>
       ))}
+      {![...keys].some((k) => k.endsWith('/gpu')) && (
+        <div className="rounded-lg bg-ops-surface p-2">
+          <small>GPU</small>Unavailable
+        </div>
+      )}
     </div>
   )
 }
@@ -145,16 +157,19 @@ function Member({ row }: { row: RecordNode }) {
           Observed <Time value={row.observed_at} />
         </small>
       </div>
-      <div>
-        {row.image || row.os || 'OS unknown'} ·{' '}
-        {row.architecture || 'Architecture unknown'} ·{' '}
-        {row.runtime || 'Runtime unknown'}
-      </div>
       <Health value={row.assessment} />
       <Resources row={row} />
-      <small>{row.pods.length} observed pod assignments</small>
+      <small>
+        {row.pods.length} observed pod{' '}
+        {row.pods.length === 1 ? 'assignment' : 'assignments'}
+      </small>
       <details className="space-y-2">
-        <summary>Node details and evidence</summary>
+        <summary>Node details and evidence</summary>{' '}
+        <div>
+          {row.image || row.os || 'OS unknown'} ·{' '}
+          {row.architecture || 'Architecture unknown'} ·{' '}
+          {row.runtime || 'Runtime unknown'}
+        </div>
         {row.pods.length > 0 && (
           <div>
             <strong>Scheduled pods · {row.pods.length}</strong>
@@ -218,6 +233,52 @@ function Member({ row }: { row: RecordNode }) {
   )
 }
 
+function NodeRow({ row: r }: { row: RecordNode }) {
+  const [expanded, toggle] = useState(false)
+  return (
+    <>
+      {' '}
+      <tr>
+        <td data-column="Name">
+          <button
+            className="resource-toggle"
+            aria-expanded={expanded}
+            onClick={() => toggle(!expanded)}
+          >
+            ▸ {r.name}
+          </button>
+        </td>
+        <td data-column="Cluster">{r.cluster}</td>
+        <td data-column="Health">
+          <Badge value={r.assessment?.status ?? r.readiness} />
+        </td>
+        <td data-column="Role">{r.roles.join(', ') || '—'}</td>
+        <td data-column="CPU">{amount('cpu', r.capacity.cpu)}</td>
+        <td data-column="Memory">{amount('memory', r.capacity.memory)}</td>
+        <td data-column="Storage">
+          {amount('ephemeral-storage', r.capacity['ephemeral-storage'])}
+        </td>
+        <td data-column="GPU">
+          {Object.keys(r.capacity)
+            .filter((k) => k.endsWith('/gpu'))
+            .map((k) => r.capacity[k])
+            .join(' + ') || '—'}
+        </td>
+        <td data-column="Pods">{r.pods.length}</td>
+        <td data-column="Observed">
+          <Time value={r.observed_at} />
+        </td>
+      </tr>
+      {expanded && (
+        <tr>
+          <td className="detail-cell" colSpan={10}>
+            <Member row={r} />
+          </td>
+        </tr>
+      )}
+    </>
+  )
+}
 export function Compute() {
   const {
     filters,
@@ -229,6 +290,8 @@ export function Compute() {
     size,
     ordering,
   } = useList('compute')
+  const clusterStatus = filters.get('cluster_status')
+  params.delete('cluster_status')
   const [table, setTable] = useState(
     () => localStorage.getItem('ops.nodes') === 'table',
   )
@@ -249,58 +312,92 @@ export function Compute() {
         {(rows) =>
           rows.length ? (
             <>
-              <div className="console-grid">
-                {rows.map((c) => (
-                  <article key={c.instance} className="panel space-y-2 p-4">
-                    <div className="bar">
-                      <Boxes size={19} />
-                      <strong>
-                        {c.asset_id ? (
-                          <Link to={'/assets/' + c.asset_id}>{c.name}</Link>
-                        ) : (
-                          c.name
-                        )}
-                      </strong>
-                      <span>{c.version}</span>
-                      <Badge
-                        value={c.configured ? 'configured' : 'historical'}
-                      />
-                    </div>
-                    <Health value={c.assessment} />
-                    {c.observed_at ? (
-                      <>
-                        <p>
-                          {c.ready} of {c.nodes} ready{' '}
-                          {!c.nodes_complete && '· Incomplete inventory'}
-                        </p>
-                        <small>
-                          Last observed <Time value={c.observed_at} /> ·{' '}
-                          {c.asset_id ? 'Verified' : 'Identity unresolved'}
-                        </small>
-                        <ClusterLinks instance={c.instance} />
-                        <Technical>
-                          <p>Instance · {c.instance}</p>
-                          <p>
-                            Namespace UID · {c.cluster_uid || 'Unavailable'}
-                          </p>
-                          <p>
-                            Platform · {c.platform || 'Unknown'} · Distribution
-                            hint · {c.distribution_hint || 'Unknown'}
-                          </p>
-                          <p>
-                            Advertised ·{' '}
-                            {c.capabilities.join(', ') || 'Unknown'}
-                          </p>
-                          {c.run && (
-                            <Link to={'/history/' + c.run}>Discovery run</Link>
+              {clusterStatus && (
+                <div className="bar">
+                  Cluster health · {label(clusterStatus)}{' '}
+                  <button
+                    onClick={() => {
+                      const next = new URLSearchParams(filters)
+                      next.delete('cluster_status')
+                      setFilters(next)
+                    }}
+                  >
+                    Show all clusters
+                  </button>
+                </div>
+              )}
+              <div className="snapshot-grid">
+                {rows
+                  .filter(
+                    (c) =>
+                      !clusterStatus || c.assessment?.status === clusterStatus,
+                  )
+                  .map((c) => (
+                    <article key={c.instance} className="panel snapshot-grid">
+                      <div className="bar">
+                        <Boxes size={19} />
+                        <strong>
+                          {c.asset_id ? (
+                            <Link to={'/assets/' + c.asset_id}>{c.name}</Link>
+                          ) : (
+                            c.name
                           )}
-                        </Technical>
-                      </>
-                    ) : (
-                      <p>Awaiting first discovery</p>
-                    )}
-                  </article>
-                ))}
+                        </strong>
+                        <span>{c.version}</span>
+                        <Badge
+                          value={c.configured ? 'configured' : 'historical'}
+                        />
+                      </div>
+                      <Health value={c.assessment} />
+                      {c.observed_at ? (
+                        <>
+                          <p>
+                            {c.ready} of {c.nodes} ready{' '}
+                            {!c.nodes_complete && '· Incomplete inventory'}
+                            <Strip
+                              value={c.ready}
+                              total={c.nodes}
+                              name="Observed nodes ready"
+                              tone={
+                                !c.nodes_complete
+                                  ? 'neutral'
+                                  : c.ready === c.nodes
+                                    ? 'complete'
+                                    : 'partial'
+                              }
+                            />
+                          </p>
+                          <small>
+                            Last observed <Time value={c.observed_at} /> ·{' '}
+                            {c.asset_id ? 'Verified' : 'Identity unresolved'}
+                          </small>
+                          <ClusterLinks instance={c.instance} />
+                          <Technical>
+                            <p>Instance · {c.instance}</p>
+                            <p>
+                              Namespace UID · {c.cluster_uid || 'Unavailable'}
+                            </p>
+                            <p>
+                              Platform · {c.platform || 'Unknown'} ·
+                              Distribution hint ·{' '}
+                              {c.distribution_hint || 'Unknown'}
+                            </p>
+                            <p>
+                              Advertised ·{' '}
+                              {c.capabilities.join(', ') || 'Unknown'}
+                            </p>
+                            {c.run && (
+                              <Link to={'/history/' + c.run}>
+                                Discovery run
+                              </Link>
+                            )}
+                          </Technical>
+                        </>
+                      ) : (
+                        <p>Awaiting first discovery</p>
+                      )}
+                    </article>
+                  ))}
               </div>
               <form
                 key={filters.toString()}
@@ -387,6 +484,10 @@ export function Compute() {
                 {(data) => (
                   <>
                     <HealthCounts values={data.counts} />
+                    <small>
+                      Bars show the allocatable share of reported capacity. Pod
+                      assignments are observed links only.
+                    </small>
                     <div className="bar">
                       <p className="mr-auto">
                         {table ? 'Capacity' : 'Capacity / allocatable'} ·
@@ -438,45 +539,7 @@ export function Compute() {
                           ]}
                         >
                           {data.items.map((r) => (
-                            <tr key={r.observation}>
-                              <td data-column="Name">
-                                <details>
-                                  <summary>{r.name}</summary>
-                                  <Member row={r} />
-                                </details>
-                              </td>
-                              <td data-column="Cluster">{r.cluster}</td>
-                              <td data-column="Health">
-                                <Badge
-                                  value={r.assessment?.status ?? r.readiness}
-                                />
-                              </td>
-                              <td data-column="Role">
-                                {r.roles.join(', ') || '—'}
-                              </td>
-                              <td data-column="CPU">
-                                {amount('cpu', r.capacity.cpu)}
-                              </td>
-                              <td data-column="Memory">
-                                {amount('memory', r.capacity.memory)}
-                              </td>
-                              <td data-column="Storage">
-                                {amount(
-                                  'ephemeral-storage',
-                                  r.capacity['ephemeral-storage'],
-                                )}
-                              </td>
-                              <td data-column="GPU">
-                                {Object.keys(r.capacity)
-                                  .filter((k) => k.endsWith('/gpu'))
-                                  .map((k) => r.capacity[k])
-                                  .join(' + ') || '—'}
-                              </td>
-                              <td data-column="Pods">{r.pods.length}</td>
-                              <td data-column="Observed">
-                                <Time value={r.observed_at} />
-                              </td>
-                            </tr>
+                            <NodeRow key={r.observation} row={r} />
                           ))}
                         </Table>
                       ) : (

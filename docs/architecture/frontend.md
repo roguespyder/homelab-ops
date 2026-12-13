@@ -106,3 +106,17 @@ Filters and sort travel in the query string and sidebar links retain them
 in memory. Row counts are local per view. Provider sorting uses registered
 instances and manual health results only. Workloads includes dedicated
 controller, pod and storage groups. See [API ordering](api.md).
+
+## Visual evidence
+
+Use Distribution for counts with linked text legends, Strip for a labelled
+part of a known whole, and Readiness for replicas and endpoints. Neutral
+cyan indicates composition or allocatable share. Complete readiness is
+green, incomplete readiness amber and uncertain coverage neutral. Omit
+bars without a positive denominator or a supported numerator. Show raw
+counts even during a replica surge. The reserved Utilization component
+accepts measured percentages only, with configurable yellow, orange and
+red boundaries at 60, 80 and 90 percent. No inventory view supplies it.
+Requests, limits, claim sizes and provisioned capacity retain their units.
+Keep technical fields in disclosures and relationship links next to the
+supporting health and configuration evidence.

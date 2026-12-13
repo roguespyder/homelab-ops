@@ -1,3 +1,4 @@
+import { Readiness, Strip } from '../../components/ui/Indicators'
 import { useList } from './list'
 import { Health, HealthCounts, HealthFilter, Historical } from './KubeHealth'
 import { assessment, counts } from '../../lib/api/kubernetes'
@@ -24,7 +25,18 @@ const slots = z.array(
     name: str,
     role: str,
     assessment,
-    spec: z.object({ image: str.nullable() }),
+    spec: z.object({
+      image: str.nullable(),
+      requests: z.record(str, str).optional(),
+      limits: z.record(str, str).optional(),
+    }),
+    runtime: z
+      .object({
+        restarts: z.number().nullish(),
+        state: str,
+        ready: z.boolean().nullish(),
+      })
+      .nullish(),
   }),
 )
 const row = z.object({
@@ -60,22 +72,191 @@ const schema = z.object({
   storage: z.record(str, z.int()),
   namespaces: str.array(),
 })
+const groupFields = {
+  ports: ['name', 'protocol', 'port', 'target', 'node_port'],
+  routes: ['host', 'path', 'mode', 'service', 'port'],
+  endpoints: ['addresses', 'ready', 'pod'],
+}
+function textValue(value: z.infer<typeof row>['facts'][string] | undefined): string {
+  if (value == null) return '—'
+  if (Array.isArray(value)) return value.map(textValue).join(', ') || '—'
+  if (typeof value === 'object')
+    return typeof value.name === 'string' ? value.name : '—'
+  return String(value)
+}
+function bytes(value: z.infer<typeof row>['facts'][string] | undefined) {
+  if (value == null || !Number.isFinite(Number(value))) return '—'
+  const n = Number(value)
+  const i = Math.max(0, Math.min(5, Math.floor(Math.log2(n || 1) / 10)))
+  return (
+    Number((n / 1024 ** i).toFixed(2)) +
+    ' ' +
+    ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'][i]
+  )
+}
+function Facts({ facts: f }: { facts: z.infer<typeof row>['facts'] }) {
+  const keys = [
+    'service',
+    'addresses',
+    'ingress_class',
+    'storage_class',
+    'capacity_bytes',
+    'requested_bytes',
+    'volume',
+    'access_modes',
+    'volume_mode',
+    'reclaim',
+    'provisioner',
+    'expansion',
+    'claims',
+    'node',
+    'readiness',
+    'schedule',
+    'desired',
+    'current',
+    'available',
+    'ready',
+    'succeeded',
+    'failed',
+    'active',
+  ].filter((k) => f[k] != null)
+  return (
+    <>
+      {keys.length > 0 && (
+        <dl className="metadata">
+          {keys.map((k) => (
+            <div key={k}>
+              <dt>
+                {k === 'capacity_bytes'
+                  ? 'Provisioned'
+                  : k === 'requested_bytes'
+                    ? 'Requested'
+                    : label(k)}
+              </dt>
+              <dd>{k.endsWith('_bytes') ? bytes(f[k]) : textValue(f[k])}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {Object.entries(groupFields).map(([group, fields]) => {
+        const values = f[group]
+        if (!Array.isArray(values) || !values.length) return null
+        return (
+          <div key={group}>
+            <h3>{group === 'routes' ? 'Ingress backends' : label(group)}</h3>
+            <div className="details-grid">
+              {values.map((entry, i) =>
+                entry && typeof entry === 'object' && !Array.isArray(entry) ? (
+                  <dl className="panel" key={i}>
+                    {fields.map((k) => (
+                      <div className="contents" key={k}>
+                        <dt>{label(k)}</dt>
+                        <dd>
+                          {k === 'ready' ? (
+                            <Badge
+                              value={
+                                entry[k] == null
+                                  ? 'unknown'
+                                  : entry[k]
+                                    ? 'ready'
+                                    : 'not_ready'
+                              }
+                            />
+                          ) : (
+                            textValue(entry[k])
+                          )}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : null,
+              )}
+            </div>
+          </div>
+        )
+      })}
+    </>
+  )
+}
+function ContainerResources({
+  spec,
+}: {
+  spec: z.infer<typeof slots>[number]['spec']
+}) {
+  const keys = new Set([
+    ...Object.keys(spec.requests ?? {}),
+    ...Object.keys(spec.limits ?? {}),
+  ])
+  if (!keys.size) return <small>Requests and limits unavailable</small>
+  return (
+    <div className="grid grid-cols-3 gap-2">
+      <small>Resource</small>
+      <small>Request</small>
+      <small>Limit</small>
+      {[...keys].map((k) => (
+        <div className="contents" key={k}>
+          <span>{k === 'cpu' ? 'CPU cores' : label(k)}</span>
+          {[spec.requests, spec.limits].map((values, i) => (
+            <span key={i}>
+              {['memory', 'ephemeral-storage'].includes(k)
+                ? bytes(values?.[k])
+                : (values?.[k] ?? '—')}
+            </span>
+          ))}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function summary({ facts: f }: z.infer<typeof row>) {
   if (f.provisioner) return String(f.provisioner)
   if ('capacity_bytes' in f)
-    return (f.requested_bytes ?? '—') + ' / ' + (f.capacity_bytes ?? '—') + ' B'
+    return (
+      <>
+        {bytes(f.requested_bytes)} / {bytes(f.capacity_bytes)}
+      </>
+    )
   if (Array.isArray(f.endpoints))
     return (
-      f.ready + ' ready · ' + f.unknown + ' unknown of ' + f.endpoints.length
+      <Readiness
+        name="endpoints"
+        ready={typeof f.ready === 'number' ? f.ready : null}
+        total={f.endpoints.length}
+        unknown={Number(f.unknown ?? 0)}
+      />
     )
   if (Array.isArray(f.routes)) return f.routes.length + ' routes'
   if (Array.isArray(f.ports)) return f.ports.length + ' ports'
-  if (Array.isArray(f.containers))
-    return f.containers.length + ' containers · Ready ' + f.readiness
+  if (Array.isArray(f.containers)) {
+    const result = slots.safeParse(f.containers)
+    if (result.success)
+      return (
+        <>
+          <span>Pod ready · {textValue(f.readiness)}</span>
+          <small>
+            {
+              result.data.filter((c) => c.assessment.status === 'healthy')
+                .length
+            }{' '}
+            healthy of {result.data.length} containers
+          </small>
+        </>
+      )
+  }
   if ('desired' in f)
-    return ['desired', 'current', 'available', 'ready']
-      .map((k) => f[k] ?? '—')
-      .join(' / ')
+    return (
+      <>
+        <Readiness
+          name="replicas"
+          ready={typeof f.ready === 'number' ? f.ready : null}
+          total={typeof f.desired === 'number' ? f.desired : null}
+        />
+        <small>
+          {textValue(f.current)} current · {textValue(f.available)} available
+        </small>
+      </>
+    )
   if (f.schedule) return String(f.schedule)
   if ('active' in f) return String(f.active ?? '—') + ' active'
   return '—'
@@ -93,7 +274,7 @@ function Evidence({
   return (
     <div className="[overflow-wrap:anywhere] border-b border-ops-border py-2">
       {!expanded && (
-        <div className="grid cursor-pointer gap-1 sm:grid-cols-5">
+        <div className="grid gap-1 sm:grid-cols-5">
           <strong>▸ {r.name}</strong>
           <span>{r.kind}</span>
           <span>
@@ -105,17 +286,25 @@ function Evidence({
           <span>{summary(r)}</span>
         </div>
       )}
-      <p>{r.assessment?.reason}</p>
-      {containers.success &&
-        containers.data.map((c) => (
-          <div className="panel" key={c.role + c.name}>
-            <strong>
-              {label(c.role)} container · {c.name}
-            </strong>{' '}
-            {c.spec.image}
-            <Health value={c.assessment} />
-          </div>
-        ))}
+      <p className="my-2">{r.assessment?.reason}</p>
+      <Facts facts={r.facts} />
+      <div className="details-grid">
+        {containers.success &&
+          containers.data.map((c) => (
+            <div className="panel" key={c.role + c.name}>
+              <strong>
+                {label(c.role)} container · {c.name}
+              </strong>{' '}
+              {c.spec.image}
+              <Health value={c.assessment} />
+              <div className="bar">
+                {c.runtime?.state ?? 'State unavailable'} · Restarts{' '}
+                {c.runtime?.restarts ?? '—'}
+              </div>
+              <ContainerResources spec={c.spec} />
+            </div>
+          ))}
+      </div>
       <div className="bar my-2">
         <Time value={r.observed_at} />
         {!detail && r.asset_id && (
@@ -127,24 +316,26 @@ function Evidence({
         <Link to={'/history/' + r.run}>Discovery run</Link>
       </div>
       <h3>Snapshot relationships</h3>
-      {[r.links, r.incoming].map((group, direction) =>
-        group.map((l, i) => (
-          <p key={direction + '-' + i}>
-            {direction ? 'From' : 'To'} ·{' '}
-            {l.basis === 'uid' ? 'UID verified' : label(l.basis)} ·{' '}
-            {l.namespace && l.namespace + ' / '}
-            <Link to={'/assets/' + l.asset_id}>
-              {l.reason} · {l.kind} {l.name}
-            </Link>
+      <div className="details-grid">
+        {[r.links, r.incoming].map((group, direction) =>
+          group.map((l, i) => (
+            <p className="panel" key={direction + '-' + i}>
+              {direction ? 'From' : 'To'} ·{' '}
+              {l.basis === 'uid' ? 'UID verified' : label(l.basis)} ·{' '}
+              {l.namespace && l.namespace + ' / '}
+              <Link to={'/assets/' + l.asset_id}>
+                {l.reason} · {l.kind} {l.name}
+              </Link>
+            </p>
+          )),
+        )}
+        {r.unresolved.map((l, i) => (
+          <p key={i}>
+            Unresolved {l.reason} · {l.kind} {l.name} ·{' '}
+            {l.complete ? 'Missing or conflicting' : 'Incomplete evidence'}
           </p>
-        )),
-      )}
-      {r.unresolved.map((l, i) => (
-        <p key={i}>
-          Unresolved {l.reason} · {l.kind} {l.name} ·{' '}
-          {l.complete ? 'Missing or conflicting' : 'Incomplete evidence'}
-        </p>
-      ))}
+        ))}
+      </div>
       <Technical>
         <p>Instance · {r.instance}</p>
         {[...r.links, ...r.incoming].map((l, i) => (
@@ -210,17 +401,19 @@ function ResourceRow({
         </td>
         {storage ? (
           <>
-            <td data-column="Requested">
-              {String(r.facts.requested_bytes ?? '—')}
-            </td>
-            <td data-column="Provisioned">
-              {String(r.facts.capacity_bytes ?? '—')}
-            </td>
+            <td data-column="Requested">{bytes(r.facts.requested_bytes)}</td>
+            <td data-column="Provisioned">{bytes(r.facts.capacity_bytes)}</td>
           </>
         ) : (
           !applications && (
             <>
-              <td data-column="Restarts">{r.restarts ?? '—'}</td>
+              <td data-column="Restarts">
+                {r.restarts ? (
+                  <Badge value={r.restarts + ' restarts'} />
+                ) : (
+                  (r.restarts ?? '—')
+                )}
+              </td>
               <td data-column="Age">
                 {typeof r.facts.created === 'string' ? (
                   <Time value={r.facts.created} relative />
@@ -401,12 +594,20 @@ export function Workloads({
             ) : (
               <>
                 <p>
-                  Storage · {data.storage.PersistentVolume} volumes ·{' '}
-                  {data.storage.bound} of {data.storage.PersistentVolumeClaim}{' '}
-                  claims bound · {data.storage.StorageClass} classes · Requested
-                  / provisioned bytes
+                  Storage · {data.storage.PersistentVolume ?? '—'} volumes ·{' '}
+                  {data.storage.bound ?? '—'} of{' '}
+                  {data.storage.PersistentVolumeClaim ?? '—'} claims bound ·{' '}
+                  {data.storage.StorageClass ?? '—'} classes
                 </p>
-                <p>Replicas · desired / current / available / ready</p>
+                <Strip
+                  name="Claims bound"
+                  value={data.storage.bound}
+                  total={data.storage.PersistentVolumeClaim}
+                />
+                <small>
+                  Storage counts cover the cluster scope. Provisioned capacity
+                  does not measure consumption.
+                </small>
                 <small>
                   Container requests and limits use CPU cores, bytes and
                   extended units. Utilization is unavailable.
