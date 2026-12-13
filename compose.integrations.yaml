@@ -1,0 +1,9 @@
+services:
+  backend:
+    networks: [services, integrations]
+    environment:
+      OPS_DEMO_ENABLED: "false"
+    env_file:
+      - ${OPS_PACKAGE_CONFIG:?provide a dedicated configuration directory}/integrations.env
+networks:
+  integrations: {}

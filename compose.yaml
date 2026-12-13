@@ -1,0 +1,46 @@
+services:
+  backend:
+    build: ./backend
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: [/tmp]
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      OPS_DEMO_ENABLED: ${OPS_PACKAGE_DEMO:-true}
+    volumes:
+      - inventory:/data
+      - type: bind
+        source: ${OPS_PACKAGE_CONFIG:?provide a dedicated configuration directory}
+        target: /config
+        read_only: true
+        bind: {create_host_path: false}
+    secrets: [api_token]
+    networks: [services]
+  frontend:
+    build: ./frontend
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: [/tmp]
+    restart: unless-stopped
+    stop_grace_period: 30s
+    ports: ["127.0.0.1:${OPS_PACKAGE_PORT:-8080}:8080"]
+    environment:
+      PUBLIC_ORIGIN: http://127.0.0.1:${OPS_PACKAGE_PORT:-8080}
+    depends_on:
+      backend:
+        condition: service_healthy
+    secrets: [api_token, browser_password]
+    networks: [services, browser]
+networks:
+  services: {internal: true}
+  browser: {}
+volumes:
+  inventory: {}
+secrets:
+  api_token:
+    file: ${OPS_PACKAGE_SECRETS:?provide a dedicated secret directory}/api_token
+  browser_password:
+    file: ${OPS_PACKAGE_SECRETS:?provide a dedicated secret directory}/browser_password

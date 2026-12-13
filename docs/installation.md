@@ -45,3 +45,5 @@ Upgrade, rollback, and uninstall procedures will be documented.
 
 Installation scripts should not silently overwrite existing
 configuration or delete persistent application data.
+
+For isolated evaluation see [local containers](containers.md).

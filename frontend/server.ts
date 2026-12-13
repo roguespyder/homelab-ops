@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { z } from 'zod'
@@ -18,11 +19,21 @@ const types = {
   html: 'text/html',
 }
 
-export function dashboard(port: number, backend: number, token?: string) {
+export function dashboard(
+  port: number,
+  backend: number,
+  token?: string,
+  packaged?: { origin: string; service: string; password: string },
+) {
   const upstream =
-    'http://' + host + ':' + z.int().min(1).max(65535).parse(backend)
+    'http://' +
+    (packaged?.service ?? host) +
+    ':' +
+    z.int().min(1).max(65535).parse(backend)
   return createServer(async (req, res) => {
-    const origin = 'http://' + host + ':' + (port || req.socket.localPort)
+    const origin =
+      packaged?.origin ??
+      'http://' + host + ':' + (port || req.socket.localPort)
     const deny = (code = 403) => {
       res.writeHead(code)
       res.end()
@@ -34,9 +45,34 @@ export function dashboard(port: number, backend: number, token?: string) {
     )
     res.setHeader('X-Content-Type-Options', 'nosniff')
     const { headers, method, url = '' } = req
+    if (packaged && method === 'GET' && url === '/ready') {
+      try {
+        const result = await fetch(upstream + '/ready', {
+          redirect: 'error',
+          signal: AbortSignal.timeout(2000),
+        })
+        return deny(result.ok ? 200 : 503)
+      } catch {
+        return deny(503)
+      }
+    }
+    if (packaged) {
+      const expected = Buffer.from(
+        'Basic ' +
+          Buffer.from('operator:' + packaged.password).toString('base64'),
+      )
+      const supplied = Buffer.from(headers.authorization ?? '')
+      if (
+        expected.length !== supplied.length ||
+        !timingSafeEqual(expected, supplied)
+      ) {
+        res.setHeader('WWW-Authenticate', 'Basic realm="Local evaluation"')
+        return deny(401)
+      }
+    }
     if (
-      req.socket.localAddress !== host ||
-      headers.host !== origin.slice(7) ||
+      (!packaged && req.socket.localAddress !== host) ||
+      headers.host !== new URL(origin).host ||
       (headers.origin && headers.origin !== origin) ||
       !url.startsWith('/')
     )
