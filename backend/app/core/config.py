@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     )
 
     database_path: Path | None = None
+    kubernetes_file: Path | None = None
     endpoints_file: Path | None = None
     monitoring_enabled: bool = False
     hosts_file: Path | None = None
