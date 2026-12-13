@@ -21,7 +21,14 @@ assert sa.samefile(root / "kubernetes.io/serviceaccount")
 for path in (root / "api_token", sa / "token", sa / "ca.crt"):
     info = path.stat()
     assert info.st_dev == root.stat().st_dev
-    assert info.st_mode & 0o777 in (0o400, 0o440)
+    assert os.statvfs(path).f_flag & os.ST_RDONLY
+    assert not os.access(path, os.W_OK)
+    mode = info.st_mode & 0o777
+    if path == sa / "token" and info.st_uid == info.st_gid == 10001:
+        # Kubelet can set owner write on a read-only projected token.
+        assert mode in (0o400, 0o440, 0o600, 0o640)
+    else:
+        assert mode in (0o400, 0o440)
     assert info.st_size and os.access(path, os.R_OK)
     print(path.name, info.st_uid, info.st_gid, oct(info.st_mode & 0o777))
 assert not (root / "browser_password").exists()
