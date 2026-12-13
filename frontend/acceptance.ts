@@ -160,6 +160,13 @@ test('manual discovery, restart and synthetic Kubernetes inventory', async (t) =
           leaked = true
       })
       await page.goto(base)
+      const density = page.getByLabel("Display density")
+      await expect(density).toHaveValue("compact")
+      for (const mode of ["comfortable", "expanded", "compact"]) {
+        await density.selectOption(mode)
+        await page.reload()
+        await expect(density).toHaveValue(mode)
+      }
       await expect(page.getByText('API Connected · Simulated')).toBeVisible()
       await expect(page.getByText(/No verified assets yet/)).toBeVisible()
       const run = async () => {

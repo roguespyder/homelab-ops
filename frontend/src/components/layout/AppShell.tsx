@@ -3,9 +3,14 @@ import { Outlet } from 'react-router-dom'
 import { Header } from './Header'
 import { Sidebar } from './Sidebar'
 
+const densityKey = 'roguespyder-ops.density'
 const SIDEBAR_KEY = 'roguespyder-ops.sidebar.collapsed'
 
 export function AppShell() {
+  const [density, setDensity] = useState(() => {
+    const saved = localStorage.getItem(densityKey)
+    return saved === "comfortable" || saved === "expanded" ? saved : "compact"
+  })
   const [collapsed, setCollapsed] = useState(
     () => localStorage.getItem(SIDEBAR_KEY) === 'true',
   )
@@ -32,6 +37,7 @@ export function AppShell() {
 
   return (
     <div
+      data-density={density}
       onKeyDown={(e) => {
         if (e.key === 'Escape') setMobileOpen(false)
       }}
@@ -45,9 +51,12 @@ export function AppShell() {
       />
 
       <div inert={mobileOpen} className="flex min-w-0 flex-1 flex-col">
-        <Header onOpenMobile={() => setMobileOpen(true)} />
+        <Header onOpenMobile={() => setMobileOpen(true)} density={density} change={(value) => {
+          localStorage.setItem(densityKey, value)
+          setDensity(value)
+        }} />
 
-        <main className="flex-1 p-4 md:p-8">
+        <main className="flex-1 p-3 md:p-5 xl:p-6">
           <Outlet />
         </main>
 

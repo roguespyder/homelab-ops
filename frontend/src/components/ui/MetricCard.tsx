@@ -22,7 +22,7 @@ export function MetricCard({
         </div>
       </div>
 
-      <div className="mt-4 text-3xl font-semibold tracking-tight">
+      <div className="mt-2 text-3xl font-semibold tracking-tight">
         {value ?? '—'}
       </div>
 
