@@ -109,3 +109,8 @@ two inputs which may differ in age. Other records describe observations.
 GET /network/devices/{key} returns the associated Network row if present.
 Endpoint aliases and latest process-local samples remain separate since
 configuration supplies no verified inventory mapping. Reads never run checks.
+
+Device-linked items expose the same identity status as Network. Route
+support includes route_type and metric where recorded. A blackhole route
+describes a discard rule. Repeated relationships retain the newest support
+in this view. Original snapshots remain in storage.

@@ -442,3 +442,67 @@ def test_legacy_run(spawn, tmp_path):
         assert json.loads(db.execute("SELECT data FROM runs").fetchone()[0]) == legacy
     finally:
         db.close()
+
+
+def test_integrated_topology(spawn, tmp_path):
+    from tests.passive_fixture import LINKS, ROUTES4, ROUTES6, cache
+
+    spawn.side_effect = [
+        process(rows) for rows in [LINKS, ROUTES4, ROUTES6, cache(1), cache(2), cache(2)]
+    ]
+    token = secrets.token_urlsafe()
+    aliases = tmp_path / "aliases"
+    aliases.write_text("local/alpha fe80::1 gateway.test\n")
+    ieee = tmp_path / "registry"
+    ieee.write_text("Registry,Assignment,Organization Name\nMA-L,001122,Test Org\n")
+    settings = Settings(
+        _env_file=None,
+        api_token=token,
+        database_path=tmp_path / "v1.db",
+        interfaces_enabled=True,
+        routes_enabled=True,
+        neighbors_enabled=True,
+        hostname_mappings=aliases,
+        ieee_file=ieee,
+    )
+    headers = {"Authorization": f"Bearer {token}"}
+    path = "/api/v1/network/topology"
+    devices = "/api/v1/network/devices"
+    with TestClient(create_app(settings), headers=headers) as client:
+        for provider, count in [
+            ("interfaces", 2),
+            ("routes", 2),
+            ("neighbors", 5),
+            ("neighbors", 6),
+            ("neighbors", 6),
+        ]:
+            run = client.post(
+                RUNS, json={"provider_id": provider, "provider_instance_id": "local"}
+            ).json()["discovery_run_id"]
+            assert wait(client, run) == "success"
+            result = client.get(f"{RUNS}/{run}").json()
+            assert result["reconciliation"]["unresolved"] == result["observation_count"]
+            assert client.get(path).json()["devices"] == count
+        graph = client.get(path + "?limit=100").json()
+        assert graph["ambiguous"] == 2 and graph["gateways"] == 2
+        assert graph["interfaces"] == 3 and graph["subnets"] == 4
+        assert len([r for r in graph["items"] if r["kind"] == "non-device"]) == 5
+        assert any(r["certainty"] == "unknown" for r in graph["items"])
+        assert any(r["evidence"][0]["route_type"] == "blackhole" for r in graph["items"])
+        assert any(r["evidence"][0]["metric"] == 10 for r in graph["items"])
+        assert any(r["identity"] == "ambiguous" for r in graph["items"])
+        assert all(r["evidence"][0]["run"] for r in graph["items"])
+        assert client.get(devices + "?search=gateway.test").json()["total"] == 1
+        assert client.get(devices + "?identity=ambiguous&search=Test%20Org").json()["total"] == 2
+        assert client.get("/api/v1/inventory/summary").json()["total"] == 0
+    aliases.write_text("local/beta fe80::1 moved.test\n")
+    with TestClient(create_app(settings), headers=headers) as client:
+        assert client.get(path + "?limit=100").json() == graph
+        assert client.get(path + "?search=gateway.test").json()["total"] == 0
+        assert (
+            client.get(devices + "?search=moved.test").json()["items"][0]["scope"] == "local/beta"
+        )
+    settings.demo_enabled = True
+    with TestClient(create_app(settings), headers=headers) as client:
+        assert client.get(path).json()["relationships"] == 0
+    assert spawn.call_count == 6

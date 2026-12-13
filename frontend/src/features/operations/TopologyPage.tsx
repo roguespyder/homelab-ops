@@ -24,6 +24,7 @@ function inspectKey(e: Edge) {
     e.table,
     e.device,
     e.evidence[0].instance,
+    e.evidence[0].route_type,
   ])
 }
 
@@ -44,6 +45,8 @@ function Inspection({ edge }: { edge: Edge }) {
           </strong>{' '}
           · <Time seconds value={source.observed_at} /> · Confidence{' '}
           {source.confidence ?? 'unspecified'}
+          {source.route_type && ' · ' + visible(source.route_type)}{' '}
+          {source.metric != null && ' · metric ' + source.metric}
           <Technical>
             <code>Observation {source.observation}</code>
             <br />
@@ -129,6 +132,7 @@ export function TopologyPage() {
           maxLength={128}
           aria-label="Search topology"
           name="search"
+          className="w-80"
           placeholder="Address, scope, name or vendor"
         />
         <select name="kind" aria-label="Relationship type">
@@ -183,7 +187,9 @@ export function TopologyPage() {
                   {s.items.map((e) => (
                     <tr key={inspectKey(e)}>
                       <td data-column="Scope">{visible(e.scope)}</td>
-                      <td data-column="Relationship">{e.kind}</td>
+                      <td data-column="Relationship">
+                        {e.kind} {e.identity && <Badge value={e.identity} />}
+                      </td>
                       <td data-column="Address or prefix">
                         {visible(e.target)}
                       </td>

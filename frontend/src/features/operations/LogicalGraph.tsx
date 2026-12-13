@@ -124,11 +124,21 @@ export function LogicalGraph({
                 {indices.map((i) => {
                   const edge = links[i],
                     color = colors[edge.certainty]
+                  const peers = edge.via
+                    ? indices.filter(
+                        (j) =>
+                          links[j].via === edge.via &&
+                          links[j].kind === edge.kind,
+                      )
+                    : [i]
+                  const mid = (y(peers[0]) + y(peers.at(-1)!)) / 2
+                  const shared =
+                    peers.find((j) => links[j] === selected) ?? peers[0]
                   return (
                     <g key={i}>
                       {edge.certainty !== 'unknown' && (
                         <path
-                          d={`M 226 ${center} C 280 ${center}, 260 ${y(i)}, 316 ${y(i)} H 614`}
+                          d={`M 226 ${center} C 280 ${center}, 260 ${mid}, 316 ${mid} ${edge.via ? 'M' : 'L'} 524 ${mid} C 570 ${mid}, 566 ${y(i)}, 614 ${y(i)}`}
                           fill="none"
                           stroke={color}
                           strokeWidth={edge === selected ? 3 : 1.6}
@@ -138,12 +148,13 @@ export function LogicalGraph({
                         />
                       )}
                       {edge.via &&
+                        i === peers[0] &&
                         node(
                           420,
-                          y(i),
+                          mid,
                           edge.kind === 'membership' ? 'Subnet' : 'Gateway',
                           edge.via,
-                          edge,
+                          links[shared],
                           edge.kind === 'membership'
                             ? colors.inferred
                             : '#fbbf24',
@@ -152,8 +163,13 @@ export function LogicalGraph({
                         718,
                         y(i),
                         edge.kind === 'neighbor'
-                          ? 'Neighbor device'
-                          : edge.kind,
+                          ? (edge.identity ?? 'Neighbor') + ' device'
+                          : edge.kind === 'route' && edge.evidence[0].route_type
+                            ? visible(edge.evidence[0].route_type).slice(
+                                0,
+                                13,
+                              ) + ' route'
+                            : edge.kind,
                         edge.target,
                         edge,
                         color,
@@ -167,7 +183,9 @@ export function LogicalGraph({
                     center,
                     'Interface scope',
                     first.scope,
-                    first,
+                    indices
+                      .map((i) => links[i])
+                      .find((edge) => edge === selected) ?? first,
                     '#5eead4',
                   )}
               </g>

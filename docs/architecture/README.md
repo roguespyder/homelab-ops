@@ -12,6 +12,8 @@ flowchart TD
   A --> S[Application services]
   S --> D[Discovery service and optional scheduler]
   S --> R[Inventory and history repositories]
+  S --> T[Logical topology and passive device projection]
+  T --> R
   D --> G[Provider registry]
   D --> O[Discovery orchestrator]
   O --> G
@@ -29,6 +31,7 @@ flowchart TD
 - [Provider contracts and discovery lifecycle](discovery.md)
 - [SQLite and transaction boundaries](persistence.md)
 - [Security](security.md) and [Phase 05 acceptance](../phase-05.md)
+- [Phase 06 completion and limitations](../phase-06.md)
 
 Observability, Kubernetes, remote infrastructure providers,
 [AI intelligence](intelligence.md) and container deployments are future

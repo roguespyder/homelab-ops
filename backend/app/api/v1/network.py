@@ -213,7 +213,18 @@ async def topology(
                 )
             )
         ]
-        links.sort(key=lambda link: (link.scope, link.kind, link.target, link.device or ""))
+        links.sort(
+            key=lambda link: (
+                link.evidence[0].instance,
+                link.scope,
+                link.kind,
+                link.via or "",
+                link.target,
+                link.table or "",
+                link.evidence[0].route_type or "",
+                link.device or "",
+            )
+        )
         return Topology(
             total=len(links),
             relationships=len(graph.links),

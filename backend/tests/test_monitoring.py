@@ -87,6 +87,9 @@ def test_health(settings, monkeypatch):
             assert result["available"] == (code == 204)
             assert result["status"] == code and result["latency_ms"] >= 0
             assert client.get(path).json()["app"] == result
+            graph = client.get("/api/v1/network/topology")
+            assert graph.json()["endpoints"] == {"app": result}
+            assert "example" not in graph.text and graph.json()["devices"] == 0
         assert calls == ["https://example.test/health"] * 3
 
 

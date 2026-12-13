@@ -16,6 +16,8 @@ class Support:
     instance: str
     observed_at: datetime
     confidence: float | None
+    route_type: str | None
+    metric: int | None
 
     @classmethod
     def of(cls, event: AssetObservation):
@@ -26,6 +28,10 @@ class Support:
             event.provider_instance_id,
             event.observed_at,
             event.confidence,
+            str(event.attributes.get("type", "unicast")) if event.provider_id == "routes" else None,
+            event.attributes.get("metric")
+            if event.provider_id == "routes" and type(event.attributes.get("metric")) is int
+            else None,
         )
 
 
@@ -39,6 +45,7 @@ class Relation:
     device: str | None
     certainty: str
     evidence: list[Support]
+    identity: str | None = None
 
 
 class Graph:
@@ -51,7 +58,8 @@ class Graph:
         self.gateways = set()
 
     def add(self, event, scope, kind, target, *, via=None, table=None, device=None, basis=None):
-        key = (event.provider_instance_id, scope, kind, target, via, table, device)
+        route_type = str(event.attributes.get("type", "unicast")) if kind == "route" else None
+        key = (event.provider_instance_id, scope, kind, target, via, table, device, route_type)
         if key in self.links:
             return
         evidence = [Support.of(event)]
