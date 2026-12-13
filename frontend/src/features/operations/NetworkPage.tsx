@@ -1,3 +1,4 @@
+import { Measured } from '../observability/Measured'
 import { useList } from './list'
 import { visible } from './visible'
 import { Composition } from './Composition'
@@ -23,6 +24,7 @@ export function Evidence({
   const path = '/network/devices/' + device
   return (
     <>
+      <Measured group="network" device={device} />
       <Pages
         title="Observation history"
         path={path + '/observations'}
@@ -333,6 +335,7 @@ export function NetworkPage() {
           )
         }}
       </Panel>
+      <Measured group="network" />
     </Refresh>
   )
 }

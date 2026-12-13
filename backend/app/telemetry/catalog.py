@@ -82,3 +82,53 @@ def weighted(rows):
                         )
                     ],
                 )
+
+
+pseudo = (
+    '{fstype!~"tmpfs|devtmpfs|proc|sysfs|cgroup2?|overlay|squashfs|debugfs|tracefs|'
+    'ramfs|nsfs|autofs|devpts|securityfs|fusectl|configfs|pstore|bpf|mqueue|hugetlbfs"}'
+)
+size = "node_filesystem_size_bytes" + pseudo
+free = "node_filesystem_free_bytes" + pseudo
+avail = "node_filesystem_avail_bytes" + pseudo
+files = "node_filesystem_files" + pseudo
+unused = "node_filesystem_files_free" + pseudo
+register(
+    "filesystems",
+    {
+        "filesystem": (f"100 * (1 - {avail} / {size})", "%"),
+        "fs_total": (size, "bytes"),
+        "fs_available": (avail, "bytes"),
+        "fs_used": (f"{size} - {free}", "bytes"),
+        "inode_used": (f"{files} - {unused}", "count"),
+        "inode_usage": (f"100 * (1 - {unused} / {files})", "%"),
+    },
+    ("device", "fstype", "mountpoint"),
+)
+register(
+    "disks",
+    {
+        "disk_read": ("rate(node_disk_read_bytes_total[5m])", "B/s"),
+        "disk_write": ("rate(node_disk_written_bytes_total[5m])", "B/s"),
+        "disk_busy": ("100 * rate(node_disk_io_time_seconds_total[5m])", "%"),
+    },
+    ("device",),
+)
+register(
+    "network",
+    {
+        **{
+            f"{short}_{key}": (f"rate(node_network_{direction}_{key}_total[5m])", unit)
+            for short, direction in [("rx", "receive"), ("tx", "transmit")]
+            for key, unit in [
+                ("bytes", "B/s"),
+                ("packets", "packets/s"),
+                ("errs", "events/s"),
+                ("drop", "packets/s"),
+            ]
+        },
+        "interface_speed": ("8 * node_network_speed_bytes", "bit/s"),
+        "interface_up": ("node_network_up", "state"),
+    },
+    ("device",),
+)

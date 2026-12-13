@@ -161,6 +161,9 @@ function Member({ row }: { row: RecordNode }) {
       <Health value={row.assessment} />
       <Resources row={row} />
       <Measured asset={row.asset_id} />
+      <Measured group="filesystems" asset={row.asset_id} only="filesystem" />
+      <Measured group="network" asset={row.asset_id} only="rx_bytes" />
+      <Measured group="network" asset={row.asset_id} only="tx_bytes" />
       <small>
         {row.pods.length} observed pod{' '}
         {row.pods.length === 1 ? 'assignment' : 'assignments'}
@@ -264,6 +267,7 @@ function NodeRow({ row: r }: { row: RecordNode }) {
           <Measured asset={r.asset_id} only="memory" />
         </td>
         <td data-column="Storage">
+          <Measured group="filesystems" asset={r.asset_id} only="filesystem" />
           {amount('ephemeral-storage', r.capacity['ephemeral-storage'])}
         </td>
         <td data-column="GPU">
@@ -592,6 +596,9 @@ export function Compute() {
         }
       </Panel>
       <Measured />
+      <Measured group="filesystems" />
+      <Measured group="disks" />
+      <Measured group="network" />
     </Refresh>
   )
 }
