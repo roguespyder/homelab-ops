@@ -340,3 +340,26 @@ def test_topology(client):
     assert data["items"][0]["evidence"][0]["observation"] == str(event.id)
     key = client.get(path + "?kind=neighbor").json()["items"][0]["device"]
     assert client.get(BASE + "/network/devices/" + key).json()["addresses"] == ["fe80::1"]
+
+
+def test_paged_run_order_and_default_compatibility(client):
+    for _ in range(3):
+        assert wait(client, submit(client)) == "success"
+    original = client.get(RUNS).json()
+    assert len(original) == 3
+    for field in (
+        "provider",
+        "duration",
+        "observation_count",
+        "status",
+        "started_at",
+        "completed_at",
+    ):
+        query = f"{RUNS}?paged=true&sort={field}&search=success&direction=asc"
+        whole = client.get(query).json()
+        assert whole["total"] == 3
+        assert client.get(query + "&limit=1&offset=1").json()["items"] == whole["items"][1:2]
+        if field == "started_at":
+            assert whole["items"] == original[::-1]
+    assert client.get(RUNS + "?paged=true&search=failed").json() == {"items": [], "total": 0}
+    assert client.get(RUNS + "?sort=unknown").status_code == 422

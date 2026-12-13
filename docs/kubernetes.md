@@ -152,4 +152,4 @@ ambiguous targets. Container assessments inherit pod observation provenance.
 
 A pending claim with WaitForFirstConsumer and no observed pod consumer
 in a complete pod list remains unknown. Opposing binding references
-suppress the relationship. See [Block 3 operator acceptance](phase-07.md).
+suppress the relationship. See [Blocks 3 and 4 operator acceptance](phase-07.md).

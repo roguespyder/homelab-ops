@@ -450,3 +450,25 @@ nav a[aria-current] {
 .ops .composition { grid-template-columns: repeat(auto-fit,minmax(min(13rem,100%),1fr)); }
 .ops td .badge { white-space: nowrap; }
 .ops .distribution .legend { font-size: 0.8125rem; }
+.ops button.sort-heading {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  gap: 4px;
+}
+.ops th:has(.sort-heading) { padding-inline: var(--unit); }
+.ops .console-grid > article:only-child { grid-column: 1 / -1; }
+.ops .console-grid > article:only-child .grid-cols-2 {
+  grid-template-columns: repeat(auto-fit,minmax(min(12rem,100%),1fr));
+}
+@media (min-width: 740px) {
+  .ops .health-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (min-width: 1360px) {
+  .ops .health-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
+}
+@media (min-width: 901px) {
+  .ops td:has(.resource-toggle):first-child { min-width: 9rem; }
+  .ops td[data-column="Kind"] { overflow-wrap: normal; }
+  .ops td[data-column="Observed"] { min-width: 8rem; }
+}
+.ops td.detail-cell { contain: inline-size; }

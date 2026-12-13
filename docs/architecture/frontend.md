@@ -1,7 +1,7 @@
 # Operations dashboard
 
-React Router renders Overview, Assets, Network, Topology, Discovery and Run history in the
-existing Tailwind shell. Other integration pages remain placeholders.
+React Router renders Overview, Assets, Network, Compute, Workloads,
+Applications, Topology, Discovery and Run history in the Tailwind shell. Other integration pages remain placeholders.
 Mark future routes Planned and describe unavailable actions. Use local
 Lucide icons, navy surfaces, cyan actions, visible keyboard focus and text
 alongside status colors. Respect reduced motion. Reuse Heading, Panel,
@@ -18,16 +18,17 @@ IDs and scopes. Only full IDs belong in routes, keys and requests.
 
 Overview shows global [API](api.md) counts and up to five recent outcomes.
 Apply filters submits a name substring, type, status and global order.
-Inventory uses filtered totals and 10, 25 (default), 50 or 100 rows.
-Inventory views offer the same sizes and default to ten outside Assets. Evidence lists request five rows plus one lookahead. Concurrent changes can
-shift pages. Return to the first page if a refresh empties a later page.
+Primary lists show filtered totals and 10, 25, 50 or 100 rows. Assets
+defaults to 25 and other lists to ten. Topology caps relationships at eight.
+Evidence lists request five rows plus one lookahead. Concurrent changes
+can shift pages. Return to the first page if a refresh empties a later page.
 
 React Query keys reads by path and filters. Zod checks responses. The
 fetch client cancels obsolete reads and times out after five seconds.
 Overview and inventory share a read interval (off by default, 15, 30
 or 60 seconds). Each panel shows its last successful refresh. Hidden
-tabs pause intervals and errors require manual refresh. Only density, node layout, interval,
-row count and sidebar preferences use local storage. API connectivity
+tabs pause intervals and errors require manual refresh. Only density,
+node and topology layouts, interval, row count and sidebar preferences use local storage. API connectivity
 retains its separate ten-second check. Provider health remains manual.
 Schedules and in-flight timing are unavailable through the API.
 
@@ -71,18 +72,10 @@ show inventory-wide counts. Dual-stack candidates count in both families.
 The proxy permits topology and device detail GETs only. Application check
 results are independent of passive evidence and never start a check.
 
-Compute uses the authenticated cluster and node reads with ten nodes by default per
-page. Only explicit Discovery actions contact Kubernetes. Overview counts
+Compute uses the authenticated cluster and node reads with ten nodes
+per page by default. Only explicit Discovery actions contact Kubernetes. Overview counts
 verified objects including historical identities. Compute shows the latest
 snapshot for each instance. See [operator acceptance](../kubernetes.md).
-
-## Deferred until after Phase 07 Block 3
-
-Plan better horizontal space use, compact and expanded inventory views,
-resource bars with threshold colors, summary visualizations, sparklines,
-graphical infrastructure summaries and consistent icons and accents.
-Keep capacity, allocation and actual utilization distinct. Only display
-utilization with measured data from a future metrics integration.
 
 Overview separates verified asset history from the latest observed Kubernetes
 health counts. Follow counts into Compute, Workloads or Applications. Health

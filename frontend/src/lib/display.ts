@@ -1,5 +1,13 @@
 const names: Record<string, string> = {
   api: 'API',
+  gpu: 'GPU capacity',
+  cpu: 'CPU capacity',
+  'ephemeral-storage': 'Ephemeral storage',
+  last_seen: 'Last observed',
+  observed_at: 'Observed',
+  endpoint_readiness: 'Endpoint readiness',
+  requested_bytes: 'Requested capacity',
+  capacity_bytes: 'Provisioned capacity',
   ipv4: 'IPv4',
   ipv6: 'IPv6',
   mac_address: 'MAC address',
