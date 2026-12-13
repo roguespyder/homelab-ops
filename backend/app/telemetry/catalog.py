@@ -175,7 +175,27 @@ register(
         "http_status": ("probe_http_status_code", "code"),
         "certificate_expiry": ("probe_ssl_earliest_cert_expiry", "timestamp"),
         "dns": ("probe_dns_lookup_time_seconds", "s"),
-        "connect": ('probe_http_duration_seconds{phase="connect"}', "s"),
+        "http_duration": ("probe_http_duration_seconds", "s"),
     },
-    ("job", "target", "module"),
+    (
+        "instance",
+        "cluster",
+        "job",
+        "target",
+        "module",
+        "probe_module",
+        "endpoint",
+        "service",
+        "phase",
+        "protocol",
+        "ip_protocol",
+        "prober",
+    ),
+)
+
+# Preserve the previously supported single-metric history request.
+CATALOG["connect"] = Metric(
+    expression='probe_http_duration_seconds{phase="connect"}',
+    unit="s",
+    dimensions=CATALOG["http_duration"].dimensions,
 )

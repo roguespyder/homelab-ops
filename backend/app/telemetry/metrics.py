@@ -337,6 +337,17 @@ async def measure(client, key, duration, resolve, end=None):
                 )
             ),
         )
+        if metric in GROUPS["availability"] or metric == "connect":
+            # Inventory associations can be many-to-one. Never substitute
+            # the asset for any reviewed probe dimension.
+            raw = row.get("metric")
+            if not isinstance(raw, dict) or any(
+                (label in raw or config.mappings.get(label) in raw) and label not in values
+                for label in definition.dimensions + ("namespace",)
+            ):
+                partial = True
+                continue
+            identity = (metric, *sorted(values.items()))
         if not any(identity[1:]):
             partial = True
             continue
