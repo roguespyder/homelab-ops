@@ -1,0 +1,60 @@
+import pytest
+
+from app.discovery.providers.linux import address, identifier, ip_id
+from app.domain.assets import IdentifierType
+from app.domain.observations import AssetObservation
+from app.inventory.network import project
+from app.persistence.sqlite import SQLiteStore
+
+
+def sighting(ip="fe80::1", hardware="02:00:00:00:00:01", dev="test0", provider="neighbors"):
+    ids = [ip_id(address(ip), dev)]
+    if hardware:
+        ids.append(identifier(IdentifierType.MAC_ADDRESS, hardware, dev))
+    return AssetObservation(
+        provider_id=provider,
+        provider_instance_id="local",
+        identifiers=ids,
+        attributes={"states": ["STALE"]},
+    )
+
+
+@pytest.mark.asyncio
+async def test_replay(tmp_path):
+    path = tmp_path / "history.db"
+    db = SQLiteStore(path)
+    events = [
+        sighting(),
+        sighting(),
+        sighting("192.0.2.1"),
+        sighting(dev="test1"),
+        sighting(provider="routes"),
+    ]
+    await db.transact(lambda r: [r.append(e) for e in events])
+    await db.close()
+    db = SQLiteStore(path)
+    devices = await db.transact(project)
+    assert len(devices) == 2
+    device = next(d for d in devices if d.scope == "local/test0")
+    assert device.history == events[2::-1]
+    assert device.identity == "provisional"
+    assert device.addresses == {"fe80::1", "192.0.2.1"}
+    await db.transact(lambda r: r.append(sighting(hardware="02:00:00:00:00:02")))
+    assert sorted(d.identity for d in await db.transact(project)) == [
+        "ambiguous",
+        "ambiguous",
+        "provisional",
+    ]
+    assert await db.transact(lambda r: r.assets()) == []
+    await db.close()
+
+
+@pytest.mark.asyncio
+async def test_missing_link_is_separate():
+    db = SQLiteStore()
+    await db.transact(
+        lambda r: [r.append(sighting(hardware=None)), r.append(sighting(provider="interfaces"))]
+    )
+    devices = await db.transact(project)
+    assert len(devices) == 2 and all(d.ambiguous for d in devices)
+    await db.close()
