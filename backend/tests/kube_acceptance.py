@@ -46,3 +46,27 @@ for i in range(11):
         spec=dict(replicas=2),
         status=dict(replicas=2, readyReplicas=2, availableReplicas=1),
     )
+
+
+def owner(kind, meta):
+    return dict(kind=kind, name=meta["name"], uid=meta["uid"], controller=True)
+
+
+rs = resource("ReplicaSet", "site-rs", spec=dict(replicas=2))
+rs["ownerReferences"] = [owner("Deployment", deployment)]
+pod = resource(
+    "Pod",
+    "web-pod",
+    spec=dict(
+        nodeName="worker-00",
+        containers=[
+            dict(name="web", image="example/web:v1", resources=dict(requests=dict(cpu="200m")))
+        ],
+    ),
+    status=dict(
+        phase="Running",
+        conditions=[dict(type="Ready", status="True")],
+        containerStatuses=[dict(name="web", ready=True, restartCount=0, state=dict(running={}))],
+    ),
+)
+pod["ownerReferences"] = [owner("ReplicaSet", rs)]

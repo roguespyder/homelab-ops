@@ -77,7 +77,7 @@ class Kubernetes:
             name=f"Kubernetes · {config.name}",
             description="Reads Kubernetes cluster inventory.",
             version="1",
-            capabilities={"clusters", "compute_nodes", "workloads"},
+            capabilities={"clusters", "compute_nodes", "workloads", "containers"},
             discovery_modes={"api"},
             requires_credentials=True,
         )

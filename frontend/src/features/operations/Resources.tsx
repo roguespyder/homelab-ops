@@ -32,6 +32,8 @@ const schema = z.object({
   namespaces: str.array(),
 })
 function summary({ facts: f }: z.infer<typeof row>) {
+  if (Array.isArray(f.containers))
+    return f.containers.length + ' containers · Ready ' + f.readiness
   if ('desired' in f)
     return ['desired', 'current', 'available', 'ready']
       .map((k) => f[k] ?? '—')
@@ -168,6 +170,10 @@ export function Workloads() {
               <button className="primary">Apply filters</button>
             </form>
             <p>Replicas · desired / current / available / ready</p>
+            <small>
+              Container requests and limits use CPU cores, bytes and extended
+              units. Utilization is unavailable.
+            </small>
             {data.items.length ? (
               data.items.map((item) => (
                 <Evidence key={item.observation} item={item} />

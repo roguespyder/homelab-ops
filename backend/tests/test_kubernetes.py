@@ -321,3 +321,54 @@ def test_resource_bounds(tmp_path, monkeypatch):
             "truncated",
         )
         assert sum("continue=a%2Fb" in p for p in calls) == 9
+
+
+def test_pod_slots(tmp_path, monkeypatch):
+    settings, data = fixture(tmp_path, monkeypatch)
+    data["/api/v1/nodes?limit=50"]["items"] = [synthetic_node()]
+    definition = dict(
+        name="app",
+        image="example/web:v1",
+        env=[dict(value="private")],
+        args=["private"],
+        resources=dict(
+            requests={"cpu": "100m", "example.invalid/card": "2"}, limits={"memory": "1Gi"}
+        ),
+    )
+    add(
+        data,
+        "Pod",
+        "site",
+        spec=dict(
+            nodeName="worker",
+            containers=[definition],
+            initContainers=[dict(name="init", command=["private"])],
+            ephemeralContainers=[dict(name="debug")],
+        ),
+        status=dict(
+            phase="Running",
+            conditions=[dict(type="Ready", status="True", message="private")],
+            containerStatuses=[
+                dict(
+                    name="app",
+                    ready=True,
+                    restartCount=2,
+                    state=dict(running={}),
+                    containerID="containerd://" + "a" * 64,
+                )
+            ],
+        ),
+    )
+    with TestClient(create_app(settings)) as client:
+        assert discover(client)["status"] == "success"
+        row = resources(client)["items"][0]
+        assert "private" not in str(row)
+        regular, init, debug = row["facts"]["containers"]
+        assert regular["runtime"]["identifier"] == "containerd://" + "a" * 12
+        assert regular["runtime"]["restarts"] == 2
+        assert regular["spec"]["requests"] == {"cpu": "0.100", "example.invalid/card": "2"}
+        assert regular["spec"]["limits"]["memory"] == "1073741824"
+        assert init["runtime"] is None and debug["role"] == "ephemeral"
+        node = client.get(nodes_url, headers=headers).json()["items"][0]
+        assert row["links"][0]["asset_id"] == node["asset_id"]
+        assert node["pods"][0]["asset_id"] == row["asset_id"]
