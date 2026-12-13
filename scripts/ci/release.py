@@ -67,13 +67,24 @@ def inspect(layout, sha, version):
     ):
         raise ValueError("Invalid image labels")
     for entry in manifests:
+        print(
+            "OCI reference",
+            entry.get("annotations", {}).get("vnd.docker.reference.digest"),
+            image["digest"],
+        )
         if (
             entry.get("annotations", {}).get("vnd.docker.reference.digest")
             == image["digest"]
         ):
             for layer in blob(entry)["layers"]:
+                print("OCI evidence", layer["mediaType"])
                 if layer.get("mediaType") == "application/vnd.in-toto+json":
                     statement = blob(layer)
+                    print(
+                        "Subject",
+                        statement["predicateType"],
+                        [s["digest"] for s in statement["subject"]],
+                    )
                     if statement["predicateType"].startswith(
                         "https://slsa.dev/provenance/"
                     ) and any(
@@ -95,6 +106,8 @@ def build(root, repo, sha, version):
                 "--platform",
                 "linux/amd64",
                 "--provenance=mode=min",
+                "--tag",
+                f"ghcr.io/{repo.lower()}-{service}:sha-{sha}",
                 "--label",
                 "org.opencontainers.image.source=https://github.com/" + repo,
                 "--label",
