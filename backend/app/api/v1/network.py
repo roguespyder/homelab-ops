@@ -256,3 +256,27 @@ async def topology(
         )
 
     return await read(service, select)
+
+
+@router.get("/network/management")
+async def managed(request: Request):
+    return request.app.state.management.inventory()
+
+
+@router.post("/network/management/{key}/refresh")
+async def refresh_management(key: str, request: Request):
+    from fastapi import HTTPException
+
+    if (
+        request.query_params
+        or request.headers.get("content-length", "0") != "0"
+        or "transfer-encoding" in request.headers
+    ):
+        raise HTTPException(422, "No overrides allowed")
+    manager = request.app.state.management
+    if key not in manager.devices:
+        raise HTTPException(404, "Unknown device")
+    try:
+        return await manager.refresh(key)
+    except RuntimeError:
+        raise HTTPException(409, "Busy") from None

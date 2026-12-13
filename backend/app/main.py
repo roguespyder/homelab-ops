@@ -13,6 +13,7 @@ from app.discovery.providers.demo import DemoProvider
 from app.discovery.providers.interfaces import Interfaces
 from app.discovery.providers.kube_auth import connections
 from app.discovery.providers.kubernetes import Kubernetes
+from app.discovery.providers.management import Management
 from app.discovery.providers.neighbors import Neighbors
 from app.discovery.providers.routes import Routes
 from app.discovery.registry import DiscoveryProviderRegistry
@@ -73,6 +74,7 @@ def create_app(
         if not 0 < yellow < orange < red <= 100:
             raise ValueError("Invalid utilization thresholds")
         application.state.monitor = Monitor(settings)
+        application.state.management = Management(settings)
         application.state.telemetry = sources(settings)
         application.state.telemetry_cache = Cache()
         service = service_factory() if service_factory else configured_service(settings)
