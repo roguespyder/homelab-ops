@@ -257,3 +257,18 @@ confidence 0.4 and scoped operator records 0.8. All matches are candidates
 including historical addresses and conflicts. Observation identifiers
 retain their own confidence and latest provenance per name and source.
 Names never verify identity.
+
+### Offline vendor hints
+
+Set `OPS_IEEE_FILE` to a private UTF-8 CSV outside Git. Obtain authorized
+MA-L, MA-M and MA-S exports manually from the IEEE Registration Authority.
+Observe IEEE's applicable terms for use and redistribution. No allocation
+data or license to redistribute it is included here. Combine exports
+under one header retaining Registry, Assignment and Organization Name.
+Assignment is 6, 7 or 9 hexadecimal digits respectively without separators.
+Preserve leading zeros. Replace the file and restart to update.
+
+Only globally administered unicast MACs get longest-prefix hints. Private
+or conflicting assignments remain unknown. The assignee need not be the
+device manufacturer. Local administration says nothing about randomization.
+No download, external lookup, demo enrichment or identity match occurs.
