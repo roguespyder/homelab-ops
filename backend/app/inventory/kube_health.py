@@ -95,9 +95,19 @@ def endpoints(items):
 
 def resource(a, slices, coverage):
     kind, phase = a["kind"], a["health"]
-    if phase in ("Failed", "Lost"):
+    if (kind, phase) in {
+        ("Job", "Failed"),
+        ("Pod", "Failed"),
+        ("PersistentVolume", "Failed"),
+        ("PersistentVolumeClaim", "Lost"),
+    }:
         return "unhealthy", f"{kind} {phase}"
-    if phase in ("Succeeded", "Complete", "Suspended"):
+    if (kind, phase) in {
+        ("Pod", "Succeeded"),
+        ("Job", "Complete"),
+        ("Job", "Suspended"),
+        ("CronJob", "Suspended"),
+    }:
         return "healthy", f"{kind} {phase}"
     if a.get("terminating"):
         return "unknown", "Deletion in progress"
@@ -105,10 +115,15 @@ def resource(a, slices, coverage):
         conditions = a["conditions"]
         if conditions.get("PodScheduled") == "False":
             return "unhealthy", "PodScheduled is false"
+        degraded = None
         for slot in a["containers"]:
             status, reason = container(slot, phase)
             if slot["role"] != "ephemeral" and status == "unhealthy":
                 return status, f"{slot['name']} — {reason}"
+            if slot["role"] == "regular" and status == "degraded":
+                degraded = f"{slot['name']} — {reason}"
+        if degraded:
+            return "degraded", degraded
         if phase == "Pending" or "False" in conditions.values():
             return "degraded", f"{phase}, Ready {a['readiness']}"
         if phase == "Running" and a["readiness"] == "True":
@@ -142,8 +157,8 @@ def resource(a, slices, coverage):
             return "unknown", "External name has no local readiness"
         if coverage.get("EndpointSlice") != "complete":
             return "unknown", "Incomplete EndpointSlice collection"
-        if not slices and a.get("selector"):
-            return "degraded", "No matching EndpointSlice observed"
+        if a.get("selector") and not any(s["endpoints"] for s in slices):
+            return "degraded", "No matching endpoints observed"
         return endpoints([e for s in slices for e in s["endpoints"]])
     elif kind == "PersistentVolumeClaim" and phase == "Pending":
         return "degraded", "Claim unbound, possibly awaiting a consumer"
@@ -166,12 +181,15 @@ def resource(a, slices, coverage):
 def evaluate(row, slices, coverage):
     if not row["asset_id"]:
         return "unknown", "Resource identity unresolved"
+    if row["waiting_for_consumer"]:
+        return "unknown", "Delayed binding, no consumer pod observed"
     missing = [ref for ref in row["unresolved"] if ref["kind"] != "Namespace"]
     status, reason = resource(row["facts"], slices, coverage)
     if (
         missing
         and status not in ("unhealthy", "degraded")
         and row["health"] not in ("Complete", "Succeeded", "Suspended")
+        and row["facts"].get("desired") != 0
     ):
         ref = missing[0]
         status = "degraded" if ref["complete"] else "unknown"

@@ -129,3 +129,17 @@ resource(
     spec=dict(storageClassName="standard", capacity=dict(storage="2Gi"), claimRef=claim),
     status=dict(phase="Bound"),
 )
+
+# Exercise paging and large reverse namespace relationships without external I/O.
+for page in range(5):
+    path = PATHS["Job"] + "?limit=50" + (f"&continue={page}" if page else "")
+    responses[path] = {
+        "items": [
+            dict(
+                metadata=dict(name=f"batch-{i:03}", namespace="team", uid=str(uuid4())),
+                status=dict(conditions=[dict(type="Complete", status="True")]),
+            )
+            for i in range(page * 50, (page + 1) * 50)
+        ],
+        "metadata": {"continue": str(page + 1) if page < 4 else ""},
+    }

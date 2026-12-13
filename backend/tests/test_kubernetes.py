@@ -563,3 +563,254 @@ def test_schedules_and_batch_status(tmp_path, monkeypatch):
         assert rows["Job"]["health"] == "Complete"
         assert rows["StatefulSet"]["health"] == "Reconciling"
         assert "private" not in str(rows)
+
+
+def test_snapshot_health_and_missing_identity(tmp_path, monkeypatch):
+    settings, data = fixture(tmp_path, monkeypatch)
+    data["/api/v1/nodes?limit=50"]["items"] = [synthetic_node()]
+    service = add(data, "Service", "site", spec=dict(selector={"app": "site"}))
+    slice_item = add(data, "EndpointSlice", "site-1", endpoints=[dict(conditions=dict(ready=True))])
+    slice_item["metadata"].update(
+        labels={"kubernetes.io/service-name": "site"},
+        ownerReferences=[dict(kind="Service", name="site", uid=service["metadata"]["uid"])],
+    )
+    path = PATHS["EndpointSlice"] + "?limit=50"
+
+    def status():
+        return resources(client, "?kind=Service")["items"][0]["assessment"]["status"]
+
+    with TestClient(create_app(settings)) as client:
+        assert discover(client)["status"] == "success"
+        assert status() == "healthy"
+        summary = client.get("/api/v1/inventory/summary", headers=headers).json()["kubernetes"]
+        assert summary["clusters"] == summary["nodes"] == {"healthy": 1}
+        assert summary["applications"] == {"healthy": 2}
+        row = resources(client, "?kind=EndpointSlice")["items"][0]
+        edge = row["links"][0]
+        assert edge["basis"] == "uid" and edge["run"] == row["run"]
+        assert (
+            resources(client, "?kind=Service")["items"][0]["incoming"][0]["observation"]
+            == row["observation"]
+        )
+        previous = data.pop(path)
+        assert discover(client)["status"] == "partial"
+        assert status() == "unknown"
+        assert client.get(url, headers=headers).json()[0]["assessment"]["status"] == "degraded"
+        assert resources(client, "?asset_id=" + row["asset_id"])["total"] == 0
+        old = "/api/v1/inventory/assets/" + row["asset_id"]
+        assert client.get(old, headers=headers).json()["kubernetes"]
+        assert (
+            client.get(old + "/observations", headers=headers).json()[0]["id"] == row["observation"]
+        )
+        data[path] = {"items": []}
+        assert discover(client)["status"] == "success"
+        assert status() == "degraded"
+        data[path] = previous
+        service["metadata"]["uid"] = str(uuid4())
+        discover(client)
+        assert status() == "degraded"
+        restored = resources(client, "?kind=EndpointSlice")["items"][0]
+        assert restored["asset_id"] == row["asset_id"]
+        assert not restored["links"] and restored["unresolved"][0]["complete"]
+    with TestClient(create_app(settings)) as client:
+        assert status() == "degraded"
+        assert len(client.get(old + "/observations", headers=headers).json()) == 2
+
+
+def test_scoped_health_filters_and_provenance(tmp_path, monkeypatch):
+    settings, data = fixture(tmp_path, monkeypatch)
+    settings.kubernetes_file.write_text(
+        json.dumps([dict(id=k, name=k, mode="in-cluster") for k in ("first", "second")])
+    )
+    item = add(
+        data,
+        "Pod",
+        "site",
+        status=dict(phase="Running", conditions=[dict(type="Ready", status="True")]),
+    )
+    item["metadata"]["labels"] = {"app": "site"}
+    add(data, "Service", "site", spec=dict(selector={"app": "site"}))
+    with TestClient(create_app(settings)) as client:
+        for path in (nodes_url, resource_url, url):
+            assert client.get(path, headers={"Authorization": "Bearer wrong"}).status_code == 401
+        for query in ("?limit=101", "?offset=-1", "?status=ready", "?asset_id=bad"):
+            assert client.get(resource_url + query, headers=headers).status_code == 422
+        service = client.app.state.discovery
+        discover(client)
+        item["status"]["conditions"].append(dict(type="Ready", status="False"))
+        run = client.portal.call(service.request, ("kubernetes", "second"))
+        client.portal.call(service.wait, run)
+        page = resources(client, "?kind=Pod&status=unknown&namespace=team")
+        assert page["counts"] == {"healthy": 1, "unknown": 1}
+        assert page["total"] == 1 and page["items"][0]["instance"] == "second"
+        for instance in ("first", "second"):
+            pod, svc = resources(client, "?instance=" + instance + "&sort=kind")["items"]
+            edge = svc["links"][0]
+            assert edge["basis"] == "inferred"
+            assert edge["asset_id"] == pod["asset_id"]
+            assert edge["observation"] == pod["observation"]
+            assert edge["run"] == pod["run"] == svc["run"]
+            assert edge["instance"] == instance
+
+
+def test_container_lifecycle_and_conflicts(tmp_path, monkeypatch):
+    settings, data = fixture(tmp_path, monkeypatch)
+    runtime = dict(
+        name="main",
+        state=dict(waiting=dict(reason="CrashLoopBackOff", message="private")),
+        restartCount=3,
+        ready=False,
+    )
+    pod = add(
+        data,
+        "Pod",
+        "sample",
+        spec=dict(containers=[dict(name="main")]),
+        status=dict(
+            phase="Running",
+            conditions=[dict(type="Ready", status="True")],
+            containerStatuses=[runtime],
+        ),
+    )
+    add(
+        data,
+        "Job",
+        "conflict",
+        status=dict(conditions=[dict(type=k, status="True") for k in ("Failed", "Complete")]),
+    )
+    with TestClient(create_app(settings)) as client:
+        for expected in ("unhealthy", "degraded", "healthy"):
+            discover(client)
+            row = resources(client, "?kind=Pod")["items"][0]
+            assert "private" not in str(row)
+            assert row["assessment"]["status"] == expected
+            assert row["facts"]["containers"][0]["assessment"]["status"] == expected
+            if expected == "unhealthy":
+                runtime.update(state=dict(running={}), ready=True)
+            else:
+                runtime.update(state=dict(terminated=dict(exitCode=0)), ready=False)
+                pod["status"]["phase"] = "Succeeded"
+        assert resources(client, "?kind=Job")["counts"] == {"unknown": 1}
+
+
+def test_large_snapshot_paging_and_cache(tmp_path, monkeypatch):
+    from time import perf_counter
+
+    from app.persistence import sqlite
+
+    settings, data = fixture(tmp_path, monkeypatch)
+    for kind in ("Deployment", "StatefulSet"):
+        for page in range(10):
+            key = PATHS[kind] + "?limit=50" + (f"&continue={page}" if page else "")
+            data[key] = {
+                "items": [
+                    dict(
+                        metadata=dict(name=f"site-{i:04}", namespace="team", uid=str(uuid4())),
+                        spec=dict(replicas=2),
+                        status=dict(replicas=2, readyReplicas=i % 2 + 1),
+                    )
+                    for i in range(page * 50, (page + 1) * 50)
+                ],
+                "metadata": {"continue": str(page + 1) if page < 9 else ""},
+            }
+    calls = 0
+    history = sqlite._Session.compute_history
+
+    def counted(repo):
+        nonlocal calls
+        calls += 1
+        return history(repo)
+
+    monkeypatch.setattr(sqlite._Session, "compute_history", counted)
+    with TestClient(create_app(settings)) as client:
+        assert discover(client)["status"] == "success"
+        start = perf_counter()
+        page = resources(client, "?limit=10&offset=990")
+        cold = perf_counter() - start
+        assert page["total"] == 1000 and len(page["items"]) == 10
+        assert page["counts"] == {"healthy": 500, "degraded": 500}
+        start = perf_counter()
+        for i in range(20):
+            page = resources(
+                client,
+                f"?limit=10&offset={10 * i}&status=degraded&direction=desc"
+                "&kind=Deployment&search=site-",
+            )
+            assert page["total"] == 250
+            assert page["items"][0]["name"] == f"site-{498 - 20 * i:04}"
+        print(
+            f"1000 resources, cold {cold * 1000:.1f} ms, "
+            f"warm filtered mean {(perf_counter() - start) * 50:.1f} ms"
+        )
+        assert calls == 1
+
+
+def test_delayed_binding_and_opposing_volume_references(tmp_path, monkeypatch):
+    settings, data = fixture(tmp_path, monkeypatch)
+    add(
+        data,
+        "StorageClass",
+        "local",
+        provisioner="example.invalid/local",
+        volumeBindingMode="WaitForFirstConsumer",
+    )
+    claim = add(
+        data,
+        "PersistentVolumeClaim",
+        "files",
+        spec=dict(storageClassName="local"),
+        status=dict(phase="Pending"),
+    )
+    with TestClient(create_app(settings)) as client:
+        discover(client)
+
+        def pvc():
+            return resources(client, "?kind=PersistentVolumeClaim")["items"][0]
+
+        assert pvc()["assessment"]["status"] == "unknown"
+        add(
+            data,
+            "Pod",
+            "one",
+            spec=dict(volumes=[dict(persistentVolumeClaim=dict(claimName="files"))]),
+        )
+        discover(client)
+        assert pvc()["assessment"]["status"] == "degraded"
+        claim["spec"]["volumeName"] = "other"
+        claim["status"]["phase"] = "Bound"
+        add(
+            data,
+            "PersistentVolume",
+            "disk",
+            spec=dict(claimRef=claim["metadata"]),
+            status=dict(phase="Bound"),
+        )
+        discover(client)
+        volume = resources(client, "?kind=PersistentVolume")["items"][0]
+        assert volume["assessment"]["status"] == "degraded"
+        assert not volume["links"] and pvc()["incoming"]
+        assert all(link["kind"] != "PersistentVolume" for link in pvc()["incoming"])
+
+
+def test_cached_health_ages_on_read(tmp_path, monkeypatch):
+    from datetime import timedelta
+
+    from app.inventory import kube_health
+
+    settings, data = fixture(tmp_path, monkeypatch)
+    data["/api/v1/nodes?limit=50"]["items"] = [synthetic_node()]
+    add(data, "Job", "ok", status=dict(conditions=[dict(type="Complete", status="True")]))
+    with TestClient(create_app(settings)) as client:
+        discover(client)
+        row = resources(client)["items"][0]
+        assert row["assessment"]["status"] == "healthy"
+        assert client.get(nodes_url + "?status=healthy", headers=headers).json()["total"] == 1
+        monkeypatch.setattr(kube_health, "FRESHNESS", timedelta(0))
+        stale = resources(client, "?status=stale")["items"][0]
+        assert stale["observation"] == row["observation"]
+        assert "Job Complete" in stale["assessment"]["reason"]
+        assert client.get(nodes_url + "?status=healthy", headers=headers).json()["total"] == 0
+        assert client.get(url, headers=headers).json()[0]["assessment"]["status"] == "stale"
+        assert client.get("/api/v1/inventory/summary", headers=headers).json()["kubernetes"][
+            "workloads"
+        ] == {"stale": 1}

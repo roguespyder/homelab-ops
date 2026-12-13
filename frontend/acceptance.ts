@@ -431,6 +431,7 @@ asyncio.run(seed())
       )
       stop = await start(true)
       await page.goto(base + '/discovery')
+      await expect(page.getByText(/Reads Kubernetes nodes/)).toBeVisible()
       await page.getByText('Start discovery').click()
       await expect(
         page.getByRole('heading', { name: 'Terminal result' }),
@@ -455,6 +456,40 @@ asyncio.run(seed())
       await expect(page.getByText('example.invalid/gpu')).toBeVisible()
       await expect(page.getByText('8 GiB / 7 GiB')).toBeVisible()
       await page.getByRole('button', { name: 'Refresh Nodes' }).click()
+      await page.getByRole('link', { name: 'worker-00', exact: true }).click()
+      await expect(page.getByText('Node Ready is false')).toBeVisible()
+      await expect(page.getByText(/Generic asset availability/)).toBeVisible()
+      await page.getByText('Node details and evidence').click()
+      await page.getByRole('link', { name: 'Member of Synthetic' }).click()
+      await expect(
+        page.getByRole('heading', { name: 'Kubernetes cluster snapshot' }),
+      ).toBeVisible()
+      await layout()
+      await page.goto(base + '/')
+      await expect(
+        page.getByRole('heading', { name: /Kubernetes health/ }),
+      ).toBeVisible()
+      await layout()
+      await page.getByRole('link', { name: '11 degraded' }).click()
+      await expect(page.getByLabel('Health assessment')).toHaveValue('degraded')
+      await expect(page.getByText('11 matching', { exact: true })).toBeVisible()
+      await page.getByText(/▸ site-00/).click()
+      await expect(
+        page.getByText('1 of 2 replicas available').first(),
+      ).toBeVisible()
+      await layout()
+      await page.goto(base + '/workloads?kind=Job&status=healthy')
+      await expect(
+        page.getByText('250 matching', { exact: true }),
+      ).toBeVisible()
+      await page.getByRole('button', { name: 'Next', exact: true }).click()
+      await page.getByText('▸ batch-010', { exact: true }).click()
+      await expect(page.getByText('Job Complete').first()).toBeVisible()
+      await page
+        .getByRole('button', { name: 'Refresh Kubernetes resources' })
+        .click()
+      await expect(page.getByText('Page 2', { exact: true })).toBeVisible()
+      await layout()
       await page.goto(base + '/workloads')
       await page.getByLabel('Kind', { exact: true }).selectOption('Deployment')
       await page.getByLabel('Namespace', { exact: true }).selectOption('team')
@@ -472,7 +507,12 @@ asyncio.run(seed())
       await expect(
         page.getByText(/owner UID · ReplicaSet site-rs/),
       ).toBeVisible()
-      await expect(page.locator('.panel').getByText(/example\/web:v1/).first()).toBeVisible()
+      await expect(
+        page
+          .locator('.panel')
+          .getByText(/example\/web:v1/)
+          .first(),
+      ).toBeVisible()
       await page
         .getByLabel('Kind', { exact: true })
         .selectOption('PersistentVolumeClaim')
@@ -498,9 +538,47 @@ asyncio.run(seed())
         await expect(page.getByText(evidence, { exact: true })).toBeVisible()
       }
       await layout()
+      await page
+        .getByRole('link', {
+          name: 'inferred selector · Pod web-pod',
+          exact: true,
+        })
+        .click()
+      await expect(
+        page.getByRole('heading', { name: 'Kubernetes resource snapshot' }),
+      ).toBeVisible()
+      await expect(page.getByText('Running and ready')).toBeVisible()
+      await expect(page.getByText('Regular container · web')).toBeVisible()
+      await page.locator('details[open] details summary').first().click()
+      await expect(page.getByText(/^Observation · /).first()).toBeVisible()
+      await layout()
+      await page
+        .getByRole('link', {
+          name: 'owner UID · ReplicaSet site-rs',
+          exact: true,
+        })
+        .click()
+      await expect(
+        page.getByRole('link', { name: 'owner UID · Deployment site-10' }),
+      ).toBeVisible()
+      await page
+        .getByRole('link', { name: 'Discovery run', exact: true })
+        .click()
+      await expect(
+        page.getByRole('heading', { name: 'Terminal result' }),
+      ).toBeVisible()
+      const kubeBefore = await get('inventory/summary')
+      await stop()
+      stop = await start(true)
+      await page.goto(base + '/applications?status=healthy')
+      await expect(page.getByText('2 matching', { exact: true })).toBeVisible()
+      expect((await get('inventory/summary')).kubernetes).toEqual(
+        kubeBefore.kubernetes,
+      )
+      await layout()
       expect(leaked).toBe(false)
       t.diagnostic(
-        'Two demo runs, six stable identities, twelve observations, restart and 11 synthetic Kubernetes nodes with workloads, applications and storage',
+        'Two demo runs, six stable identities, twelve observations, restart and 11 synthetic Kubernetes nodes, 250 completed Jobs, scoped relationships and persisted health',
       )
     } finally {
       await browser.close()
