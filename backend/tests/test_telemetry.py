@@ -1,6 +1,7 @@
 import asyncio
 import json
 import ssl
+from datetime import UTC, datetime
 
 import httpx2
 import pytest
@@ -180,6 +181,7 @@ def test_scoped_resolution(clients):
 
     def obj(instance, kind, uid):
         return Row(
+            observed_at=datetime.now(UTC),
             provider_instance_id=instance,
             asset_type=kind,
             asset_id=uid,
@@ -460,6 +462,12 @@ def test_integrated_reads(tmp_path, monkeypatch):
 
     monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", handle)
     with TestClient(app, headers=headers) as api:
+        from tests.test_operations import submit, wait
+
+        assert wait(api, submit(api)) == "success"
+        assets = "/api/v1/inventory/assets"
+        before = api.get(assets)
+        assert before.status_code == 200 and len(before.json()) == 1
         path = "/api/v1/telemetry/measurements?metric=compute"
         a, b = api.get(path).json()["sources"]
         assert a["items"][0]["points"][0]["value"] == 0
@@ -468,6 +476,7 @@ def test_integrated_reads(tmp_path, monkeypatch):
         assert api.get(path).status_code == 200 and len(calls) == 2
         assert api.get("/api/v1/telemetry/alerts").json()["sources"][0]["id"] == "alerts"
         assert calls[-1] == "/api/v2/alerts"
+        assert api.get(assets).json() == before.json()
 
 
 def test_aggregate_history_gaps():
@@ -488,3 +497,94 @@ def test_aggregate_history_gaps():
     history = rollup_history([cpu, cores], cluster=True)
     assert [p.timestamp for p in history[0].points] == [1, 3]
     assert len(rollup_history([row("working_set", [(1, 0), (2, 8)])])) == 2
+
+
+@pytest.mark.asyncio
+async def test_exporter_snapshot(clients, monkeypatch):
+    from datetime import timedelta
+    from types import SimpleNamespace
+
+    from app.telemetry.catalog import weighted
+    from app.telemetry.metrics import index, measure
+
+    now = datetime.now(UTC)
+
+    def obs(asset_type, name, **fields):
+        return SimpleNamespace(
+            provider_instance_id="scope",
+            asset_type=asset_type,
+            name=name,
+            asset_id=name,
+            discovery_run_id=1,
+            observed_at=now,
+            attributes=dict(cluster_uid="cluster", **fields),
+        )
+
+    history = [
+        obs("cluster", "root"),
+        obs("compute_node", "worker", node_uid="id"),
+        obs(
+            "resource",
+            "collector",
+            kind="Pod",
+            namespace="system",
+            uid="pod-id",
+            node="worker",
+            created=(now - timedelta(seconds=5)).isoformat(),
+        ),
+    ]
+    repo = SimpleNamespace(compute_history=lambda: history)
+    client = clients["a"]
+    client.config.cluster_instance = "scope"
+    client.config.cluster_uid = "cluster"
+    client.config.mappings = {"nodename": "host_alias"}
+    resolve = index(repo, client.config)
+    calls = []
+    base = dict(instance="fixture:9100", job="sample", pod="collector")
+    info = [dict(base, host_alias="worker")]
+    extra = {}
+
+    async def query(expr, end, duration):
+        if expr == "node_uname_info":
+            calls.append(expr)
+            return [{"metric": v, "value": [end, 1]} for v in info], False
+        return [{"metric": dict(base, device="dev", **extra), "value": [end, 4]}], False
+
+    monkeypatch.setattr(client, "query", query)
+
+    async def read(metric):
+        rows, _ = await measure(client, metric, 0, resolve)
+        return rows[0]
+
+    rows = await asyncio.gather(
+        *(read(k) for k in ["cpu", "logical", "filesystem", "disk_busy", "rx_bytes"])
+    )
+    assert len(calls) == 1
+    assert all(
+        r.match.asset == "worker" and r.match.evidence == "snapshot name candidate" for r in rows
+    )
+    assert (
+        rows[0].labels["scrape_pod"] == "collector"
+        and rows[0].labels["instance"] == base["instance"]
+    )
+    assert next(weighted(rows)).points[0].value == 4
+    for bad in [
+        info[0],
+        dict(base, host_alias="other"),
+        dict(base, pod="old", host_alias="worker"),
+    ]:
+        info.append(bad)
+        client.uname_cache.values.clear()
+        assert not (await read("cpu")).match.asset
+        info.pop()
+    extra.update(Hostname="worker", UUID="unit", GPU_I_ID="1")
+    assert (await read("gpu_usage")).match.asset == "worker"
+    extra.update(node="different")
+    assert not (await read("gpu_usage")).match.asset
+    extra.clear()
+    extra.update(exporter_pod="collector", exporter_namespace="system", exporter_pod_uid="pod-id")
+    assert (await read("gpu_usage")).match.asset == "worker"
+    extra.update(exporter_pod_uid="old")
+    assert not (await read("gpu_usage")).match.asset
+    history[0].observed_at -= timedelta(hours=2)
+    assert not index(repo, client.config)({"node": "worker"}).asset
