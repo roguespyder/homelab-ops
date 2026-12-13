@@ -1,3 +1,4 @@
+import { Measured } from '../observability/Measured'
 import { Strip } from '../../components/ui/Indicators'
 import { useList } from './list'
 import {
@@ -159,6 +160,7 @@ function Member({ row }: { row: RecordNode }) {
       </div>
       <Health value={row.assessment} />
       <Resources row={row} />
+      <Measured asset={row.asset_id} />
       <small>
         {row.pods.length} observed pod{' '}
         {row.pods.length === 1 ? 'assignment' : 'assignments'}
@@ -253,8 +255,14 @@ function NodeRow({ row: r }: { row: RecordNode }) {
           <Badge value={r.assessment?.status ?? r.readiness} />
         </td>
         <td data-column="Role">{r.roles.join(', ') || '—'}</td>
-        <td data-column="CPU">{amount('cpu', r.capacity.cpu)}</td>
-        <td data-column="Memory">{amount('memory', r.capacity.memory)}</td>
+        <td data-column="CPU">
+          {amount('cpu', r.capacity.cpu)}
+          <Measured asset={r.asset_id} only="cpu" />
+        </td>
+        <td data-column="Memory">
+          {amount('memory', r.capacity.memory)}
+          <Measured asset={r.asset_id} only="memory" />
+        </td>
         <td data-column="Storage">
           {amount('ephemeral-storage', r.capacity['ephemeral-storage'])}
         </td>
@@ -583,6 +591,7 @@ export function Compute() {
           )
         }
       </Panel>
+      <Measured />
     </Refresh>
   )
 }

@@ -51,3 +51,13 @@ map standard labels to reviewed public aliases, for example
 map exact instance labels to existing verified asset UUIDs and passive
 device keys respectively. Review mappings after recreation. Never map
 private labels. Associations do not reconcile or persist observations.
+
+## Compute
+
+08C merged in #85. 08D (#86) adds the compute batch and individual
+history keys cpu and memory. Next is 08E filesystem and interfaces.
+CPU is non-idle share from five-minute per-counter rates, multiplied by
+logical count for cores. Memory uses total minus MemAvailable. No fallback
+to MemFree. Cluster figures weight matching measured nodes by cores or
+physical bytes and report coverage per source. Inventory capacity and
+allocatable values remain distinct.

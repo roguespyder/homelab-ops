@@ -3,8 +3,9 @@ import asyncio
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.api.v1.operations import Service, authorize, read
+from app.telemetry.catalog import CATALOG, GROUPS, weighted
 from app.telemetry.client import Unavailable
-from app.telemetry.metrics import CATALOG, index, measure
+from app.telemetry.metrics import index, measure
 from app.telemetry.targets import targets
 
 router = APIRouter(prefix="/telemetry", dependencies=[Depends(authorize)])
@@ -16,7 +17,7 @@ async def telemetry(
 ):
     if (
         view not in ("status", "targets", "measurements")
-        or metric not in CATALOG
+        or (metric not in CATALOG and (metric not in GROUPS or duration))
         or duration not in (0, 900, 3600, 21600, 86400, 604800)
         or set(request.query_params) - ({"metric", "duration"} if view == "measurements" else set())
     ):
@@ -35,6 +36,8 @@ async def telemetry(
                 items = [dict(**row.model_dump(), match=resolve(row.labels)) for row in rows]
             else:
                 items, partial = await measure(client, metric, duration, resolve)
+                if metric == "compute":
+                    items.extend(list(weighted(items)))
             return dict(**base, items=items, state="partial" if partial else "available")
         except Unavailable:
             return dict(**base, items=[], state="unavailable")
