@@ -72,3 +72,59 @@ async def test_failure(clients, monkeypatch, mode):
     with pytest.raises(asyncio.CancelledError if mode == "cancel" else Unavailable) as exc:
         await task
     assert "synthetic" not in str(exc.value)
+
+
+@pytest.mark.asyncio
+async def test_targets(clients, monkeypatch):
+    from app.telemetry.targets import classify, targets
+
+    client = clients["b"]
+
+    async def read(operation, **params):
+        assert operation == "targets" and params == {"state": "any"}
+        return {
+            "data": {
+                "activeTargets": [
+                    None,
+                    {
+                        "health": "down",
+                        "lastError": "private",
+                        "labels": {
+                            "job": "custom",
+                            "app": "node-exporter",
+                            "instance": "https://u:p@host",
+                            "arbitrary": "private",
+                        },
+                        "lastScrapeDuration": 0,
+                        "scrapeInterval": "10s",
+                        "scrapeTimeout": "5s",
+                        "lastScrape": "2026-03-10T10:00:00Z",
+                    },
+                ],
+                "droppedTargets": [{"discoveredLabels": {"__address__": "fixture:123"}}],
+            }
+        }
+
+    monkeypatch.setattr(client, "read", read)
+    (active, dropped), partial = await targets(client)
+    assert partial and active.source == "b" and active.exporter == "Node Exporter"
+    assert active.seconds == 0 and active.last_scrape and active.interval == "10s"
+    assert active.error and "private" not in str(active) and "instance" not in active.labels
+    assert dropped.dropped and dropped.labels == {"instance": "fixture:123"}
+    assert (
+        len(
+            {
+                classify({"component": v})
+                for v in [
+                    "dcgm",
+                    "kubelet",
+                    "blackbox",
+                    "prometheus",
+                    "alertmanager",
+                    "kube-state-metrics",
+                    "x",
+                ]
+            }
+        )
+        == 7
+    )
