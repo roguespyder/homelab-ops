@@ -699,3 +699,22 @@ for (const path of ['workloads', 'applications']) {
     },
   )
 }
+
+test('Overview health drill-down keeps availability separate from readiness', async ({page}) => {
+  Object.assign(fixtures['inventory/summary'] as object, {
+    kubernetes: {workloads: {degraded: 3, healthy: 10}},
+  })
+  fixtures['inventory/resources'] = {
+    clusters: {one:'Sample'}, counts: {degraded:3,healthy:10},
+    items: [], total: 0, storage: {}, coverage: {one:{Pod:'complete'}},
+    kinds: ['Pod'], namespaces: ['team'],
+  }
+  await page.goto(base + '/')
+  await expect(page.getByText(/Kubernetes readiness is assessed separately/)).toBeVisible()
+  const request = page.waitForRequest(r=>r.url().includes('resources?status=degraded'))
+  await page.getByRole('link',{name:'3 degraded'}).click()
+  await request
+  await expect(page.getByLabel('Health assessment')).toHaveValue('degraded')
+  await expect(page.getByText('Sample · Complete')).toBeVisible()
+  expect(posts).toEqual([])
+})

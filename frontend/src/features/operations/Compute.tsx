@@ -1,5 +1,13 @@
+import {
+  Health,
+  HealthCounts,
+  HealthFilter,
+  ClusterLinks,
+  Historical,
+} from './KubeHealth'
+import { assessment, counts } from '../../lib/api/kubernetes'
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Server, Boxes } from 'lucide-react'
 import { z } from 'zod'
 import { Pager, Panel, Badge } from './Panels'
@@ -10,6 +18,7 @@ import { label } from '../../lib/display'
 const optional = z.string().nullable()
 const count = z.int().nonnegative()
 const cluster = z.object({
+  assessment: assessment.optional(),
   instance: z.string(),
   name: z.string(),
   configured: z.boolean(),
@@ -28,6 +37,7 @@ const cluster = z.object({
 const amounts = z.record(z.string(), z.string())
 const node = z.object({
   name: z.string(),
+  assessment: assessment.optional(),
   instance: z.string(),
   cluster: z.string(),
   readiness: z.enum(['ready', 'not_ready', 'unknown']),
@@ -64,7 +74,11 @@ const node = z.object({
     )
     .default([]),
 })
-const page = z.object({ items: z.array(node), total: count })
+const page = z.object({
+  counts: counts.default({}),
+  items: z.array(node),
+  total: count,
+})
 type RecordNode = z.infer<typeof node>
 
 function amount(key: string, value?: string) {
@@ -135,6 +149,7 @@ function Member({ row }: { row: RecordNode }) {
         {row.architecture || 'Architecture unknown'} ·{' '}
         {row.runtime || 'Runtime unknown'}
       </div>
+      <Health value={row.assessment} />
       <Resources row={row} />
       <details className="space-y-2">
         <summary>Node details and evidence</summary>
@@ -202,7 +217,7 @@ function Member({ row }: { row: RecordNode }) {
 }
 
 export function Compute() {
-  const [filters, setFilters] = useState('')
+  const [filters, setFilters] = useSearchParams()
   const [index, setIndex] = useState(0)
   const params = new URLSearchParams(filters)
   params.set('limit', '10')
@@ -211,7 +226,8 @@ export function Compute() {
     <Refresh title="Compute">
       <div className="bar">
         <span>
-          Readiness was recorded at discovery. Refresh reloads stored evidence.
+          Kubernetes readiness describes the snapshot, independent of network
+          availability. Refresh reloads stored evidence.
         </span>
         <Link to="/discovery">Start discovery</Link>
       </div>
@@ -240,6 +256,7 @@ export function Compute() {
                         value={c.configured ? 'configured' : 'historical'}
                       />
                     </div>
+                    <Health value={c.assessment} />
                     {c.observed_at ? (
                       <>
                         <p>
@@ -250,6 +267,7 @@ export function Compute() {
                           Last observed <Time value={c.observed_at} /> ·{' '}
                           {c.asset_id ? 'Verified' : 'Identity unresolved'}
                         </small>
+                        <ClusterLinks instance={c.instance} />
                         <Technical>
                           <p>Instance · {c.instance}</p>
                           <p>
@@ -275,6 +293,7 @@ export function Compute() {
                 ))}
               </div>
               <form
+                key={filters.toString()}
                 className="bar"
                 onSubmit={(event) => {
                   event.preventDefault()
@@ -286,14 +305,20 @@ export function Compute() {
                   setFilters(query.toString())
                 }}
               >
+                <HealthFilter params={params} />
                 <input
                   type="search"
                   aria-label="Search nodes"
                   name="search"
+                  defaultValue={params.get('search') ?? ''}
                   maxLength={128}
                   placeholder="Name, role, address or OS"
                 />
-                <select name="instance" aria-label="Cluster">
+                <select
+                  defaultValue={params.get('instance') ?? ''}
+                  name="instance"
+                  aria-label="Cluster"
+                >
                   <option value="">All clusters</option>
                   {rows.map((c) => (
                     <option key={c.instance} value={c.instance}>
@@ -301,20 +326,32 @@ export function Compute() {
                     </option>
                   ))}
                 </select>
-                <select name="readiness" aria-label="Readiness">
+                <select
+                  defaultValue={params.get('readiness') ?? ''}
+                  name="readiness"
+                  aria-label="Readiness"
+                >
                   <option value="">All readiness states</option>
                   <option value="ready">Ready</option>
                   <option value="not_ready">Not ready</option>
                   <option value="unknown">Unknown</option>
                 </select>
-                <select name="sort" aria-label="Sort nodes">
+                <select
+                  defaultValue={params.get('sort') ?? ''}
+                  name="sort"
+                  aria-label="Sort nodes"
+                >
                   {['name', 'cluster', 'readiness', 'observed_at'].map((k) => (
                     <option key={k} value={k}>
                       {label(k)}
                     </option>
                   ))}
                 </select>
-                <select name="direction" aria-label="Direction">
+                <select
+                  defaultValue={params.get('direction') ?? ''}
+                  name="direction"
+                  aria-label="Direction"
+                >
                   <option value="asc">Ascending</option>
                   <option value="desc">Descending</option>
                 </select>
@@ -327,6 +364,7 @@ export function Compute() {
               >
                 {(data) => (
                   <>
+                    <HealthCounts values={data.counts} />
                     <p>Capacity / allocatable · Utilization is not collected</p>
                     {data.items.length ? (
                       data.items.map((row) => (
@@ -357,5 +395,47 @@ export function Compute() {
         }
       </Panel>
     </Refresh>
+  )
+}
+
+export function ComputeAsset({
+  id,
+  isCluster,
+}: {
+  id: string
+  isCluster: boolean
+}) {
+  if (isCluster)
+    return (
+      <Panel
+        title="Kubernetes cluster snapshot"
+        schema={cluster.array()}
+        path={'/inventory/clusters?asset_id=' + id}
+      >
+        {(rows) =>
+          rows.length ? (
+            rows.map((c) => (
+              <div key={c.instance}>
+                <Health value={c.assessment} />
+                <ClusterLinks instance={c.instance} />
+                {c.run && <Link to={'/history/' + c.run}>Discovery run</Link>}
+              </div>
+            ))
+          ) : (
+            <Historical />
+          )
+        }
+      </Panel>
+    )
+  return (
+    <Panel
+      title="Kubernetes node snapshot"
+      schema={page}
+      path={'/inventory/nodes?asset_id=' + id}
+    >
+      {(data) =>
+        data.items.length ? <Member row={data.items[0]} /> : <Historical />
+      }
+    </Panel>
   )
 }

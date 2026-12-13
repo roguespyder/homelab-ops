@@ -32,6 +32,8 @@ const live = new Set([
   '/history',
   '/network',
   '/compute',
+  '/workloads',
+  '/applications',
   '/topology',
 ])
 const navigation = [

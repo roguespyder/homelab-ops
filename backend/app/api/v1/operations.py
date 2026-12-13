@@ -23,6 +23,7 @@ from app.discovery.providers.routes import Routes
 from app.discovery.service import Busy, DiscoveryService, Key
 from app.domain.assets import AssetIdentifier, AssetStatus, AssetType
 from app.inventory.network import project
+from app.inventory.resources import health_counts
 from app.persistence.contracts import Sort
 
 
@@ -86,6 +87,10 @@ class AssetView(View):
     operating_system: str | None
 
 
+class AssetDetail(AssetView):
+    kubernetes: bool
+
+
 class AssetPage(BaseModel):
     items: list[AssetView]
     total: int
@@ -105,6 +110,7 @@ class ObservationView(View):
 
 
 class Summary(BaseModel):
+    kubernetes: dict[str, dict[str, int]] | None
     discovered: int
     total: int
     by_type: dict[AssetType, int]
@@ -211,13 +217,14 @@ async def assets(
     return await read(service, select)
 
 
-@router.get("/inventory/summary")
+@router.get("/inventory/summary", response_model_exclude_none=True)
 async def summary(service: Service) -> Summary:
-    counts, types, discovered = await read(
-        service, lambda r: (r.summary(), r.type_counts(), len(project(r)))
+    counts, types, discovered, kube = await read(
+        service, lambda r: (r.summary(), r.type_counts(), len(project(r)), health_counts(r))
     )
     instances = service.registry.list_providers()
     return Summary(
+        kubernetes=kube,
         discovered=discovered,
         total=sum(counts.values()),
         by_status=counts,
@@ -240,8 +247,18 @@ def named(service: DiscoveryService, view: RunView | ObservationView):
 
 
 @router.get("/inventory/assets/{asset_id}")
-async def asset(service: Service, asset_id: UUID) -> AssetView:
-    return await read(service, lambda r: r.asset(asset_id))
+async def asset(service: Service, asset_id: UUID) -> AssetDetail:
+    def select(repo):
+        item = repo.asset(asset_id)
+        if item is None:
+            return None
+        observations = repo.observations(asset_id, limit=1)
+        return AssetDetail(
+            **AssetView.model_validate(item).model_dump(),
+            kubernetes=bool(observations and observations[0].provider_id == "kubernetes"),
+        )
+
+    return await read(service, select)
 
 
 @router.get("/inventory/assets/{asset_id}/identifiers")
@@ -265,7 +282,7 @@ async def observations(
 
 
 _DESCRIPTIONS = {
-    Kubernetes: "Reads Kubernetes compute, workloads, routing and storage metadata.",
+    Kubernetes: "Reads Kubernetes nodes, workloads, services and storage via the read-only API.",
     DemoProvider: DemoProvider.metadata.description,
     Interfaces: "Reads local Linux interfaces and their assigned addresses.",
     Routes: "Reads IPv4 and IPv6 routes from local Linux routing tables.",

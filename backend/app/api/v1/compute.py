@@ -37,7 +37,9 @@ class Cluster(BaseModel):
 
 
 @router.get("/inventory/clusters")
-async def clusters(service: Service, limit: Limit = 50, offset: Offset = 0) -> list[Cluster]:
+async def clusters(
+    service: Service, asset_id: UUID | None = None, limit: Limit = 50, offset: Offset = 0
+) -> list[Cluster]:
     configured = {
         p.config.id: p.config.name
         for p in service.registry.list_providers()
@@ -45,7 +47,10 @@ async def clusters(service: Service, limit: Limit = 50, offset: Offset = 0) -> l
     }
     history, nodes = await read(service, lambda repo: repo.cached(latest))
     rows = []
-    for key in sorted(configured.keys() | history.keys())[offset : offset + limit]:
+    keys = sorted(configured.keys() | history.keys())
+    if asset_id:
+        keys = [k for k in keys if k in history and history[k].asset_id == asset_id]
+    for key in keys[offset : offset + limit]:
         obs = history.get(key)
         members = [n for n in nodes if n.instance == key]
         row = Cluster(
@@ -155,7 +160,7 @@ async def resources(
     direction: Literal["asc", "desc"] = "asc",
 ):
     def select(repo):
-        rows, coverage = repo.cached(snapshots)
+        rows, coverage, names = repo.cached(snapshots)
         if view != "all":
             rows = [r for r in rows if (r["kind"] in APPLICATIONS) == (view == "applications")]
         scope = [r for r in rows if not instance or r["instance"] == instance]
@@ -213,6 +218,7 @@ async def resources(
             storage=storage_counts,
             total=len(matches),
             coverage=coverage,
+            clusters=names,
             kinds=sorted({r["kind"] for r in scope}),
             namespaces=sorted(
                 {

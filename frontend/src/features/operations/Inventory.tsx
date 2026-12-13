@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Search } from 'lucide-react'
 import {
@@ -217,6 +217,13 @@ function InventoryList({
 }
 
 const network = ['ipv4', 'ipv6', 'mac_address', 'interface', 'network_prefix', 'hostname', 'fqdn']
+const ComputeAsset = lazy(async () => ({
+  default: (await import('./Compute')).ComputeAsset,
+}))
+const ResourceAsset = lazy(async () => ({
+  default: (await import('./Resources')).ResourceAsset,
+}))
+
 export function AssetDetails() {
   const { id } = useParams()
   const path = '/inventory/assets/' + encodeURIComponent(id ?? '')
@@ -236,6 +243,18 @@ export function AssetDetails() {
             >
               <Badge value={a.status} />
             </Heading>
+            {a.kubernetes && (
+              <>
+                <p>Generic asset availability is separate from Kubernetes readiness.</p>
+                <Suspense fallback={<p role="status">Loading snapshot…</p>}>
+                  {['cluster', 'compute_node'].includes(a.asset_type) ? (
+                    <ComputeAsset id={a.id} isCluster={a.asset_type === 'cluster'} />
+                  ) : (
+                    <ResourceAsset id={a.id} />
+                  )}
+                </Suspense>
+              </>
+            )}
             <dl className="metadata">
               {Object.entries({
                 Type: label(a.asset_type),
