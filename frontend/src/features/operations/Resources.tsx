@@ -1,9 +1,10 @@
+import { useList } from './list'
 import { Health, HealthCounts, HealthFilter, Historical } from './KubeHealth'
 import { assessment, counts } from '../../lib/api/kubernetes'
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { z } from 'zod'
-import { Pager, Panel, Badge } from './Panels'
+import { Pager, Panel, Badge, Table } from './Panels'
 import { Empty, Time, Technical } from './Presentation'
 import { Refresh } from './Refresh'
 import { label } from '../../lib/display'
@@ -39,6 +40,7 @@ const row = z.object({
   run: z.guid(),
   asset_id: z.guid().nullable(),
   cluster_asset: z.guid().nullable(),
+  restarts: z.number().nullish(),
   facts: z.record(str, z.json()),
   links: relation.array(),
   incoming: relation.array().default([]),
@@ -81,27 +83,28 @@ function summary({ facts: f }: z.infer<typeof row>) {
 function Evidence({
   item: r,
   detail = false,
+  expanded = false,
 }: {
   item: z.infer<typeof row>
   detail?: boolean
+  expanded?: boolean
 }) {
   const containers = slots.safeParse(r.facts.containers)
   return (
-    <details
-      open={detail || undefined}
-      className="[overflow-wrap:anywhere] border-b border-ops-border py-2"
-    >
-      <summary className="grid cursor-pointer gap-1 sm:grid-cols-5">
-        <strong>▸ {r.name}</strong>
-        <span>{r.kind}</span>
-        <span>
-          {r.cluster} · {r.namespace ?? 'Cluster'}
-        </span>
-        <span>
-          {r.assessment && <Badge value={r.assessment.status} />} {r.health}
-        </span>
-        <span>{summary(r)}</span>
-      </summary>
+    <div className="[overflow-wrap:anywhere] border-b border-ops-border py-2">
+      {!expanded && (
+        <div className="grid cursor-pointer gap-1 sm:grid-cols-5">
+          <strong>▸ {r.name}</strong>
+          <span>{r.kind}</span>
+          <span>
+            {r.cluster} · {r.namespace ?? 'Cluster'}
+          </span>
+          <span>
+            {r.assessment && <Badge value={r.assessment.status} />} {r.health}
+          </span>
+          <span>{summary(r)}</span>
+        </div>
+      )}
       <p>{r.assessment?.reason}</p>
       {containers.success &&
         containers.data.map((c) => (
@@ -165,7 +168,81 @@ function Evidence({
             ))}
         </dl>
       </Technical>
-    </details>
+    </div>
+  )
+}
+function ResourceRow({
+  item: r,
+  storage,
+  applications,
+}: {
+  item: z.infer<typeof row>
+  storage: boolean
+  applications: boolean
+}) {
+  const [open, toggle] = useState(false)
+  return (
+    <>
+      <tr>
+        <td data-column="Name">
+          <button
+            className="resource-toggle"
+            aria-expanded={open}
+            onClick={() => toggle(!open)}
+          >
+            ▸ {r.name}
+          </button>
+          <small>{r.cluster}</small>
+        </td>
+        <td data-column="Kind">{r.kind}</td>
+        <td data-column="Namespace">{r.namespace ?? '—'}</td>
+        <td data-column="Health">
+          {r.assessment ? <Badge value={r.assessment.status} /> : '—'}
+        </td>
+        <td data-column="State">{r.health}</td>
+        <td data-column={storage ? 'Class' : 'Summary'}>
+          {storage
+            ? String(
+                r.facts.storage_class ??
+                  (r.kind === 'StorageClass' ? r.name : '—'),
+              )
+            : summary(r)}
+        </td>
+        {storage ? (
+          <>
+            <td data-column="Requested">
+              {String(r.facts.requested_bytes ?? '—')}
+            </td>
+            <td data-column="Provisioned">
+              {String(r.facts.capacity_bytes ?? '—')}
+            </td>
+          </>
+        ) : (
+          !applications && (
+            <>
+              <td data-column="Restarts">{r.restarts ?? '—'}</td>
+              <td data-column="Age">
+                {typeof r.facts.created === 'string' ? (
+                  <Time value={r.facts.created} relative />
+                ) : (
+                  '—'
+                )}
+              </td>
+            </>
+          )
+        )}
+        <td data-column="Observed">
+          <Time value={r.observed_at} />
+        </td>
+      </tr>
+      {open && (
+        <tr>
+          <td className="detail-cell" colSpan={applications ? 7 : 9}>
+            <Evidence item={r} expanded />
+          </td>
+        </tr>
+      )}
+    </>
   )
 }
 export function Workloads({
@@ -173,12 +250,21 @@ export function Workloads({
 }: {
   applications?: boolean
 }) {
-  const [filters, set] = useSearchParams()
-  const [index, page] = useState(0)
-  const params = new URLSearchParams(filters)
-  params.set('limit', '10')
-  params.set('view', applications ? 'applications' : 'workloads')
-  params.set('offset', String(index * 10))
+  const {
+    filters,
+    apply: set,
+    index,
+    set: page,
+    params,
+    limit,
+    size,
+    ordering,
+  } = useList(applications ? 'applications' : 'workloads')
+  const view = applications
+    ? 'applications'
+    : filters.get('view') || 'workloads'
+  const storage = view === 'storage'
+  params.set('view', view)
   return (
     <Refresh title={applications ? 'Applications' : 'Workloads'}>
       <Panel
@@ -202,6 +288,31 @@ export function Workloads({
                   (Object.keys(c).length ? 'Complete' : 'No resource snapshot')}
               </p>
             ))}
+            {!applications && (
+              <div className="bar">
+                {['workloads', 'controllers', 'pods', 'storage'].map(
+                  (group) => (
+                    <button
+                      key={group}
+                      aria-pressed={view === group}
+                      onClick={() => {
+                        const q = new URLSearchParams(filters)
+                        q.set('view', group)
+                        q.delete('kind')
+                        page(0)
+                        set(q)
+                      }}
+                    >
+                      {group === 'workloads'
+                        ? 'All resources'
+                        : group === 'pods'
+                          ? 'Pods & containers'
+                          : label(group)}
+                    </button>
+                  ),
+                )}
+              </div>
+            )}
             <HealthCounts values={data.counts} />
             <form
               key={filters.toString()}
@@ -216,6 +327,9 @@ export function Workloads({
                 set(q.toString())
               }}
             >
+              {!applications && filters.has('view') && (
+                <input type="hidden" name="view" value={view} />
+              )}
               <HealthFilter params={params} />
               <input
                 name="search"
@@ -235,6 +349,20 @@ export function Workloads({
                   'health',
                   'cluster',
                   'observed_at',
+                  'assessment',
+                  ...(applications
+                    ? ['service_type', 'endpoint_readiness']
+                    : [
+                        'desired',
+                        'current',
+                        'available',
+                        'ready',
+                        'restarts',
+                        'age',
+                        'storage_class',
+                        'requested_bytes',
+                        'capacity_bytes',
+                      ]),
                 ],
                 direction: ['asc', 'desc'],
               }).map(([k, options]) => (
@@ -256,7 +384,9 @@ export function Workloads({
                         ? (data.clusters[v] ?? 'Cluster')
                         : k === 'sort' && v === 'health'
                           ? 'Lifecycle'
-                          : label(v)}
+                          : v === 'assessment'
+                            ? 'Health'
+                            : label(v)}
                     </option>
                   ))}
                 </select>
@@ -284,18 +414,54 @@ export function Workloads({
               </>
             )}
             {data.items.length ? (
-              data.items.map((item) => (
-                <Evidence key={item.observation} item={item} />
-              ))
+              <Table
+                ordering={ordering}
+                fields={[
+                  'name',
+                  'kind',
+                  'namespace',
+                  'assessment',
+                  'health',
+                  ...(storage
+                    ? ['storage_class', 'requested_bytes', 'capacity_bytes']
+                    : applications
+                      ? ['endpoint_readiness']
+                      : ['ready', 'restarts', 'age']),
+                  'observed_at',
+                ]}
+                columns={[
+                  'Name',
+                  'Kind',
+                  'Namespace',
+                  'Health',
+                  storage ? 'Binding' : 'State',
+                  ...(storage
+                    ? ['Class', 'Requested', 'Provisioned']
+                    : applications
+                      ? ['Endpoints / config']
+                      : ['Replicas / pod', 'Restarts', 'Age']),
+                  'Observed',
+                ]}
+              >
+                {data.items.map((item) => (
+                  <ResourceRow
+                    key={item.observation}
+                    item={item}
+                    storage={storage}
+                    applications={applications}
+                  />
+                ))}
+              </Table>
             ) : (
               <Empty>
                 No matching resources. Check discovery history and filters.
               </Empty>
             )}
             <Pager
+              size={size}
               index={index}
               set={page}
-              more={(index + 1) * 10 < data.total}
+              more={(index + 1) * limit < data.total}
             >
               <span>{data.total} matching</span>
             </Pager>

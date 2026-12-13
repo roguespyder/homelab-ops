@@ -1,3 +1,4 @@
+import { useList } from './list'
 import {
   Health,
   HealthCounts,
@@ -7,10 +8,10 @@ import {
 } from './KubeHealth'
 import { assessment, counts } from '../../lib/api/kubernetes'
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { Server, Boxes } from 'lucide-react'
 import { z } from 'zod'
-import { Pager, Panel, Badge } from './Panels'
+import { Pager, Panel, Badge, Table } from './Panels'
 import { Empty, Time, Technical } from './Presentation'
 import { Refresh } from './Refresh'
 import { label } from '../../lib/display'
@@ -101,7 +102,7 @@ function Resources({ row }: { row: RecordNode }) {
     ...Object.keys(row.allocatable),
   ])
   return (
-    <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-2">
       {[...keys].map((key) => (
         <div className="rounded-lg bg-ops-sidebar p-3" key={key}>
           <small>
@@ -151,6 +152,7 @@ function Member({ row }: { row: RecordNode }) {
       </div>
       <Health value={row.assessment} />
       <Resources row={row} />
+      <small>{row.pods.length} observed pod assignments</small>
       <details className="space-y-2">
         <summary>Node details and evidence</summary>
         {row.pods.length > 0 && (
@@ -217,11 +219,19 @@ function Member({ row }: { row: RecordNode }) {
 }
 
 export function Compute() {
-  const [filters, setFilters] = useSearchParams()
-  const [index, setIndex] = useState(0)
-  const params = new URLSearchParams(filters)
-  params.set('limit', '10')
-  params.set('offset', String(index * 10))
+  const {
+    filters,
+    apply: setFilters,
+    index,
+    set: setIndex,
+    params,
+    limit,
+    size,
+    ordering,
+  } = useList('compute')
+  const [table, setTable] = useState(
+    () => localStorage.getItem('ops.nodes') === 'table',
+  )
   return (
     <Refresh title="Compute">
       <div className="bar">
@@ -239,7 +249,7 @@ export function Compute() {
         {(rows) =>
           rows.length ? (
             <>
-              <div className="grid gap-3 lg:grid-cols-2">
+              <div className="console-grid">
                 {rows.map((c) => (
                   <article key={c.instance} className="panel space-y-2 p-4">
                     <div className="bar">
@@ -341,7 +351,19 @@ export function Compute() {
                   name="sort"
                   aria-label="Sort nodes"
                 >
-                  {['name', 'cluster', 'readiness', 'observed_at'].map((k) => (
+                  {[
+                    'name',
+                    'cluster',
+                    'readiness',
+                    'health',
+                    'role',
+                    'cpu',
+                    'memory',
+                    'ephemeral-storage',
+                    'gpu',
+                    'pods',
+                    'observed_at',
+                  ].map((k) => (
                     <option key={k} value={k}>
                       {label(k)}
                     </option>
@@ -365,20 +387,115 @@ export function Compute() {
                 {(data) => (
                   <>
                     <HealthCounts values={data.counts} />
-                    <p>Capacity / allocatable · Utilization is not collected</p>
+                    <div className="bar">
+                      <p className="mr-auto">
+                        {table ? 'Capacity' : 'Capacity / allocatable'} ·
+                        Utilization is not collected
+                      </p>
+                      {['Grid', 'Table'].map((mode) => (
+                        <button
+                          key={mode}
+                          aria-pressed={table === (mode === 'Table')}
+                          onClick={() => {
+                            setTable(mode === 'Table')
+                            localStorage.setItem(
+                              'ops.nodes',
+                              mode.toLowerCase(),
+                            )
+                          }}
+                        >
+                          {mode}
+                        </button>
+                      ))}
+                    </div>
                     {data.items.length ? (
-                      data.items.map((row) => (
-                        <Member key={row.observation} row={row} />
-                      ))
+                      table ? (
+                        <Table
+                          ordering={ordering}
+                          columns={[
+                            'Name',
+                            'Cluster',
+                            'Health',
+                            'Role',
+                            'CPU',
+                            'Memory',
+                            'Storage',
+                            'GPU',
+                            'Pods',
+                            'Observed',
+                          ]}
+                          fields={[
+                            'name',
+                            'cluster',
+                            'health',
+                            'role',
+                            'cpu',
+                            'memory',
+                            'ephemeral-storage',
+                            'gpu',
+                            'pods',
+                            'observed_at',
+                          ]}
+                        >
+                          {data.items.map((r) => (
+                            <tr key={r.observation}>
+                              <td data-column="Name">
+                                <details>
+                                  <summary>{r.name}</summary>
+                                  <Member row={r} />
+                                </details>
+                              </td>
+                              <td data-column="Cluster">{r.cluster}</td>
+                              <td data-column="Health">
+                                <Badge
+                                  value={r.assessment?.status ?? r.readiness}
+                                />
+                              </td>
+                              <td data-column="Role">
+                                {r.roles.join(', ') || '—'}
+                              </td>
+                              <td data-column="CPU">
+                                {amount('cpu', r.capacity.cpu)}
+                              </td>
+                              <td data-column="Memory">
+                                {amount('memory', r.capacity.memory)}
+                              </td>
+                              <td data-column="Storage">
+                                {amount(
+                                  'ephemeral-storage',
+                                  r.capacity['ephemeral-storage'],
+                                )}
+                              </td>
+                              <td data-column="GPU">
+                                {Object.keys(r.capacity)
+                                  .filter((k) => k.endsWith('/gpu'))
+                                  .map((k) => r.capacity[k])
+                                  .join(' + ') || '—'}
+                              </td>
+                              <td data-column="Pods">{r.pods.length}</td>
+                              <td data-column="Observed">
+                                <Time value={r.observed_at} />
+                              </td>
+                            </tr>
+                          ))}
+                        </Table>
+                      ) : (
+                        <div className="console-grid">
+                          {data.items.map((row) => (
+                            <Member key={row.observation} row={row} />
+                          ))}
+                        </div>
+                      )
                     ) : (
                       <Empty>
                         No matching nodes. Check filters and discovery history.
                       </Empty>
                     )}
                     <Pager
+                      size={size}
                       index={index}
                       set={setIndex}
-                      more={(index + 1) * 10 < data.total}
+                      more={(index + 1) * limit < data.total}
                     >
                       <span>{data.total} matching</span>
                     </Pager>

@@ -384,3 +384,18 @@ nav a[aria-current] {
   .ops { --gutter: min(0.75rem, var(--unit)); }
   .ops :is(button, select, input) { min-height: 40px; }
 }
+.ops button:is(.sort-heading,.resource-toggle) {
+  padding: 3px;
+  background: transparent;
+  border: 0;
+  text-align: left;
+  justify-content: start;
+  white-space: normal;
+}
+.ops button.sort-heading { color: #bacce0; }
+.ops th[aria-sort] button, .ops button.sort-heading:hover { color: #67e8f9; }
+.ops td.detail-cell { display: table-cell; max-width: none; background: #0b1424; }
+@media(max-width:900px){
+ .ops thead { display:none; }
+ .ops td.detail-cell { display:block; text-align:left; }
+}

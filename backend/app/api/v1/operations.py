@@ -24,6 +24,7 @@ from app.discovery.service import Busy, DiscoveryService, Key
 from app.domain.assets import AssetIdentifier, AssetStatus, AssetType
 from app.inventory.network import project
 from app.inventory.resources import health_counts
+from app.ordering import order
 from app.persistence.contracts import Sort
 
 
@@ -91,8 +92,12 @@ class AssetDetail(AssetView):
     kubernetes: bool
 
 
+class InventoryItem(AssetView):
+    health: str | None = None
+
+
 class AssetPage(BaseModel):
-    items: list[AssetView]
+    items: list[InventoryItem]
     total: int
 
 
@@ -185,7 +190,7 @@ async def read(service: DiscoveryService, operation):
     return result
 
 
-@router.get("/inventory/assets")
+@router.get("/inventory/assets", response_model_exclude_unset=True)
 async def assets(
     service: Service,
     asset_type: AssetType | None = None,
@@ -194,11 +199,16 @@ async def assets(
     sort: Sort = "id",
     direction: Literal["asc", "desc"] = "asc",
     paged: bool = False,
+    include_health: bool = False,
     limit: Limit = 50,
     offset: Offset = 0,
 ) -> list[AssetView] | AssetPage:
     def select(r):
+        assessments = {}
+        if include_health or sort == "health":
+            health_counts(r, assessments)
         items = r.assets(
+            assessments=assessments,
             kind=asset_type,
             status=status,
             search=search,
@@ -210,7 +220,12 @@ async def assets(
         if not paged:
             return items
         return AssetPage(
-            items=[AssetView.model_validate(a) for a in items],
+            items=[
+                InventoryItem.model_validate(a).model_copy(
+                    update={"health": assessments.get(str(a.id))} if include_health else {}
+                )
+                for a in items
+            ],
             total=r.asset_count(asset_type, status, search),
         )
 
@@ -351,13 +366,56 @@ async def submit(service: Service, body: RunRequest, request: Request) -> State:
     return State(discovery_run_id=run, status="requested")
 
 
+class RunPage(BaseModel):
+    total: int
+    items: list[RunView]
+
+
 @router.get("/discovery/runs")
 async def runs(
-    service: Service, provider_id: Identity | None = None, limit: Limit = 50, offset: Offset = 0
-) -> list[RunView]:
-    rows = await read(service, lambda r: r.results(provider_id, limit=limit, offset=offset))
+    service: Service,
+    provider_id: Identity | None = None,
+    limit: Limit = 50,
+    offset: Offset = 0,
+    paged: bool = False,
+    sort: Literal[
+        "provider",
+        "status",
+        "started_at",
+        "completed_at",
+        "duration",
+        "observation_count",
+        "error_count",
+    ]
+    | None = None,
+    direction: Literal["asc", "desc"] = "desc",
+    search: Annotated[str, Query(max_length=128)] = "",
+) -> list[RunView] | RunPage:
+    if not paged and not sort and not search and direction == "desc":
+        rows = await read(service, lambda r: r.results(provider_id, limit=limit, offset=offset))
+        return [named(service, RunView.model_validate(r)) for r in rows]
 
-    return [named(service, RunView.model_validate(r)) for r in rows]
+    def value(row):
+        if sort == "duration":
+            return row.completed_at - row.started_at
+        if sort == "provider":
+            return row.provider_name or row.provider_id
+        return getattr(row, sort or "started_at")
+
+    def select(repo):
+        rows = [named(service, RunView.model_validate(r)) for r in repo.run_summaries(provider_id)]
+        if search:
+            rows = [
+                r
+                for r in rows
+                if search.casefold()
+                in f"{r.provider_name or ''} {r.provider_id} {r.status.value}".casefold()
+            ]
+        order(rows, value, lambda r: r.discovery_run_id, direction)
+        items = rows[offset : offset + limit]
+        return RunPage(total=len(rows), items=items) if paged else items
+
+    return await read(service, select)
 
 
 @router.get("/discovery/runs/{run}/status")

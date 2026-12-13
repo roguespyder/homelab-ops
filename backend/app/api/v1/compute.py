@@ -1,5 +1,6 @@
 from collections import Counter
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -12,6 +13,7 @@ from app.discovery.providers.kubernetes import Kubernetes
 from app.inventory import kube_health as health
 from app.inventory.compute import Node, latest
 from app.inventory.resources import snapshots
+from app.ordering import order
 
 router = APIRouter(dependencies=[Depends(authorize)])
 
@@ -95,6 +97,49 @@ class NodePage(BaseModel):
     total: int
 
 
+def node_value(row, field):
+    if field == "health":
+        return row.assessment.status
+    if field == "role":
+        return ", ".join(row.roles)
+    if field == "pods":
+        return len(row.pods)
+    if field == "gpu":
+        amounts = [Decimal(v) for k, v in row.capacity.items() if k.endswith("/gpu")]
+        return sum(amounts) if amounts else None
+    if field in ("cpu", "memory", "ephemeral-storage"):
+        return Decimal(row.capacity[field]) if field in row.capacity else None
+    return getattr(row, field)
+
+
+def resource_value(row, field):
+    facts = row["facts"]
+    if field == "assessment":
+        return row["assessment"].status
+    if field in ("requested_bytes", "capacity_bytes"):
+        return Decimal(facts[field]) if facts.get(field) is not None else None
+    if field == "service_type":
+        return row["health"] if row["kind"] == "Service" else None
+    if field == "age":
+        if facts.get("created"):
+            return -datetime.fromisoformat(facts["created"]).timestamp()
+        return None
+    if field == "restarts":
+        return row["restarts"]
+    if field == "endpoint_readiness":
+        if facts.get("endpoints"):
+            return facts["ready"] / len(facts["endpoints"])
+        return None
+    if field == "storage_class" and row["kind"] == "StorageClass":
+        return row["name"]
+    return row.get(field, facts.get(field))
+
+
+def restart_count(facts):
+    counts = [(slot.get("runtime") or {}).get("restarts") for slot in facts.get("containers", [])]
+    return sum(counts) if counts and None not in counts else None
+
+
 @router.get("/inventory/nodes")
 async def nodes(
     service: Service,
@@ -105,7 +150,19 @@ async def nodes(
     search: Annotated[str, Query(max_length=128)] = "",
     instance: Annotated[str, Query(max_length=48)] = "",
     readiness: Literal["ready", "not_ready", "unknown"] | None = None,
-    sort: Literal["name", "cluster", "observed_at", "readiness"] = "name",
+    sort: Literal[
+        "name",
+        "cluster",
+        "observed_at",
+        "readiness",
+        "health",
+        "role",
+        "pods",
+        "cpu",
+        "memory",
+        "ephemeral-storage",
+        "gpu",
+    ] = "name",
     direction: Literal["asc", "desc"] = "asc",
 ) -> NodePage:
     def select(repo):
@@ -132,9 +189,11 @@ async def nodes(
                 ]
             ).casefold()
         ]
-        matches.sort(
-            key=lambda row: (getattr(row, sort), row.name, row.instance, row.observation),
-            reverse=direction == "desc",
+        order(
+            matches,
+            lambda r: node_value(r, sort),
+            lambda r: (r.name, r.instance, r.observation),
+            direction,
         )
         counts = Counter(r.assessment.status for r in matches)
         if status:
@@ -155,18 +214,48 @@ async def resources(
     instance: str = "",
     namespace: str = "",
     kind: str = "",
-    view: Literal["all", "workloads", "applications"] = "all",
-    sort: Literal["name", "kind", "namespace", "health", "cluster", "observed_at"] = "name",
+    view: Literal["all", "workloads", "applications", "storage", "controllers", "pods"] = "all",
+    sort: Literal[
+        "name",
+        "kind",
+        "namespace",
+        "health",
+        "cluster",
+        "observed_at",
+        "assessment",
+        "desired",
+        "ready",
+        "available",
+        "current",
+        "age",
+        "restarts",
+        "service_type",
+        "endpoint_readiness",
+        "storage_class",
+        "capacity_bytes",
+        "requested_bytes",
+    ] = "name",
     direction: Literal["asc", "desc"] = "asc",
 ):
     def select(repo):
         rows, coverage, names = repo.cached(snapshots)
         if view != "all":
             rows = [r for r in rows if (r["kind"] in APPLICATIONS) == (view == "applications")]
+        storage = {"PersistentVolume", "PersistentVolumeClaim", "StorageClass"}
+        if view == "storage":
+            rows = [r for r in rows if r["kind"] in storage]
+        if view == "pods":
+            rows = [r for r in rows if r["kind"] == "Pod"]
+        if view == "controllers":
+            rows = [r for r in rows if r["kind"] not in storage | {"Pod", "Namespace"}]
         scope = [r for r in rows if not instance or r["instance"] == instance]
         now = datetime.now(UTC)
         matches = [
-            dict(r, assessment=health.assess(r["evidence"], r["observed_at"], now))
+            dict(
+                r,
+                restarts=restart_count(r["facts"]),
+                assessment=health.assess(r["evidence"], r["observed_at"], now),
+            )
             for r in scope
             if (
                 not namespace
@@ -181,9 +270,11 @@ async def resources(
                 in f"{r['name']} {r['kind']} {r['namespace']} {r['facts']}".casefold()
             )
         ]
-        matches.sort(
-            key=lambda r: (r[sort] or "", r["name"], r["instance"], r["observation"]),
-            reverse=direction == "desc",
+        order(
+            matches,
+            lambda r: resource_value(r, sort),
+            lambda r: (r["name"], r["instance"], r["observation"]),
+            direction,
         )
         counts = Counter(r["assessment"].status for r in matches)
         if status:

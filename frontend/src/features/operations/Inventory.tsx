@@ -77,7 +77,7 @@ export function Inventory() {
           </select>
         ))}
         <select name="order" aria-label="Sort by" defaultValue={order}>
-          {['name', 'type', 'status'].flatMap((field) =>
+          {['name', 'type', 'status', 'health', 'last_seen'].flatMap((field) =>
             ['asc', 'desc'].map((dir) => (
               <option key={field + dir} value={field + '-' + dir}>
                 {label(field)} · {dir === 'asc' ? 'A–Z' : 'Z–A'}
@@ -115,6 +115,7 @@ function InventoryList({
   order: string
   filters: URLSearchParams
 }) {
+  const [, apply] = useSearchParams()
   const [index, set] = useState(0)
   const [limit, resize] = useState(() => {
     const n = Number(localStorage.getItem('ops.rows'))
@@ -125,6 +126,7 @@ function InventoryList({
     limit: String(limit),
     offset: String(index * limit),
     paged: 'true',
+    include_health: 'true',
     sort,
     direction,
   })
@@ -139,10 +141,26 @@ function InventoryList({
         <>
           {items.length ? (
             <Table
+              fields={['name', 'type', 'status', 'health', '', '', 'last_seen']}
+              ordering={{
+                sort,
+                direction,
+                change: (field) => {
+                  const query = new URLSearchParams(filters)
+                  query.set(
+                    'order',
+                    field +
+                      '-' +
+                      (field === sort && direction === 'asc' ? 'desc' : 'asc'),
+                  )
+                  apply(query)
+                },
+              }}
               columns={[
                 'Device',
                 'Type',
                 'Status',
+                'Snapshot health',
                 'Hardware',
                 'Operating system',
                 'Last seen',
@@ -159,6 +177,9 @@ function InventoryList({
                   <td data-column="Type">{label(a.asset_type)}</td>
                   <td data-column="Status">
                     <Badge value={a.status} />
+                  </td>
+                  <td data-column="Snapshot health">
+                    {a.health ? <Badge value={a.health} /> : '—'}
                   </td>
                   <td data-column="Hardware">
                     {[a.manufacturer, a.model].filter(Boolean).join(' · ') ||
@@ -182,7 +203,10 @@ function InventoryList({
               ) : filters.size ? (
                 'No matching devices. Clear or change the filters.'
               ) : (
-                <>No records found. No verified assets yet. <Link to="/network">View discovered devices</Link></>
+                <>
+                  No records found. No verified assets yet.{' '}
+                  <Link to="/network">View discovered devices</Link>
+                </>
               )}
             </Empty>
           )}
@@ -216,7 +240,15 @@ function InventoryList({
   )
 }
 
-const network = ['ipv4', 'ipv6', 'mac_address', 'interface', 'network_prefix', 'hostname', 'fqdn']
+const network = [
+  'ipv4',
+  'ipv6',
+  'mac_address',
+  'interface',
+  'network_prefix',
+  'hostname',
+  'fqdn',
+]
 const ComputeAsset = lazy(async () => ({
   default: (await import('./Compute')).ComputeAsset,
 }))
@@ -245,10 +277,16 @@ export function AssetDetails() {
             </Heading>
             {a.kubernetes && (
               <>
-                <p>Generic asset availability is separate from Kubernetes readiness.</p>
+                <p>
+                  Generic asset availability is separate from Kubernetes
+                  readiness.
+                </p>
                 <Suspense fallback={<p role="status">Loading snapshot…</p>}>
                   {['cluster', 'compute_node'].includes(a.asset_type) ? (
-                    <ComputeAsset id={a.id} isCluster={a.asset_type === 'cluster'} />
+                    <ComputeAsset
+                      id={a.id}
+                      isCluster={a.asset_type === 'cluster'}
+                    />
                   ) : (
                     <ResourceAsset id={a.id} />
                   )}

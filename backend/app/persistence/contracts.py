@@ -8,7 +8,7 @@ from app.discovery.execution import DiscoveryResult
 from app.domain.assets import Asset, AssetIdentifier, AssetStatus, AssetType
 from app.domain.observations import AssetObservation
 
-type Sort = Literal["id", "name", "type", "status"]
+type Sort = Literal["id", "name", "type", "status", "last_seen", "health"]
 
 
 class Inventory(Protocol):
@@ -22,6 +22,7 @@ class Inventory(Protocol):
         status: AssetStatus | None = None,
         search: str = "",
         sort: Sort = "id",
+        assessments: dict[str, str] | None = None,
         descending: bool = False,
         limit: int = 50,
         offset: int = 0,
@@ -44,6 +45,7 @@ class History(Protocol):
     ) -> list[AssetObservation]: ...
     def record(self, result: DiscoveryResult) -> None: ...
     def result(self, key: UUID) -> DiscoveryResult | None: ...
+    def run_summaries(self, provider: str | None) -> Iterator[dict]: ...
     def results(
         self, provider: str | None = None, *, limit: int = 50, offset: int = 0
     ) -> list[DiscoveryResult]: ...

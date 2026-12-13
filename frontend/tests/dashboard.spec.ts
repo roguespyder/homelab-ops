@@ -167,7 +167,7 @@ test('filters, pagination and escaped evidence', async ({ page }) => {
     r
       .url()
       .includes(
-        'limit=25&offset=0&paged=true&sort=name&direction=asc&search=a+%26+b&asset_type=router&status=online',
+        'limit=25&offset=0&paged=true&include_health=true&sort=name&direction=asc&search=a+%26+b&asset_type=router&status=online',
       ),
   )
   await page.getByText('Apply filters').click()

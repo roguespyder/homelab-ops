@@ -16,7 +16,8 @@ import {
   Workflow,
   X,
 } from 'lucide-react'
-import { NavLink } from 'react-router-dom'
+import { useState } from 'react'
+import { NavLink, useLocation } from 'react-router-dom'
 
 interface SidebarProps {
   collapsed: boolean
@@ -78,6 +79,10 @@ export function Sidebar({
   onToggle,
   onCloseMobile,
 }: SidebarProps) {
+  const { pathname, search } = useLocation()
+  const [queries, remember] = useState<Record<string, string>>({})
+  if (live.has(pathname) && queries[pathname] !== search)
+    remember({ ...queries, [pathname]: search })
   return (
     <>
       {mobileOpen && (
@@ -146,7 +151,7 @@ export function Sidebar({
                 {group.items.map(({ label, path, icon: Icon }) => (
                   <NavLink
                     key={path}
-                    to={path}
+                    to={path + (queries[path] ?? '')}
                     end={path === '/'}
                     aria-label={live.has(path) ? label : label + ' Planned'}
                     title={live.has(path) ? label : label + ' · Planned'}

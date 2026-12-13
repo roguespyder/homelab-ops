@@ -11,6 +11,7 @@ from app.discovery.execution import DiscoveryResult
 from app.domain.assets import Asset, AssetIdentifier, AssetStatus, AssetType
 from app.domain.base import DomainModel
 from app.domain.observations import AssetObservation
+from app.ordering import natural
 from app.persistence.contracts import Repositories, Sort
 
 _SCHEMA = (
@@ -117,13 +118,23 @@ class _Session:
         status: AssetStatus | None = None,
         search: str = "",
         sort: Sort = "id",
+        assessments: dict[str, str] | None = None,
         descending: bool = False,
         limit: int = 50,
         offset: int = 0,
     ) -> list[Asset]:
+        def compare(a, b):
+            left, right = natural(a), natural(b)
+            return (left > right) - (left < right)
+
+        self.db.create_collation("natural_name", compare)
+        self.db.create_function("snapshot_health", 1, (assessments or {}).get)
+        self.db.create_function("utc_stamp", 1, lambda value: _stamp(datetime.fromisoformat(value)))
         column = {
+            "health": "snapshot_health(id) IS NULL, snapshot_health(id)",
+            "last_seen": "utc_stamp(json_extract(data,'$.last_seen'))",
             "id": "id",
-            "name": "json_extract(data,'$.name') COLLATE NOCASE",
+            "name": "json_extract(data,'$.name') COLLATE natural_name",
             "type": "json_extract(data,'$.asset_type')",
             "status": "json_extract(data,'$.status')",
         }[sort]
@@ -196,6 +207,17 @@ class _Session:
     def result(self, key: UUID) -> DiscoveryResult | None:
         row = self.db.execute("SELECT id,data FROM runs WHERE id=?", (str(key),)).fetchone()
         return _decode(DiscoveryResult, row) if row else None
+
+    def run_summaries(self, provider: str | None) -> Iterator[dict]:
+        rows = self.db.execute(
+            """SELECT json_set(json_remove(data,'$.observations','$.errors'),
+        '$.observation_count',json_array_length(data,'$.observations'),
+        '$.error_count',json_array_length(data,'$.errors'))
+        FROM runs WHERE ? IS NULL OR provider=?""",
+            (provider, provider),
+        )
+        for (data,) in rows:
+            yield json.loads(data)
 
     def results(
         self, provider: str | None = None, *, limit: int = 50, offset: int = 0

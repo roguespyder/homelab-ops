@@ -12,6 +12,7 @@ from app.inventory.network import Device, build, project
 from app.inventory.topology import Relation
 from app.inventory.vendors import vendor
 from app.monitoring import Sample
+from app.ordering import address, natural, order
 
 router = APIRouter(dependencies=[Depends(authorize)])
 type Key = Annotated[str, Field(pattern="^[a-f0-9]{64}$")]
@@ -66,9 +67,9 @@ def row_for(device, request, aliases=None, owner=None):
         id=device.id,
         scope=device.scope[:128],
         hardware=device.hardware,
-        addresses=sorted(device.addresses)[:16],
+        addresses=sorted(device.addresses, key=lambda ip: (address(ip), ip))[:16],
         address_count=len(device.addresses),
-        names=aliases[:8],
+        names=sorted(aliases, key=natural)[:8],
         name_count=len(aliases),
         vendor=owner,
         identity=device.identity,
@@ -88,7 +89,9 @@ async def devices(
     offset: Offset = 0,
     search: Annotated[str, Field(max_length=128)] = "",
     identity: Identity | None = None,
-    sort: Literal["first_seen", "last_seen", "scope", "identity"] = "last_seen",
+    sort: Literal[
+        "first_seen", "last_seen", "scope", "identity", "hostname", "ip", "vendor", "status"
+    ] = "last_seen",
     direction: Literal["asc", "desc"] = "desc",
 ) -> Page:
     def select(repo):
@@ -103,7 +106,17 @@ async def devices(
             if search and not any(search.casefold() in f.casefold() for f in fields):
                 continue
             rows.append(row_for(device, request, aliases, owner))
-        rows.sort(key=lambda row: (getattr(row, sort), row.id), reverse=direction == "desc")
+
+        def value(row):
+            if sort == "hostname":
+                return next(iter(row.names), None)
+            if sort == "ip":
+                return address(row.addresses[0]) if row.addresses else None
+            if sort == "status":
+                return ", ".join(row.states)
+            return getattr(row, sort)
+
+        order(rows, value, lambda row: row.id, direction)
         return Page(total=len(rows), discovered=len(devices), items=rows[offset : offset + limit])
 
     return await read(service, select)

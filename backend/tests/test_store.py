@@ -137,3 +137,17 @@ async def test_corruption(tmp_path, corrupt):
             await db.transact(lambda r: r.assets())
     finally:
         await db.close()
+
+
+async def test_global_asset_sort(store):
+    def check(repo):
+        rows = [Asset(name=f"worker-{i}") for i in range(120)]
+        for row in reversed(rows):
+            repo.save(row)
+        assert repo.assets(sort="name", search="worker", limit=10, offset=90) == rows[90:100]
+        for desc in [False, True]:
+            assert repo.assets(
+                sort="health", assessments={str(rows[3].id): "healthy"}, descending=desc, limit=1
+            ) == [rows[3]]
+
+    await store.transact(check)

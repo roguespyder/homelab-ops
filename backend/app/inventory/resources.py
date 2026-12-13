@@ -233,7 +233,7 @@ def snapshots(repo):
     return result, coverage, {key: root.name for key, root in roots.items()}
 
 
-def health_counts(repo):
+def health_counts(repo, by_asset=None):
     roots, nodes = repo.cached(latest)
     if not roots:
         return None
@@ -241,14 +241,22 @@ def health_counts(repo):
     now = datetime.now(UTC)
     counts = {key: Counter() for key in ("clusters", "nodes", "workloads", "applications")}
     members = defaultdict(list)
+
+    def record(group, key, assessment):
+        counts[group][assessment.status] += 1
+        if key and by_asset is not None:
+            by_asset[str(key)] = assessment.status
+
     for node in nodes:
         members[node.instance].append(node)
-        counts["nodes"][health.assess(health.node(node), node.observed_at, now).status] += 1
+        record("nodes", node.asset_id, health.assess(health.node(node), node.observed_at, now))
     for key, obs in roots.items():
-        counts["clusters"][
-            health.assess(health.cluster(obs, members[key]), obs.observed_at, now).status
-        ] += 1
+        record(
+            "clusters",
+            obs.asset_id,
+            health.assess(health.cluster(obs, members[key]), obs.observed_at, now),
+        )
     for row in rows:
         view = "applications" if row["kind"] in APPLICATIONS else "workloads"
-        counts[view][health.assess(row["evidence"], row["observed_at"], now).status] += 1
+        record(view, row["asset_id"], health.assess(row["evidence"], row["observed_at"], now))
     return counts

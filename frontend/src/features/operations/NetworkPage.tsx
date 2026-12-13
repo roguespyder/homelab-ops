@@ -1,3 +1,4 @@
+import { useList } from './list'
 import { visible } from './visible'
 import { Composition } from './Composition'
 import { Fragment, useState } from 'react'
@@ -75,13 +76,12 @@ export function Evidence({
 }
 
 export function NetworkPage() {
-  const [index, set] = useState(0)
-  const [filters, apply] = useState('')
+  const { index, set, filters, apply, params, limit, ordering, size } = useList(
+    'network',
+    'last_seen',
+    'desc',
+  )
   const [selected, select] = useState('')
-  const limit = 10
-  const params = new URLSearchParams(filters)
-  params.set('limit', String(limit))
-  params.set('offset', String(index * limit))
   return (
     <Refresh title="Network">
       <p>
@@ -90,6 +90,7 @@ export function NetworkPage() {
       </p>
       <Composition />
       <form
+        key={filters.toString()}
         className="bar"
         onSubmit={(event) => {
           event.preventDefault()
@@ -107,24 +108,37 @@ export function NetworkPage() {
           <input
             type="search"
             name="search"
+            defaultValue={filters.get('search') ?? ''}
             placeholder="IP, MAC, name, vendor or scope"
             maxLength={128}
             aria-label="Search devices"
           />
         </label>
-        <select name="identity" aria-label="Identity">
+        <select
+          defaultValue={filters.get('identity') ?? ''}
+          name="identity"
+          aria-label="Identity"
+        >
           <option value="">All identities</option>
           <option value="provisional">Provisional</option>
           <option value="ambiguous">Ambiguous</option>
           <option value="verified">Verified</option>
         </select>
-        <select name="sort" aria-label="Sort by">
+        <select defaultValue={ordering.sort} name="sort" aria-label="Sort by">
           <option value="last_seen">Last observed</option>
           <option value="first_seen">First observed</option>
+          <option value="hostname">Hostname</option>
+          <option value="vendor">Vendor</option>
+          <option value="ip">IP address</option>
+          <option value="status">Neighbor status</option>
           <option value="scope">Scope</option>
           <option value="identity">Identity</option>
         </select>
-        <select name="direction" aria-label="Direction">
+        <select
+          defaultValue={ordering.direction}
+          name="direction"
+          aria-label="Direction"
+        >
           <option value="desc">Descending</option>
           <option value="asc">Ascending</option>
         </select>
@@ -154,6 +168,14 @@ export function NetworkPage() {
               </p>
               {items.length ? (
                 <Table
+                  fields={[
+                    'hostname',
+                    'scope',
+                    'identity',
+                    'status',
+                    'last_seen',
+                  ]}
+                  ordering={ordering}
                   columns={[
                     'Device',
                     'Scoped MAC',
@@ -300,6 +322,7 @@ export function NetworkPage() {
                 </Empty>
               )}
               <Pager
+                size={size}
                 index={index}
                 set={(i) => {
                   set(i)

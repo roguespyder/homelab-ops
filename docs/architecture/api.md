@@ -36,9 +36,9 @@ messages and exceptions, and drops latency outside 0–3600000 ms. Run
 summaries, details and observations include nullable provider_name from
 the current registry. Original provenance remains authoritative.
 
-GET /inventory/assets accepts sort (id, name, type, status) and direction
+GET /inventory/assets accepts sort (id, name, type, status, health, last_seen) and direction
 (asc or desc). Defaults are id and asc. Ties use ascending UUID. Name
-order uses SQLite NOCASE. Opt into paged=true for items and filtered
+order uses natural, case-insensitive comparison. Add include_health=true for snapshot health on paged items. Opt into paged=true for items and filtered
 total from one transaction. List responses otherwise remain arrays. Use limit (1–100, default 50) and offset
 (0–1000000, default 0). Stop on a short page. Result detail applies the
 same page independently to both arrays, with observation_count and
@@ -89,7 +89,7 @@ timeouts and transport failures. Latest samples reset on restart.
 
 GET /network/devices returns discovered and filtered total counts plus
 items. Use search (128 characters), identity, sort (last_seen, first_seen,
-scope or identity), direction (asc or desc), limit (1–100) and offset.
+scope, identity, hostname, ip, vendor or status), direction (asc or desc), limit (1–100) and offset.
 Each row previews 16 addresses and eight names. Use GET
 /network/devices/{key}/observations and /network/devices/{key}/names
 for paged evidence. Observation previews include up to 64 addresses.
@@ -124,15 +124,15 @@ Failed attempts appear in discovery runs and leave previous inventory intact.
 
 Authenticated GET /api/v1/inventory/nodes returns items and total. Use the
 same pagination bounds, instance, readiness (ready, not_ready, unknown),
-search (128 characters), sort (name, cluster, readiness, observed_at) and
+search (128 characters), sort (name, cluster, readiness, health, role, cpu, memory, ephemeral-storage, gpu, pods, observed_at) and
 direction (asc or desc). Capacity and allocatable values are decimal strings
 in cores, bytes or advertised resource units. Membership and machine matches
 can be null. Cluster ready and node counts cover the same snapshot. Inspect
 nodes_complete before treating counts as exhaustive.
 
 GET /api/v1/inventory/resources accepts the same pagination, search and direction,
-plus instance, namespace, kind, view (all, workloads or applications) and sort
-(name, kind, namespace, health, cluster or observed_at). The original health
+plus instance, namespace, kind, view (all, workloads, controllers, pods, storage or applications) and sort
+(name, kind, namespace, health, cluster, observed_at, assessment, desired, current, ready, available, restarts, age, service_type, endpoint_readiness, storage_class, requested_bytes or capacity_bytes). The original health
 field describes lifecycle. Nodes and resources accept asset_id and assessment
 status. Counts cover matches before status filtering and pagination. Cluster,
 node, resource and container assessments include status and reason. See
@@ -144,3 +144,13 @@ The optional kubernetes field on inventory/summary counts latest observed
 clusters, nodes, workload-view objects (including storage and namespaces)
 and application-view objects. It excludes configured instances awaiting
 discovery. Container slots are assessed within pods, never counted twice.
+
+GET /discovery/runs keeps its array default. Use paged=true for items and
+total, search for provider or outcome, and sort by provider, status,
+started_at, completed_at, duration, observation_count or error_count.
+All inventory sorts precede pagination. Missing values follow present
+values in either direction. IP order uses the lowest address, IPv4 first
+in ascending order. GPU sums advertised /gpu keys. Restarts require
+counts for every container. Endpoint readiness orders slices by known
+ready count divided by total endpoints. Health on assets comes only from
+matching snapshot IDs. Historical or unrelated records have no assessment.

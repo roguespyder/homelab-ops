@@ -19,14 +19,14 @@ IDs and scopes. Only full IDs belong in routes, keys and requests.
 Overview shows global [API](api.md) counts and up to five recent outcomes.
 Apply filters submits a name substring, type, status and global order.
 Inventory uses filtered totals and 10, 25 (default), 50 or 100 rows.
-Other lists request five rows plus one lookahead. Concurrent changes can
+Inventory views offer the same sizes and default to ten outside Assets. Evidence lists request five rows plus one lookahead. Concurrent changes can
 shift pages. Return to the first page if a refresh empties a later page.
 
 React Query keys reads by path and filters. Zod checks responses. The
 fetch client cancels obsolete reads and times out after five seconds.
 Overview and inventory share a read interval (off by default, 15, 30
 or 60 seconds). Each panel shows its last successful refresh. Hidden
-tabs pause intervals and errors require manual refresh. Only interval,
+tabs pause intervals and errors require manual refresh. Only density, node layout, interval,
 row count and sidebar preferences use local storage. API connectivity
 retains its separate ten-second check. Provider health remains manual.
 Schedules and in-flight timing are unavailable through the API.
@@ -71,7 +71,7 @@ show inventory-wide counts. Dual-stack candidates count in both families.
 The proxy permits topology and device detail GETs only. Application check
 results are independent of passive evidence and never start a check.
 
-Compute uses the authenticated cluster and node reads with ten nodes per
+Compute uses the authenticated cluster and node reads with ten nodes by default per
 page. Only explicit Discovery actions contact Kubernetes. Overview counts
 verified objects including historical identities. Compute shows the latest
 snapshot for each instance. See [operator acceptance](../kubernetes.md).
@@ -99,3 +99,10 @@ responsive cards and .metadata for detail fields. Use the shared spacing
 variables for compact (default), comfortable and expanded density. The
 header stores the selected density locally. Keep keyboard focus visible
 below the sticky header and provide text for every color indication.
+
+Inventory uses Table with sort fields, useList and Pager. Header buttons
+change direction and expose aria-sort. Use the toolbar on small screens.
+Filters and sort travel in the query string and sidebar links retain them
+in memory. Row counts are local per view. Provider sorting uses registered
+instances and manual health results only. Workloads includes dedicated
+controller, pod and storage groups. See [API ordering](api.md).
