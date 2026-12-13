@@ -9,6 +9,9 @@ Ubuntu 24.04 LTS is the initial reference platform.
 
 ## Runtime requirements
 
+Offline Kubernetes tests also require OpenSSL and kubectl with Kustomize.
+They use synthetic inputs without a cluster.
+
 - Python 3.12
 - Node.js version specified in `.nvmrc`
 - npm
