@@ -432,3 +432,134 @@ def test_application_evidence(tmp_path, monkeypatch):
         discover(client)
         links = resources(client, "?kind=Service")["items"][0]["links"]
         assert links[1]["reason"] == "inferred selector via web owner UID"
+
+
+def test_storage_evidence(tmp_path, monkeypatch):
+    settings, data = fixture(tmp_path, monkeypatch)
+    add(
+        data,
+        "StorageClass",
+        "local-class",
+        provisioner="example.invalid/storage",
+        allowVolumeExpansion=True,
+        parameters=dict(key="private"),
+    )
+    claim = add(
+        data,
+        "PersistentVolumeClaim",
+        "data",
+        spec=dict(
+            volumeName="disk",
+            storageClassName="local-class",
+            resources=dict(requests=dict(storage="1Gi")),
+        ),
+        status=dict(phase="Bound"),
+    )
+    add(
+        data,
+        "PersistentVolume",
+        "disk",
+        spec=dict(
+            claimRef=dict(name="data", namespace="team", uid=claim["metadata"]["uid"]),
+            capacity=dict(storage="2Gi"),
+            csi=dict(volumeHandle="private", volumeAttributes=dict(key="private")),
+            hostPath=dict(path="/private"),
+            volumeMode="Filesystem",
+            accessModes=["ReadWriteOnce"],
+            persistentVolumeReclaimPolicy="Retain",
+        ),
+    )
+    spec = dict(
+        volumes=[
+            dict(persistentVolumeClaim=dict(claimName="data")),
+            dict(secret=dict(secretName="private")),
+        ]
+    )
+    add(data, "Pod", "consumer", spec=spec)
+    add(data, "Deployment", "consumer", spec=dict(template=dict(spec=spec)))
+    add(data, "Pod", "unrelated", "other", spec=spec)
+    with TestClient(create_app(settings)) as client:
+        assert discover(client)["status"] == "success"
+        page = resources(client)
+        assert page["storage"]["bound"] == 1
+        assert "private" not in str(page)
+        rows = {r["kind"]: r for r in page["items"]}
+        pvc = rows["PersistentVolumeClaim"]
+        assert pvc["facts"]["requested_bytes"] == "1073741824"
+        assert {link["kind"] for link in pvc["links"]} == {
+            "StorageClass",
+            "PersistentVolume",
+            "Pod",
+            "Deployment",
+        }
+        assert rows["PersistentVolume"]["facts"]["capacity_bytes"] == "2147483648"
+        assert rows["StorageClass"]["facts"]["expansion"] is True
+        claim["metadata"]["uid"] = str(uuid4())
+        discover(client)
+        rows = {r["kind"]: r for r in resources(client)["items"]}
+        assert rows["PersistentVolume"]["links"] == []
+        assert all(
+            link["kind"] != "PersistentVolume" for link in rows["PersistentVolumeClaim"]["links"]
+        )
+    assert b"private" not in settings.database_path.read_bytes()
+
+
+def test_two_cluster_scopes(tmp_path, monkeypatch):
+    settings, data = fixture(tmp_path, monkeypatch)
+    settings.kubernetes_file.write_text(
+        json.dumps([dict(id=key, name=key, mode="in-cluster") for key in ("first", "second")])
+    )
+    add(data, "StatefulSet", "db", spec=dict(replicas=2))
+    with TestClient(create_app(settings)) as client:
+        discover(client)
+        service = client.app.state.discovery
+        run = client.portal.call(service.request, ("kubernetes", "second"))
+        client.portal.call(service.wait, run)
+        first, second = resources(client)["items"]
+        assert first["asset_id"] != second["asset_id"]
+        assert first["cluster_asset"] != second["cluster_asset"]
+        del data["/api/v1/namespaces/kube-system"]
+        assert discover(client)["status"] == "partial"
+        assert resources(client, "?instance=first")["items"][0]["asset_id"] is None
+
+
+def test_schedules_and_batch_status(tmp_path, monkeypatch):
+    settings, data = fixture(tmp_path, monkeypatch)
+    add(
+        data,
+        "DaemonSet",
+        "agent",
+        status=dict(
+            desiredNumberScheduled=5, currentNumberScheduled=4, numberAvailable=3, numberReady=2
+        ),
+    )
+    add(
+        data,
+        "CronJob",
+        "nightly",
+        spec=dict(schedule="0 1 * * *", concurrencyPolicy="Forbid"),
+        status=dict(lastScheduleTime="2026-01-01T01:00:00Z"),
+    )
+    add(
+        data,
+        "Job",
+        "nightly-run",
+        status=dict(
+            conditions=[dict(type="Complete", status="True", message="private")], succeeded=1
+        ),
+    )
+    add(data, "StatefulSet", "db", spec=dict(replicas=2), status=dict(replicas=2, readyReplicas=1))
+    with TestClient(create_app(settings)) as client:
+        assert discover(client)["status"] == "success"
+        rows = {r["kind"]: r["facts"] for r in resources(client)["items"]}
+        assert [rows["DaemonSet"][k] for k in ("desired", "current", "available", "ready")] == [
+            5,
+            4,
+            3,
+            2,
+        ]
+        assert rows["CronJob"]["schedule"] == "0 1 * * *"
+        assert rows["CronJob"]["last_schedule"] == "2026-01-01T01:00:00+00:00"
+        assert rows["Job"]["health"] == "Complete"
+        assert rows["StatefulSet"]["health"] == "Reconciling"
+        assert "private" not in str(rows)

@@ -10,7 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { chromium, expect } from '@playwright/test'
 import { dashboard } from './server.ts'
 
-test('manual discovery, restart and synthetic Kubernetes Compute', async (t) => {
+test('manual discovery, restart and synthetic Kubernetes inventory', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'ops-acceptance-'))
   const token = randomBytes(32).toString('hex')
   let port = 0
@@ -473,6 +473,21 @@ asyncio.run(seed())
         page.getByText(/owner UID · ReplicaSet site-rs/),
       ).toBeVisible()
       await expect(page.getByText(/example\/web:v1/)).toBeVisible()
+      await page
+        .getByLabel('Kind', { exact: true })
+        .selectOption('PersistentVolumeClaim')
+      await page.getByText('Apply filters').click()
+      await page.getByText(/▸ site-data/).click()
+      await expect(
+        page.getByText('references claim · Pod web-pod'),
+      ).toBeVisible()
+      await expect(
+        page.getByText('volume name · PersistentVolume site-volume'),
+      ).toBeVisible()
+      await expect(
+        page.getByText('storage class · StorageClass standard'),
+      ).toBeVisible()
+      await layout()
       await page.goto(base + '/applications')
       for (const [resource, evidence] of [
         ['web-route', 'explicit backend · Service web-service'],
@@ -485,7 +500,7 @@ asyncio.run(seed())
       await layout()
       expect(leaked).toBe(false)
       t.diagnostic(
-        'Two demo runs, six stable identities, twelve observations, restart and 11 synthetic Kubernetes nodes',
+        'Two demo runs, six stable identities, twelve observations, restart and 11 synthetic Kubernetes nodes with workloads, applications and storage',
       )
     } finally {
       await browser.close()

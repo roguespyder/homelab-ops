@@ -15,9 +15,12 @@ def snapshots(repo):
     for instance, root in roots.items():
         members = groups[instance, root.discovery_run_id]
         index = defaultdict(list)
+        consumers = defaultdict(list)
         for obs in members:
             a = obs.attributes
             index[a.get("kind", "Node"), a.get("namespace"), obs.name].append(obs)
+            for claim in a.get("claims", []):
+                consumers[a["namespace"], claim].append(obs)
         for obs in members:
             a = obs.attributes
             if "kind" not in a:
@@ -60,6 +63,37 @@ def snapshots(repo):
                         ref["uid"],
                     )
 
+            for claim in a.get("claims", []):
+                link("claim name", "PersistentVolumeClaim", ns, claim)
+            if a["kind"] == "PersistentVolumeClaim":
+                for user in consumers[ns, obs.name]:
+                    link(
+                        "references claim",
+                        user.attributes["kind"],
+                        ns,
+                        user.name,
+                        user.attributes["uid"],
+                    )
+            if claim := a.get("claim"):
+                link(
+                    "claim reference",
+                    "PersistentVolumeClaim",
+                    claim["namespace"],
+                    claim["name"],
+                    claim["uid"],
+                )
+            if volume := a.get("volume"):
+                candidates = index["PersistentVolume", None, volume]
+                if len(candidates) == 1:
+                    ref = candidates[0].attributes.get("claim")
+                    if not ref or (
+                        ref["namespace"] == ns
+                        and ref["name"] == obs.name
+                        and ref["uid"] in (None, a["uid"])
+                    ):
+                        link("volume name", "PersistentVolume", None, volume)
+            if storage_class := a.get("storage_class"):
+                link("storage class", "StorageClass", None, storage_class)
             for route in a.get("routes", []):
                 link("explicit backend", "Service", ns, route["service"])
             if a.get("service"):

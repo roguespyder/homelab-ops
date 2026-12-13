@@ -155,8 +155,16 @@ async def resources(
             key=lambda r: (r[sort] or "", r["name"], r["instance"], r["observation"]),
             reverse=direction == "desc",
         )
+        storage_counts = {
+            k: sum(r["kind"] == k for r in scope)
+            for k in ("PersistentVolume", "PersistentVolumeClaim", "StorageClass")
+        }
+        storage_counts["bound"] = sum(
+            r["kind"] == "PersistentVolumeClaim" and r["health"] == "Bound" for r in scope
+        )
         return dict(
             items=matches[offset : offset + limit],
+            storage=storage_counts,
             total=len(matches),
             coverage=coverage,
             kinds=sorted({r["kind"] for r in scope}),

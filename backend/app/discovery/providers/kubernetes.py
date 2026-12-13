@@ -82,6 +82,7 @@ class Kubernetes:
                 "compute_nodes",
                 "workloads",
                 "containers",
+                "storage",
                 "service_discovery",
                 "application_endpoints",
             },
