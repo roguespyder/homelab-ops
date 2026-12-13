@@ -37,6 +37,7 @@ class Snapshot(Enum):
     LINKS = ("-details", "address", "show")
     ROUTES4 = ("-4", "route", "show", "table", "all")
     ROUTES6 = ("-6", "route", "show", "table", "all")
+    NEIGHBORS = ("neighbor", "show", "nud", "all")
 
 
 def executable() -> str | None:

@@ -206,10 +206,13 @@ root in Bash, use a fresh private database and a loopback-only server.
     export OPS_DEMO_ENABLED=false OPS_SCHEDULING_ENABLED=false
     export OPS_INTERFACES_ENABLED=true
     export OPS_ROUTES_ENABLED=true
+    export OPS_NEIGHBORS_ENABLED=true
     (cd backend && exec .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000) &
     api_pid=$!
-    api() { printf 'Authorization: Bearer %s\n' "$OPS_API_TOKEN" | curl -fsS -H @- "http://127.0.0.1:8000/api/v1/discovery/$1"; }
+    api() { printf 'Authorization: Bearer %s\n' "$OPS_API_TOKEN" | curl --noproxy "*" -fsS -H @- "http://127.0.0.1:8000/api/v1/discovery/$1"; }
+    curl --noproxy "*" -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/api/v1/health
     api providers
+    for provider in interfaces routes neighbors; do api "providers/$provider/local/health"; done
     (cd frontend && npm run build && OPS_LOCAL_PROXY=1 API_PORT=8000 UI_PORT=5173 npm run serve)
 
 Open http://127.0.0.1:5173 and use Discovery to check health and start
@@ -220,4 +223,4 @@ before collection. Protect the database as sensitive.
 
     api runs
     kill "$api_pid"
-    unset OPS_API_TOKEN
+    unset OPS_API_TOKEN OPS_DATABASE_PATH OPS_INTERFACES_ENABLED OPS_ROUTES_ENABLED OPS_NEIGHBORS_ENABLED

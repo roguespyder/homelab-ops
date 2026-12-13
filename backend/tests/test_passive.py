@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from app.core.config import Settings
 from app.discovery.execution import DiscoveryContext, DiscoveryScope
 from app.discovery.providers import interfaces, linux
+from app.discovery.providers.neighbors import Neighbors
 from app.discovery.providers.routes import Routes
 from app.main import create_app
 from tests.test_operations import PROVIDERS, RUNS, wait
@@ -148,7 +149,11 @@ async def test_cleanup(reason, spawn, monkeypatch):
 def test_registration(spawn):
     for demo, expected in [(False, []), (True, ["simulated"])]:
         settings = Settings(
-            _env_file=None, demo_enabled=demo, interfaces_enabled=demo, routes_enabled=demo
+            _env_file=None,
+            demo_enabled=demo,
+            interfaces_enabled=demo,
+            routes_enabled=demo,
+            neighbors_enabled=demo,
         )
         with TestClient(create_app(settings)) as client:
             providers = client.app.state.discovery.registry.list_providers()
@@ -271,3 +276,93 @@ def test_route_lifecycle(spawn):
         assert result.status == "partial"
         assert result.observations[0].attributes["kind"] == "default"
         assert result.observations[0].asset_id is None
+
+
+NEIGHBOR = {"dst": "fe80::1", "dev": "alpha", "lladdr": "02:00:00:00:00:AA", "state": ["STALE"]}
+
+
+@pytest.mark.asyncio
+async def test_neighbor_scope(spawn):
+    spawn.return_value = process(
+        [
+            NEIGHBOR,
+            {**NEIGHBOR, "dst": "fe80:0::1", "lladdr": "02:00:00:00:00:aa", "state": "stale"},
+            {**NEIGHBOR, "dev": "beta"},
+            {**NEIGHBOR, "lladdr": "02:00:00:00:00:bb"},
+            {**NEIGHBOR, "dst": "192.0.2.1"},
+            {**NEIGHBOR, "dst": "2001:db8::1"},
+        ]
+    )
+    result = await Neighbors().discover(context("neighbors", ["192.0.2.0/24", "2001:db8::/32"]))
+    assert spawn.call_args.args == ("/fixture/ip", "-json", "neighbor", "show", "nud", "all")
+    assert [o.identifiers[0].scope for o in result.observations] == [
+        "local/alpha",
+        "local/beta",
+        "local/alpha",
+    ]
+    assert result.observations[2].identifiers[1].value == "02:00:00:00:00:bb"
+    assert all(
+        o.attributes
+        == {"family": 6, "dev": o.identifiers[0].scope.split("/")[-1], "states": ["STALE"]}
+        for o in result.observations
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "state",
+    ["FAILED", "INCOMPLETE", "STALE", "REACHABLE", "PERMANENT", "NOARP", "DELAY", "PROBE", "NONE"],
+)
+async def test_cached_state(spawn, state):
+    entry = {"dst": "192.0.2.5", "dev": "beta", "state": [state]}
+    if state not in {"INCOMPLETE", "FAILED"}:
+        entry["lladdr"] = "02:00:00:00:00:05"
+    spawn.return_value = process([entry])
+    result = await Neighbors().discover(context("neighbors"))
+    (obs,) = result.observations
+    assert obs.status == "unknown" and obs.asset_id is None
+    assert obs.attributes == {"family": 4, "dev": "beta", "states": [state]}
+    assert obs.identifiers[0].identifier_type == "ipv4"
+    assert len(obs.identifiers) == (2 if "lladdr" in entry else 1)
+
+
+def test_neighbor_history(spawn, tmp_path):
+    spawn.side_effect = [process([NEIGHBOR, NEIGHBOR]), process([NEIGHBOR])]
+    token = secrets.token_urlsafe()
+    settings = Settings(
+        _env_file=None, api_token=token, database_path=tmp_path / "db", neighbors_enabled=True
+    )
+    with TestClient(create_app(settings), headers={"Authorization": f"Bearer {token}"}) as client:
+        assert [p["provider_id"] for p in client.get(PROVIDERS).json()] == ["neighbors"]
+        for _ in range(2):
+            response = client.post(
+                RUNS, json={"provider_id": "neighbors", "provider_instance_id": "local"}
+            )
+            run = response.json()["discovery_run_id"]
+            assert wait(client, run) == "partial"
+            detail = client.get(f"{RUNS}/{run}")
+            assert len(detail.json()["observation_ids"]) == 1
+            assert "fe80" not in detail.text
+        assert client.get("/api/v1/inventory/summary").json()["total"] == 0
+        history = client.portal.call(
+            client.app.state.discovery.store.transact, lambda repo: repo.observations()
+        )
+        assert len(history) == 2 and history[0].id != history[1].id
+        assert all(o.asset_id is None and o.status == "unknown" for o in history)
+
+
+@pytest.mark.asyncio
+async def test_invalid_neighbor_scope(spawn):
+    spawn.return_value = process([{"dst": "fe80::1"}])
+    result = await Neighbors().discover(context("neighbors"))
+    assert result.errors[0].code == "invalid_response"
+
+
+@pytest.mark.asyncio
+async def test_nonzero_exit_discards_output(spawn):
+    child = spawn.return_value = process([NEIGHBOR])
+    child.wait.return_value = child.returncode = 2
+    result = await Neighbors().discover(context("neighbors"))
+    assert result.errors[0].code == "unavailable" and not result.observations
+    assert spawn.call_args.kwargs["stderr"] == asyncio.subprocess.DEVNULL
+    assert spawn.call_args.kwargs["env"] == {"LC_ALL": "C"}
