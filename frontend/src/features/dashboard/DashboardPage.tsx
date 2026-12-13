@@ -1,4 +1,4 @@
-import { HealthCounts } from '../operations/KubeHealth'
+import { Strip, Distribution } from '../../components/ui/Indicators'
 import { Composition } from '../operations/Composition'
 import { Network, Boxes, Radar, Power, Activity } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -24,31 +24,33 @@ export function DashboardPage() {
                   description="View network evidence →"
                 />
               </Link>
-              <MetricCard
-                icon={Boxes}
-                label="Verified assets"
-                value={s.total}
-                description={
-                  s.total
-                    ? Object.entries(s.by_status)
-                        .map(([k, v]) => v + ' ' + k)
-                        .join(' · ')
-                    : 'No verified assets yet'
-                }
-              />
-              <MetricCard
-                icon={Activity}
-                label="Online"
-                value={s.by_status.online ?? 0}
-                description={
-                  (s.by_status.offline ?? 0) +
-                  ' offline · ' +
-                  (s.total -
-                    (s.by_status.online ?? 0) -
-                    (s.by_status.offline ?? 0)) +
-                  ' other'
-                }
-              />
+              <Link to="/assets">
+                <MetricCard
+                  icon={Boxes}
+                  label="Verified assets"
+                  value={s.total}
+                  description={
+                    s.total
+                      ? 'Browse historical inventory →'
+                      : 'No verified assets yet'
+                  }
+                />
+              </Link>
+              <Link to="/assets?status=online">
+                <MetricCard
+                  icon={Activity}
+                  label="Online"
+                  value={s.by_status.online ?? 0}
+                  description={
+                    (s.by_status.offline ?? 0) +
+                    ' offline · ' +
+                    (s.total -
+                      (s.by_status.online ?? 0) -
+                      (s.by_status.offline ?? 0)) +
+                    ' other'
+                  }
+                />
+              </Link>
               <MetricCard
                 icon={Radar}
                 label="Registered providers"
@@ -69,53 +71,65 @@ export function DashboardPage() {
             {s.kubernetes && (
               <div className="space-y-2">
                 <h2>Kubernetes health · latest snapshots</h2>
-                {Object.entries(s.kubernetes).map(([kind, values]) => {
-                  const path = ['clusters', 'nodes'].includes(kind)
-                    ? '/compute'
-                    : '/' + kind
-                  return (
-                    <div
-                      key={kind}
-                      className="panel grid gap-2 sm:grid-cols-[9rem_1fr]"
-                    >
-                      <Link to={path}>{label(kind)}</Link>
-                      <HealthCounts
-                        values={values}
-                        path={kind === 'clusters' ? undefined : path}
-                      />
-                    </div>
-                  )
-                })}
+                <div className="snapshot-grid">
+                  {Object.entries(s.kubernetes).map(([kind, values]) => {
+                    const path = ['clusters', 'nodes'].includes(kind)
+                      ? '/compute'
+                      : '/' + kind
+                    return (
+                      <div key={kind} className="panel">
+                        <Link to={path}>{label(kind)}</Link>
+                        <Distribution
+                          values={values}
+                          path={path}
+                          filter={
+                            kind === 'clusters' ? 'cluster_status' : 'status'
+                          }
+                        />
+                      </div>
+                    )
+                  })}
+                </div>
               </div>
             )}
-            <div className="bar">
-              <h2 className="mr-auto">Verified asset types</h2>
-              {!!(s.by_type.cluster || s.by_type.compute_node) && (
-                <Link to="/compute">
-                  Compute · {s.by_type.cluster ?? 0} clusters ·{' '}
-                  {s.by_type.compute_node ?? 0} node objects
-                </Link>
-              )}
-              <Link to="/assets">Browse assets</Link>
-              <Link to="/discovery">Manage discovery</Link>
-            </div>
-            {s.total ? (
-              <div className="composition">
-                {Object.entries(s.by_type)
-                  .sort(([a], [b]) => a.localeCompare(b))
-                  .map(([kind, n]) => (
-                    <Link key={kind} to={'/assets?asset_type=' + kind}>
-                      <DeviceIcon kind={kind} />
-                      {label(kind)}
-                      <strong>{n}</strong>
+            <div className="asset-summary">
+              <div className="panel">
+                <h2>Asset availability · historical inventory</h2>
+                <Distribution values={s.by_status} path="/assets" />
+              </div>
+              <div className="space-y-2 min-w-0">
+                <div className="bar">
+                  <h2 className="mr-auto">Verified asset types</h2>
+                  {!!(s.by_type.cluster || s.by_type.compute_node) && (
+                    <Link to="/compute">
+                      Compute · {s.by_type.cluster ?? 0} clusters ·{' '}
+                      {s.by_type.compute_node ?? 0} node objects
                     </Link>
-                  ))}
+                  )}
+                  <Link to="/assets">Browse assets</Link>
+                  <Link to="/discovery">Manage discovery</Link>
+                </div>
+                {s.total ? (
+                  <div className="composition">
+                    {Object.entries(s.by_type)
+                      .sort(([a], [b]) => a.localeCompare(b))
+                      .map(([kind, n]) => (
+                        <Link key={kind} to={'/assets?asset_type=' + kind}>
+                          <DeviceIcon kind={kind} />
+                          {label(kind)}
+                          <strong>{n}</strong>
+                          <Strip value={n} total={s.total} name={label(kind)} />
+                        </Link>
+                      ))}
+                  </div>
+                ) : (
+                  <Empty>
+                    Passive devices appear on Network until independently
+                    verified.
+                  </Empty>
+                )}
               </div>
-            ) : (
-              <Empty>
-                Passive devices appear on Network until independently verified.
-              </Empty>
-            )}
+            </div>
           </>
         )}
       </Panel>

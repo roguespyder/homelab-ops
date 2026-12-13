@@ -8,7 +8,7 @@ const home = { x: 0, y: 0, k: 1 }
 const colors = { observed: '#22d3ee', inferred: '#c4b5fd', unknown: '#94a3b8' }
 
 export function LogicalGraph({
-  links,
+  links: input,
   selected,
   select,
 }: {
@@ -18,12 +18,20 @@ export function LogicalGraph({
 }) {
   const [view, set] = useState(home)
   const drag = useRef<{ x: number; y: number } | null>(null)
+  const scopeKey = (edge: Edge) =>
+    JSON.stringify([edge.evidence[0].instance, edge.scope])
+  const links = [...input].sort(
+    (a, b) =>
+      scopeKey(a).localeCompare(scopeKey(b)) ||
+      (a.via ?? '').localeCompare(b.via ?? '') ||
+      a.kind.localeCompare(b.kind),
+  )
   const h = Math.max(240, links.length * 82 + 24)
   const zoom = (factor: number) =>
     set((v) => ({ ...v, k: Math.max(0.5, Math.min(5, v.k * factor)) }))
   const groups = new Map<string, number[]>()
   links.forEach((edge, i) => {
-    const key = JSON.stringify([edge.evidence[0].instance, edge.scope])
+    const key = scopeKey(edge)
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key)!.push(i)
   })
@@ -79,7 +87,8 @@ export function LogicalGraph({
     <>
       <div className="bar">
         <span className="mr-auto">
-          Drag the canvas to pan · Select a node for evidence
+          {groups.size} interface groups · {links.length} relationships on page
+          · Drag to pan
         </span>
         <button aria-label="Zoom out" onClick={() => zoom(0.8)}>
           −
@@ -121,6 +130,17 @@ export function LogicalGraph({
             const center = (y(indices[0]) + y(indices.at(-1)!)) / 2
             return (
               <g key={key}>
+                <rect
+                  x="5"
+                  y={y(indices[0]) - 39}
+                  width="830"
+                  height={indices.length * 82 - 4}
+                  rx="12"
+                  fill="#122439"
+                  fillOpacity=".5"
+                  stroke="#233e56"
+                />
+
                 {indices.map((i) => {
                   const edge = links[i],
                     color = colors[edge.certainty]

@@ -48,7 +48,9 @@ export function HealthCounts({
             {text}
           </Link>
         ) : (
-          <span key={k}>{text}</span>
+          <span className="badge" data-state={k} key={k}>
+            {text}
+          </span>
         )
       })}
     </div>
