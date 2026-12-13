@@ -1,0 +1,6 @@
+defaultNamespace: REPLACE_WITH_DEPLOYMENT_NAMESPACE
+helm:
+  chart: ./chart
+  releaseName: inventory
+  valuesFiles:
+    - evaluation.yaml

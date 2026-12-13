@@ -1,0 +1,18 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "demo":{"type":"boolean"},
+    "scheduling":{"type":"boolean"},
+    "telemetry":{"type":"boolean"},
+    "applications":{"type":"boolean"},
+    "management":{"type":"boolean"},
+    "loopbackPort":{"type":"integer","minimum":1,"maximum":65535},
+    "credentialsSecret":{"type":"string","minLength":1},
+    "configurationSecret":{"type":"string"},
+    "backend":{"type":"object","properties":{"replicas":{"type":"integer","enum":[1]}}},
+    "discovery":{"type":"object","properties":{"enabled":{"type":"boolean"},"createRBAC":{"type":"boolean"}}},
+    "ingress":{"type":"object","properties":{"enabled":{"type":"boolean"}}},
+    "networkPolicy":{"type":"object","properties":{"enabled":{"type":"boolean"},"frontendFrom":{"type":"array"},"backendEgress":{"type":"array"}}}
+  }
+}

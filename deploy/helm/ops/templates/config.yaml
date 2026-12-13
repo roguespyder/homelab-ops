@@ -1,0 +1,32 @@
+{{- $v := .Values -}}
+{{- if ne (int $v.backend.replicas) 1 }}{{ fail "SQLite supports exactly one backend" }}{{ end -}}
+{{- if and $v.demo (or $v.discovery.enabled $v.telemetry $v.applications $v.management $v.scheduling) }}{{ fail "disable demo before enabling integrations" }}{{ end -}}
+{{- if and $v.discovery.createRBAC (not $v.discovery.enabled) }}{{ fail "RBAC requires discovery" }}{{ end -}}
+{{- if and (or $v.telemetry $v.applications $v.management) (not $v.configurationSecret) }}{{ fail "configurationSecret required" }}{{ end -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ops.name" . }}
+data:
+  OPS_DEMO_ENABLED: {{ $v.demo | quote }}
+  OPS_SCHEDULING_ENABLED: {{ $v.scheduling | quote }}
+  {{- if $v.telemetry }}
+  OPS_TELEMETRY_FILE: /config/sources.json
+  {{- end }}
+  {{- if $v.management }}
+  OPS_NETWORK_MANAGEMENT_FILE: /config/management.json
+  {{- end }}
+  {{- if $v.applications }}
+  OPS_MONITORING_ENABLED: "true"
+  OPS_ENDPOINTS_FILE: /config/endpoints.json
+  {{- end }}
+  {{- if $v.discovery.enabled }}
+  OPS_KUBERNETES_FILE: /settings/instances.json
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ops.name" . }}-discovery
+data:
+  instances.json: {{ list (dict "id" (required "instance required" $v.discovery.instance) "name" (required "display name required" $v.discovery.displayName) "mode" "in-cluster") | toJson | quote }}
+  {{- end }}

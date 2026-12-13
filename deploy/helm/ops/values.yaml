@@ -1,0 +1,45 @@
+demo: true
+imagePullSecrets: []
+credentialsSecret: ops-access
+configurationSecret: ""
+telemetry: false
+applications: false
+management: false
+scheduling: false
+discovery:
+  enabled: false
+  createRBAC: false
+  instance: ""
+  displayName: ""
+backend:
+  replicas: 1
+  image:
+    repository: ghcr.io/roguespyder/homelab-ops-backend
+    digest: sha256:05e15e07d3f7957f38964c55681ea22811ab67c2b3da80f52de4a10354b5b83a
+    tag: ""
+  resources:
+    requests: {cpu: 100m, memory: 192Mi}
+    limits: {cpu: "1", memory: 1Gi}
+frontend:
+  image:
+    repository: ghcr.io/roguespyder/homelab-ops-frontend
+    digest: sha256:f9f9c6d643410424c114d6f2ca3013c35d0a01807e3992622fe3e5f2ce00a4d6
+    tag: ""
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 500m, memory: 256Mi}
+storage:
+  existingClaim: ""
+  size: 5Gi
+  storageClass: ""
+  accessMode: ReadWriteOnce
+loopbackPort: 8080
+ingress:
+  enabled: false
+  className: ""
+  host: ""
+  tlsSecret: ""
+networkPolicy:
+  enabled: false
+  frontendFrom: []
+  backendEgress: []

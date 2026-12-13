@@ -11,5 +11,7 @@ validation. See the [architecture](docs/architecture/README.md) for contracts.
 
 The default registry is empty. Enable simulation or opt into manual Linux
 [interface, route and neighbor snapshots](docs/development.md#orion-passive-acceptance).
-Active discovery, Kubernetes, Prometheus, AI and packaged deployments
-remain planned. The shared development credential is unsuitable for public use.
+[Kubernetes](docs/kubernetes.md), [telemetry](docs/phase-08.md),
+[application](docs/phase-09.md) and [network](docs/phase-10.md)
+integrations are optional. See [installation](docs/installation.md)
+for local evaluation and the Helm chart. Keep access private.
