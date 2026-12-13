@@ -241,3 +241,19 @@ before collection. Protect the database as sensitive.
     api runs
     kill "$api_pid"
     unset OPS_API_TOKEN OPS_DATABASE_PATH OPS_INTERFACES_ENABLED OPS_ROUTES_ENABLED OPS_NEIGHBORS_ENABLED
+
+### Offline hostname evidence
+
+Optionally set `OPS_HOSTS_FILE` to a trusted local hosts-format file
+(such as /etc/hosts) with IP then whitespace-separated aliases.
+`OPS_HOSTNAME_MAPPINGS` accepts the same format with a leading exact
+scope (`local/<interface>`). Use scoped records for link-local addresses.
+Both allow # comments and ASCII DNS labels. Keep files outside Git.
+Restart after changes. Demo ignores both. Unreadable files and invalid
+records may leave names missing. No resolver is consulted.
+
+File modification time dates each hint. Generic hosts records have
+confidence 0.4 and scoped operator records 0.8. All matches are candidates
+including historical addresses and conflicts. Observation identifiers
+retain their own confidence and latest provenance per name and source.
+Names never verify identity.

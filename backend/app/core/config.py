@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     )
 
     database_path: Path | None = None
+    hosts_file: Path | None = None
+    hostname_mappings: Path | None = None
     demo_enabled: bool = False
     interfaces_enabled: bool = False
     routes_enabled: bool = False
