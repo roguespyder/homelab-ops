@@ -84,3 +84,14 @@ four total. HEAD has a five-second deadline, verified TLS, no redirects,
 no retries and zero body consumption. Reject headers over 16 KiB after
 transport parsing. Only 2xx counts as available. Null status includes
 timeouts and transport failures. Latest samples reset on restart.
+
+### Passive device reads
+
+GET /network/devices returns discovered and filtered total counts plus
+items. Use search (128 characters), identity, sort (last_seen, first_seen,
+scope or identity), direction (asc or desc), limit (1–100) and offset.
+Each row previews 16 addresses and eight names. Use GET
+/network/devices/{key}/observations and /network/devices/{key}/names
+for paged evidence. Observation previews include up to 64 addresses.
+Inventory summary adds discovered separately from verified total.
+All three reads use the same bearer boundary as inventory.

@@ -1,0 +1,287 @@
+import { Fragment, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Search } from 'lucide-react'
+import {
+  NetworkPageData,
+  NetworkEvidence,
+  NameEvidence,
+} from '../../lib/api/contracts'
+import { Badge, Pager, Pages, Panel, Table } from './Panels'
+import { Empty, Technical, Time } from './Presentation'
+import { Refresh } from './Refresh'
+
+function visible(value: string) {
+  return value.replace(
+    /[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}/gi,
+    'See technical details',
+  )
+}
+function Evidence({ device, hasNames }: { device: string; hasNames: boolean }) {
+  const path = '/network/devices/' + device
+  return (
+    <>
+      <Pages
+        title="Observation history"
+        path={path + '/observations'}
+        schema={NetworkEvidence.array()}
+      >
+        {(rows) =>
+          rows.map((e) => (
+            <article className="py-2" key={e.id}>
+              <strong>
+                {e.provider} · {visible(e.instance)}
+              </strong>{' '}
+              · <Time value={e.observed_at} seconds />
+              <p>
+                {e.addresses.join(' · ')} {e.states.map(visible).join(', ')} ·
+                Confidence {e.confidence ?? 'unspecified'}
+              </p>
+              <Technical>
+                <code>Observation {e.id}</code>
+                <br />
+                Run {e.run ?? 'Unavailable'}
+                <br />
+                Instance {e.instance}
+              </Technical>
+            </article>
+          ))
+        }
+      </Pages>
+      {hasNames && (
+        <Pages
+          title="Hostname sources"
+          path={path + '/names'}
+          schema={NameEvidence.array()}
+        >
+          {(rows) =>
+            rows.map((n, k) => (
+              <article key={k} className="py-2">
+                <strong>{visible(n.value)}</strong> · {n.source} ·{' '}
+                {visible(n.scope ?? 'Unscoped')} {n.address} ·{' '}
+                <Time value={n.observed_at} /> · Confidence{' '}
+                {n.confidence ?? 'unspecified'}
+                <Technical>
+                  {n.value} · {n.scope} · {n.observation ?? 'File record'}
+                </Technical>
+              </article>
+            ))
+          }
+        </Pages>
+      )}
+    </>
+  )
+}
+
+export function NetworkPage() {
+  const [index, set] = useState(0)
+  const [filters, apply] = useState('')
+  const [selected, select] = useState('')
+  const limit = 10
+  const params = new URLSearchParams(filters)
+  params.set('limit', String(limit))
+  params.set('offset', String(index * limit))
+  return (
+    <Refresh title="Network">
+      <p>
+        Passive interface and neighbor history. Cached addresses and states do
+        not indicate current availability.
+      </p>
+      <form
+        className="bar"
+        onSubmit={(event) => {
+          event.preventDefault()
+          const query = new URLSearchParams()
+          new FormData(event.currentTarget).forEach((v, k) => {
+            if (v) query.set(k, String(v))
+          })
+          apply(query.toString())
+          set(0)
+          select('')
+        }}
+      >
+        <label className="search">
+          <Search size={16} />
+          <input
+            type="search"
+            name="search"
+            placeholder="IP, MAC, name, vendor or scope"
+            maxLength={128}
+            aria-label="Search devices"
+          />
+        </label>
+        <select name="identity" aria-label="Identity">
+          <option value="">All identities</option>
+          <option value="provisional">Provisional</option>
+          <option value="ambiguous">Ambiguous</option>
+          <option value="verified">Verified</option>
+        </select>
+        <select name="sort" aria-label="Sort by">
+          <option value="last_seen">Last observed</option>
+          <option value="first_seen">First observed</option>
+          <option value="scope">Scope</option>
+          <option value="identity">Identity</option>
+        </select>
+        <select name="direction" aria-label="Direction">
+          <option value="desc">Descending</option>
+          <option value="asc">Ascending</option>
+        </select>
+        <button className="primary">Apply filters</button>
+        <button
+          type="reset"
+          onClick={() => {
+            set(0)
+            select('')
+            apply('')
+          }}
+        >
+          Reset
+        </button>
+      </form>
+      <Panel
+        title="Discovered devices"
+        path={'/network/devices?' + params}
+        schema={NetworkPageData}
+      >
+        {({ items, total, discovered }) => {
+          const current = items.find((d) => d.id === selected)
+          return (
+            <>
+              <p className="py-2">
+                {total} matching · {discovered} discovered
+              </p>
+              {items.length ? (
+                <Table
+                  columns={[
+                    'Device',
+                    'Scoped MAC',
+                    'Identity',
+                    'Neighbor cache',
+                    'Observed',
+                  ]}
+                >
+                  {items.map((d) => (
+                    <Fragment key={d.id}>
+                      <tr>
+                        <td data-column="Device">
+                          <div className="min-w-0">
+                            <strong>
+                              {d.names.map(visible).join(' · ') ||
+                                'Unnamed device'}
+                            </strong>
+                            {d.name_count > 1 && (
+                              <small> · Multiple names</small>
+                            )}
+                            {d.addresses.map((ip) => (
+                              <div key={ip}>{ip}</div>
+                            ))}
+                            {d.address_count > d.addresses.length && (
+                              <small>More addresses in history</small>
+                            )}
+                            <button
+                              className="mt-2"
+                              aria-expanded={selected === d.id}
+                              onClick={() =>
+                                select(selected === d.id ? '' : d.id)
+                              }
+                            >
+                              {selected === d.id ? 'Hide' : 'Show'} evidence (
+                              {d.observations})
+                            </button>
+                          </div>
+                        </td>
+                        <td data-column="Scoped MAC">
+                          <div className="min-w-0">
+                            {d.hardware ?? 'No MAC'}
+                            <br />
+                            {visible(d.scope)}
+                            <br />
+                            <small>
+                              {visible(d.vendor ?? 'Unknown vendor')}
+                            </small>
+                          </div>
+                        </td>
+                        <td data-column="Identity">
+                          <div>
+                            <Badge value={d.identity} />
+                            {d.asset_id && (
+                              <Link
+                                className="block"
+                                to={'/assets/' + d.asset_id}
+                              >
+                                View asset
+                              </Link>
+                            )}
+                          </div>
+                        </td>
+                        <td data-column="Neighbor cache">
+                          {d.states.map(visible).join(', ') || 'No state'}
+                        </td>
+                        <td data-column="Observed">
+                          <div>
+                            Last <Time relative value={d.last_seen} />
+                            <br />
+                            <Time value={d.last_seen} />
+                            <br />
+                            First <Time value={d.first_seen} />
+                          </div>
+                        </td>
+                      </tr>
+                      {current?.id === d.id && (
+                        <tr>
+                          <td
+                            colSpan={5}
+                            className="block! max-w-none! md:table-cell!"
+                          >
+                            <div className="min-w-0 w-full">
+                              {current && (
+                                <div className="mt-3">
+                                  <h2>
+                                    {visible(current.scope)} ·{' '}
+                                    {current.hardware ?? current.addresses[0]}
+                                  </h2>
+                                  <Technical>
+                                    {current.scope} · {current.vendor} ·{' '}
+                                    {current.asset_id}
+                                  </Technical>
+                                  <Evidence
+                                    key={current.id}
+                                    device={current.id}
+                                    hasNames={current.name_count > 0}
+                                  />
+                                </div>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  ))}
+                </Table>
+              ) : (
+                <Empty>
+                  {index ? (
+                    <button onClick={() => set(0)}>Return to first page</button>
+                  ) : discovered ? (
+                    'No matching devices.'
+                  ) : (
+                    'No passive device evidence yet.'
+                  )}
+                </Empty>
+              )}
+              <Pager
+                index={index}
+                set={(i) => {
+                  set(i)
+                  select('')
+                }}
+                more={
+                  (index + 1) * limit < total && (index + 1) * limit <= 1000000
+                }
+              />
+            </>
+          )
+        }}
+      </Panel>
+    </Refresh>
+  )
+}

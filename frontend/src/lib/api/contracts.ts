@@ -93,6 +93,7 @@ const time = z.string().refine((v) => Number.isFinite(Date.parse(v)))
 const count = z.int().nonnegative()
 const text = z.string()
 export const Summary = z.object({
+  discovered: count,
   total: count,
   by_status: z.partialRecord(AssetStatus, count),
   by_type: z.partialRecord(AssetType, count),
@@ -179,3 +180,45 @@ export const Detail = Run.extend({
 })
 export type Pagination = { limit: number; offset: number }
 export type ApiFailure = { detail: string }
+
+export const NetworkPageData = z.object({
+  discovered: count,
+  total: count,
+  items: z.array(
+    z.object({
+      id: z.string().regex(/^[a-f0-9]{64}$/),
+      scope: text,
+      hardware: text.nullable(),
+      addresses: z.array(text),
+      address_count: count,
+      names: z.array(text),
+      name_count: count,
+      vendor: text.nullable(),
+      asset_id: id.nullable(),
+      identity: z.enum(['provisional', 'ambiguous', 'verified']),
+      states: z.array(text),
+      first_seen: time,
+      last_seen: time,
+      observations: count,
+    }),
+  ),
+})
+export const NetworkEvidence = z.object({
+  id,
+  run: id.nullable(),
+  provider: text,
+  instance: text,
+  observed_at: time,
+  confidence: z.number().nullable(),
+  states: z.array(text),
+  addresses: z.array(text),
+})
+export const NameEvidence = z.object({
+  value: text,
+  source: text,
+  scope: text.nullable(),
+  observed_at: time,
+  confidence: z.number().nullable(),
+  address: text.nullable(),
+  observation: id.nullable(),
+})

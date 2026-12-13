@@ -75,6 +75,7 @@ def test_durable_flow(tmp_path):
     ) as c:
         assert c.get(PROVIDERS).json() == []
         assert c.get(BASE + "/inventory/summary").json() == {
+            "discovered": 0,
             "total": 1,
             "by_status": {"unknown": 1},
             "by_type": {"unknown": 1},
@@ -238,7 +239,12 @@ def test_paged_inventory(client):
     )
     summary = client.get(BASE + "/inventory/summary").json()
     assert summary == dict(
-        total=4, by_type={"router": 4}, by_status={"unknown": 4}, registered=1, enabled=1
+        discovered=0,
+        total=4,
+        by_type={"router": 4},
+        by_status={"unknown": 4},
+        registered=1,
+        enabled=1,
     )
     url = ASSETS + "?paged=true&sort=name"
     data = client.get(url + "&limit=100&search=a").json()
@@ -285,3 +291,34 @@ def test_demo_description(tmp_path):
             c.get(PROVIDERS).json()[0]["description"]
             == "Six fictional assets with no network access"
         )
+
+
+def test_network_pages(client):
+    from tests.test_network import sighting
+
+    events = [sighting(), sighting(), sighting(dev="test1"), sighting(hardware=None)]
+    client.portal.call(
+        client.app.state.discovery.store.transact, lambda r: [r.append(e) for e in events]
+    )
+    path = BASE + "/network/devices"
+    assert client.get(path, headers={"Authorization": "Bearer wrong"}).status_code == 401
+    assert client.get(path + "?limit=101").status_code == 422
+    assert client.get(path + "?offset=-1").status_code == 422
+    assert client.get(path + "?identity=verified").json()["total"] == 0
+    assert client.get(path + "?identity=ambiguous").json()["total"] == 2
+    assert (
+        client.get(path + "?sort=scope&direction=asc&offset=2").json()["items"][0]["scope"]
+        == "local/test1"
+    )
+    result = client.get(path + "?search=TEST0&limit=1&offset=1").json()
+    assert result["total"] == 2 and result["discovered"] == 3
+    row = result["items"][0]
+    assert row["observations"] == 2 and row["states"] == ["STALE"]
+    url = path + "/" + row["id"]
+    assert client.get(url + "/observations?offset=1").json()[0]["id"] == str(events[0].id)
+    assert client.get(url + "/names").json() == []
+    assert (
+        client.get(url + "/observations", headers={"Authorization": "Bearer wrong"}).status_code
+        == 401
+    )
+    assert client.get(BASE + "/inventory/summary").json()["discovered"] == 3
