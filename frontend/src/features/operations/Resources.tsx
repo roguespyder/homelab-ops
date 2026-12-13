@@ -77,7 +77,9 @@ const groupFields = {
   routes: ['host', 'path', 'mode', 'service', 'port'],
   endpoints: ['addresses', 'ready', 'pod'],
 }
-function textValue(value: z.infer<typeof row>['facts'][string] | undefined): string {
+function textValue(
+  value: z.infer<typeof row>['facts'][string] | undefined,
+): string {
   if (value == null) return '—'
   if (Array.isArray(value)) return value.map(textValue).join(', ') || '—'
   if (typeof value === 'object')
@@ -209,6 +211,13 @@ function ContainerResources({
   )
 }
 
+function countLabel(
+  value: number | undefined,
+  noun: string,
+  plural = noun + 's',
+) {
+  return (value ?? '—') + ' ' + (value === 1 ? noun : plural)
+}
 function summary({ facts: f }: z.infer<typeof row>) {
   if (f.provisioner) return String(f.provisioner)
   if ('capacity_bytes' in f)
@@ -226,8 +235,8 @@ function summary({ facts: f }: z.infer<typeof row>) {
         unknown={Number(f.unknown ?? 0)}
       />
     )
-  if (Array.isArray(f.routes)) return f.routes.length + ' routes'
-  if (Array.isArray(f.ports)) return f.ports.length + ' ports'
+  if (Array.isArray(f.routes)) return countLabel(f.routes.length, 'route')
+  if (Array.isArray(f.ports)) return countLabel(f.ports.length, 'port')
   if (Array.isArray(f.containers)) {
     const result = slots.safeParse(f.containers)
     if (result.success)
@@ -468,8 +477,9 @@ export function Workloads({
         {(data) => (
           <div className="space-y-3 [overflow-wrap:anywhere]">
             <p>
-              {Object.keys(data.coverage).length} clusters ·{' '}
-              {data.namespaces.length} namespaces · Latest observed snapshots
+              {countLabel(Object.keys(data.coverage).length, 'cluster')} ·{' '}
+              {countLabel(data.namespaces.length, 'namespace')} · Latest
+              observed snapshots
             </p>
             {Object.entries(data.coverage).map(([id, c]) => (
               <p key={id}>
@@ -576,7 +586,9 @@ export function Workloads({
                       {k === 'instance'
                         ? (data.clusters[v] ?? 'Cluster')
                         : k === 'sort' && v === 'health'
-                          ? 'Lifecycle'
+                          ? storage
+                            ? 'Binding status'
+                            : 'Lifecycle'
                           : v === 'assessment'
                             ? 'Health'
                             : label(v)}
@@ -594,10 +606,12 @@ export function Workloads({
             ) : (
               <>
                 <p>
-                  Storage · {data.storage.PersistentVolume ?? '—'} volumes ·{' '}
+                  Storage ·{' '}
+                  {countLabel(data.storage.PersistentVolume, 'volume')} ·{' '}
                   {data.storage.bound ?? '—'} of{' '}
-                  {data.storage.PersistentVolumeClaim ?? '—'} claims bound ·{' '}
-                  {data.storage.StorageClass ?? '—'} classes
+                  {countLabel(data.storage.PersistentVolumeClaim, 'claim')}{' '}
+                  bound ·{' '}
+                  {countLabel(data.storage.StorageClass, 'class', 'classes')}
                 </p>
                 <Strip
                   name="Claims bound"

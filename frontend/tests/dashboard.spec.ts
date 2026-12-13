@@ -219,7 +219,9 @@ test('navigation stops polling', async ({ page }) => {
   await page.goto(base + '/history/' + id)
   await page.getByText('Cancel run').waitFor()
   await page.getByRole('link', { name: 'Assets', exact: true }).click()
-  await expect(page.getByRole("heading", {name:"Asset inventory"})).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Asset inventory' }),
+  ).toBeVisible()
   const count = polls
   await page.waitForTimeout(1800)
   expect(polls).toBe(count)
@@ -353,7 +355,9 @@ test('read intervals persist, stop on navigation and pause after authorization f
   await page.clock.fastForward(16000)
   await expect.poll(() => reads).toBe(2)
   await page.getByRole('link', { name: 'Discovery', exact: true }).click()
-  await expect(page.getByRole("heading", {name:"Discovery",exact:true})).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Discovery', exact: true }),
+  ).toBeVisible()
   await page.clock.fastForward(31000)
   expect(reads).toBe(2)
   fixtures['inventory/assets'] = 401
@@ -755,7 +759,109 @@ test('Historical Kubernetes identity remains separate from a new snapshot', asyn
   await page.getByText('Technical details').first().press('Enter')
   await expect(page.getByText(id, { exact: true })).toBeVisible()
   expect(
-    await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
   ).toBe(true)
   expect(posts).toEqual([])
+})
+
+test('sidebar retains inventory query in memory and resets explicitly', async ({
+  page,
+}) => {
+  fixtures['inventory/assets'] = [asset]
+  await page.goto(base + '/assets?search=Example&order=type-desc')
+  await expect(page.locator('th[aria-sort="descending"]')).toHaveText(/Type/)
+  await page.getByRole('link', { name: 'Discovery', exact: true }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Configured providers' }),
+  ).toBeVisible()
+  await page.getByRole('link', { name: 'Assets', exact: true }).click()
+  await expect(page.getByLabel('Search assets')).toHaveValue('Example')
+  await expect(page.getByLabel('Sort by')).toHaveValue('type-desc')
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(
+    'Example',
+  )
+  await page.getByRole('link', { name: 'Reset' }).click()
+  await expect(page.getByLabel('Search assets')).toHaveCount(1)
+  await expect(page.getByLabel('Search assets')).toHaveValue('')
+})
+
+test('provider order spans pages and reads only manually checked health', async ({
+  page,
+}) => {
+  fixtures['discovery/providers'] = Array.from({ length: 19 }, (_, i) => ({
+    ...metadata,
+    provider_instance_id: i === 0 ? 'one' : 'fixture' + i,
+    name: 'Provider ' + (19 - i),
+  }))
+  let checks = 0
+  page.on('request', (r) => {
+    if (r.url().includes('/providers/') && r.url().endsWith('/health')) checks++
+  })
+  await page.goto(base + '/discovery')
+  const names = page.locator('article h2')
+  await expect(names.first()).toHaveText('Provider 1')
+  await expect(names.last()).toHaveText('Provider 10')
+  await page.getByRole('button', { name: 'Next' }).click()
+  await expect(names.last()).toHaveText('Provider 19')
+  expect(checks).toBe(0)
+  await page.getByRole('button', { name: 'Check health' }).last().click()
+  await expect(page.getByText('Healthy', { exact: true })).toBeVisible()
+  await page.getByLabel('Sort by').selectOption('health')
+  await page.getByLabel('Direction').selectOption('desc')
+  await page.getByText('Apply filters').click()
+  await expect(names.first()).toHaveText('Provider 19')
+  expect(checks).toBe(1)
+  expect(posts).toEqual([])
+})
+
+test('console text, status and focus contrast on navy surfaces', async ({
+  page,
+}) => {
+  fixtures['inventory/assets'] = [asset]
+  await page.goto(base + '/assets')
+  await expect(page.locator('tbody .badge')).toBeVisible()
+  const ratios = await page.evaluate(() => {
+    function luminance(color: string) {
+      // Convert browser colors (including OKLCH) to sRGB before linearizing.
+      const ctx = document.createElement('canvas').getContext('2d')!
+      ctx.fillStyle = color
+      ctx.fillRect(0, 0, 1, 1)
+      const rgb = Array.from(ctx.getImageData(0, 0, 1, 1).data)
+        .slice(0, 3)
+        .map((n) => Number(n) / 255)
+        .map((n) => (n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4))
+      return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722
+    }
+    function contrast(text: string, background: string) {
+      const a = luminance(text),
+        b = luminance(background)
+      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+    }
+    const surface = getComputedStyle(
+      document.querySelector('.ops section')!,
+    ).backgroundColor
+    return [
+      '.ops small',
+      '.ops .primary',
+      '.ops td a',
+      '.ops .badge',
+      '.ops .sort-heading',
+    ].map((selector) => {
+      const style = getComputedStyle(document.querySelector(selector)!)
+      return contrast(
+        style.color,
+        style.backgroundColor === 'rgba(0, 0, 0, 0)'
+          ? surface
+          : style.backgroundColor,
+      )
+    })
+  })
+  for (const ratio of ratios) expect(ratio).toBeGreaterThanOrEqual(4.5)
+  const button = page.locator('th button').first()
+  await page.keyboard.press('Tab')
+  await button.focus()
+  await expect(button).toHaveCSS('outline-style', 'solid')
+  await expect(button).toHaveCSS('outline-color', 'rgb(34, 211, 238)')
 })

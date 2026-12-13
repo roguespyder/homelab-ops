@@ -185,6 +185,7 @@ export function Pager({
         <label className="mr-auto">
           Rows{' '}
           <select
+            aria-label="Rows"
             value={size.limit}
             onChange={(e) => size.resize(Number(e.target.value))}
           >

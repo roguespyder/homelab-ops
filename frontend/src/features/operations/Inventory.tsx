@@ -1,3 +1,4 @@
+import { sizes } from './list'
 import { lazy, Suspense, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Search } from 'lucide-react'
@@ -80,7 +81,7 @@ export function Inventory() {
           {['name', 'type', 'status', 'health', 'last_seen'].flatMap((field) =>
             ['asc', 'desc'].map((dir) => (
               <option key={field + dir} value={field + '-' + dir}>
-                {label(field)} · {dir === 'asc' ? 'A–Z' : 'Z–A'}
+                {label(field)} · {dir === 'asc' ? 'Ascending' : 'Descending'}
               </option>
             )),
           )}
@@ -103,11 +104,14 @@ export function Inventory() {
           ))}
         </div>
       )}
-      <InventoryList key={query.toString()} order={order} filters={filters} />
+      <InventoryList
+        key={'list-' + query.toString()}
+        order={order}
+        filters={filters}
+      />
     </Refresh>
   )
 }
-const sizes = [10, 25, 50, 100]
 function InventoryList({
   order,
   filters,
@@ -211,25 +215,18 @@ function InventoryList({
             </Empty>
           )}
           <Pager
+            size={{
+              limit,
+              resize: (n) => {
+                set(0)
+                resize(n)
+                localStorage.setItem('ops.rows', String(n))
+              },
+            }}
             index={index}
             set={set}
             more={(index + 1) * limit <= 1000000 && (index + 1) * limit < total}
           >
-            <label className="mr-auto">
-              Rows{' '}
-              <select
-                value={limit}
-                onChange={(e) => {
-                  set(0)
-                  resize(Number(e.target.value))
-                  localStorage.setItem('ops.rows', e.target.value)
-                }}
-              >
-                {sizes.map((n) => (
-                  <option key={n}>{n}</option>
-                ))}
-              </select>
-            </label>
             <span>
               {total} {total === 1 ? 'device' : 'devices'}
             </span>

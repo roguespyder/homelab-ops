@@ -71,7 +71,7 @@ export function DashboardPage() {
             {s.kubernetes && (
               <div className="space-y-2">
                 <h2>Kubernetes health · latest snapshots</h2>
-                <div className="snapshot-grid">
+                <div className="snapshot-grid health-grid">
                   {Object.entries(s.kubernetes).map(([kind, values]) => {
                     const path = ['clusters', 'nodes'].includes(kind)
                       ? '/compute'

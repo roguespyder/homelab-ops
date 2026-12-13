@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import type { z } from 'zod'
 import {
   Topology,
@@ -95,9 +95,15 @@ function Inspection({ edge }: { edge: Edge }) {
 const limit = 8
 export function TopologyPage() {
   const [index, page] = useState(0)
-  const [filters, apply] = useState('')
+  const [filters, apply] = useSearchParams()
   const [selection, set] = useState('')
-  const [table, toggle] = useState(false)
+  const [table, setTable] = useState(
+    () => localStorage.getItem('ops.topology') === 'table',
+  )
+  function toggle(next: boolean) {
+    setTable(next)
+    localStorage.setItem('ops.topology', next ? 'table' : 'graph')
+  }
   const change = (i: number) => {
     page(i)
     set('')
@@ -112,6 +118,7 @@ export function TopologyPage() {
         current reachability are unknown.
       </p>
       <form
+        key={filters.toString()}
         className="bar"
         onSubmit={(e) => {
           e.preventDefault()
@@ -132,10 +139,15 @@ export function TopologyPage() {
           maxLength={128}
           aria-label="Search topology"
           name="search"
+          defaultValue={filters.get('search') ?? ''}
           className="w-80"
           placeholder="Address, scope, name or vendor"
         />
-        <select name="kind" aria-label="Relationship type">
+        <select
+          defaultValue={filters.get('kind') ?? ''}
+          name="kind"
+          aria-label="Relationship type"
+        >
           <option value="">All relationships</option>
           {relationshipKinds.map((k) => (
             <option key={k} value={k}>

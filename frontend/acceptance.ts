@@ -119,17 +119,21 @@ test('manual discovery, restart and synthetic Kubernetes inventory', async (t) =
         permissions: ['clipboard-read', 'clipboard-write'],
       })
       const shot = async (name: string) => {
-        if (process.env.OPS_SCREENSHOTS)
+        if (process.env.OPS_SCREENSHOTS) {
+          await page.evaluate(() => window.scrollTo(0, 0))
           await page.screenshot({
             path: join(process.env.OPS_SCREENSHOTS, name + '.png'),
             fullPage: true,
           })
+        }
       }
       const layout = async () => {
         for (const [width, height] of [
+          [2560, 1440],
           [1920, 1080],
           [1280, 800],
           [768, 1024],
+          [360, 800],
           [390, 844],
           [1440, 900],
         ]) {
@@ -159,13 +163,19 @@ test('manual discovery, restart and synthetic Kubernetes inventory', async (t) =
         )
           leaked = true
       })
+      await page.emulateMedia({ reducedMotion: 'reduce' })
       await page.goto(base)
-      const density = page.getByLabel("Display density")
-      await expect(density).toHaveValue("compact")
-      for (const mode of ["comfortable", "expanded", "compact"]) {
+      const density = page.getByLabel('Display density')
+      await expect(density).toHaveValue('compact')
+      for (const mode of ['comfortable', 'expanded', 'compact']) {
         await density.selectOption(mode)
         await page.reload()
         await expect(density).toHaveValue(mode)
+        await expect(page.locator('[data-density]')).toHaveAttribute(
+          'data-density',
+          mode,
+        )
+        await layout()
       }
       await expect(page.getByText('API Connected · Simulated')).toBeVisible()
       await expect(page.getByText(/No verified assets yet/)).toBeVisible()
@@ -319,11 +329,11 @@ asyncio.run(seed())
       await page
         .getByRole('button', { name: 'Refresh Completed executions' })
         .click()
-      await expect(page.locator("tbody tr")).toHaveCount(7)
-      await expect(page.getByText("Next", {exact:true})).toBeDisabled()
-      await page.getByLabel("Provider or outcome").fill("simulated")
-      await page.getByText("Apply filters").click()
-      await expect(page.locator("tbody tr")).toHaveCount(2)
+      await expect(page.locator('tbody tr')).toHaveCount(7)
+      await expect(page.getByText('Next', { exact: true })).toBeDisabled()
+      await page.getByLabel('Provider or outcome').fill('simulated')
+      await page.getByText('Apply filters').click()
+      await expect(page.locator('tbody tr')).toHaveCount(2)
       expect(await identities()).toEqual(ids)
       for (const id of ids)
         expect(
@@ -450,6 +460,33 @@ asyncio.run(seed())
         .first()
         .click()
       await expect(page.getByText('10 of 11 ready')).toBeVisible()
+      const tableMode = page.getByRole('button', { name: 'Table', exact: true })
+      await tableMode.click()
+      await page.reload()
+      await expect(tableMode).toHaveAttribute('aria-pressed', 'true')
+      await expect(page.locator('tbody tr')).toHaveCount(10)
+      await layout()
+      await shot('node-table')
+      await page.getByRole('button', { name: 'Grid', exact: true }).click()
+      await page.reload()
+      await expect(
+        page.getByRole('button', { name: 'Grid', exact: true }),
+      ).toHaveAttribute('aria-pressed', 'true')
+      await expect(
+        page.getByRole('img', { name: 'Observed nodes ready · 10 of 11' }),
+      ).toHaveAttribute('data-tone', 'partial')
+      await expect(
+        page.getByRole('img', { name: /cpu allocatable/ }).first(),
+      ).toHaveAttribute('data-tone', 'neutral')
+      await shot('node-grid')
+      for (const width of [360, 1920, 2560]) {
+        await page.setViewportSize({
+          width,
+          height: width === 360 ? 800 : width === 1920 ? 1080 : 1440,
+        })
+        await shot('node-grid-' + width)
+      }
+      await page.setViewportSize({ width: 1440, height: 900 })
       await page.getByText('Node details and evidence').first().click()
       await expect(page.getByText('Member of Synthetic').first()).toBeVisible()
       await layout()
@@ -479,6 +516,7 @@ asyncio.run(seed())
         page.getByRole('heading', { name: /Kubernetes health/ }),
       ).toBeVisible()
       await layout()
+      await shot('snapshots')
       await page.getByRole('link', { name: '11 degraded' }).click()
       await expect(page.getByLabel('Health assessment')).toHaveValue('degraded')
       await expect(page.getByText('11 matching', { exact: true })).toBeVisible()
@@ -487,10 +525,52 @@ asyncio.run(seed())
         page.getByText('1 of 2 replicas available').first(),
       ).toBeVisible()
       await layout()
+      await shot('workloads')
       await page.goto(base + '/workloads?kind=Job&status=healthy')
       await expect(
         page.getByText('250 matching', { exact: true }),
       ).toBeVisible()
+      const nameHeader = page.getByRole('columnheader', {
+        name: 'Name',
+        exact: true,
+      })
+      await expect(nameHeader).toHaveAttribute('aria-sort', 'ascending')
+      const nameButton = nameHeader.getByRole('button')
+      await nameButton.focus()
+      await expect(nameButton).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expect(nameHeader).toHaveAttribute('aria-sort', 'descending')
+      const first = page.locator('tbody .resource-toggle').first()
+      await expect(first).toHaveText('▸ batch-249')
+      const renderStart = performance.now()
+      await page
+        .getByRole('combobox', { name: 'Rows', exact: true })
+        .selectOption('100')
+      await expect(page.locator('tbody .resource-toggle')).toHaveCount(100)
+      t.diagnostic(
+        '100 of 250 filtered rows, request through visible DOM ' +
+          Math.round(performance.now() - renderStart) +
+          ' ms',
+      )
+      await page.getByRole('button', { name: 'Next', exact: true }).click()
+      await expect(first).toHaveText('▸ batch-149')
+      await page.getByRole('button', { name: 'Next', exact: true }).click()
+      await expect(first).toHaveText('▸ batch-049')
+      await expect(page.locator('tbody .resource-toggle')).toHaveCount(50)
+      await expect(
+        page.getByRole('button', { name: 'Next', exact: true }),
+      ).toBeDisabled()
+      await page.reload()
+      await expect(
+        page.getByRole('combobox', { name: 'Rows', exact: true }),
+      ).toHaveValue('100')
+      await expect(first).toHaveText('▸ batch-249')
+      await nameButton.click()
+      await expect(first).toHaveText('▸ batch-000')
+      await page
+        .getByRole('combobox', { name: 'Rows', exact: true })
+        .selectOption('10')
+      await expect(page.locator('tbody .resource-toggle')).toHaveCount(10)
       await page.getByRole('button', { name: 'Next', exact: true }).click()
       await page.getByText('▸ batch-010', { exact: true }).click()
       await expect(page.getByText('Job Complete').first()).toBeVisible()
@@ -537,6 +617,14 @@ asyncio.run(seed())
         page.getByText('storage class · StorageClass standard'),
       ).toBeVisible()
       await layout()
+      await shot('storage')
+      await page.getByRole('button', { name: 'Storage', exact: true }).click()
+      await expect(
+        page.getByRole('columnheader', { name: 'Provisioned' }),
+      ).toBeVisible()
+      await expect(page.locator('tbody')).toContainText('2 GiB')
+      await layout()
+      await shot('storage-group')
       await page.goto(base + '/applications')
       for (const [resource, evidence] of [
         ['web-route', 'explicit backend · Service web-service'],
@@ -547,6 +635,10 @@ asyncio.run(seed())
         await expect(page.getByText(evidence, { exact: true })).toBeVisible()
       }
       await layout()
+      await shot('applications')
+      await expect(
+        page.getByRole('heading', { name: 'Ingress backends' }),
+      ).toBeVisible()
       await page
         .getByRole('link', {
           name: 'inferred selector · Pod web-pod',
