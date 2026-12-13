@@ -4,9 +4,10 @@ import asyncio
 import math
 import time
 from collections import OrderedDict, defaultdict
+from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.inventory.network import project
 
@@ -64,6 +65,9 @@ class Match(BaseModel):
     device: str | None = None
     cluster: str | None = None
     owner: str | None = None
+    owner_name: str | None = None
+    created: float | None = None
+    spec: dict = Field(default_factory=dict, exclude=True)
 
 
 class Series(BaseModel):
@@ -135,6 +139,31 @@ def index(repo, config):
             ):
                 return Match()
             match.asset = str(obs.asset_id)
+            if field == "pod":
+                if a.get("created"):
+                    match.created = datetime.fromisoformat(a["created"]).timestamp()
+                match.spec = next(
+                    (
+                        c.get("spec", {})
+                        for c in a.get("containers", [])
+                        if c["name"] == values.get("container")
+                    ),
+                    {},
+                )
+                parent = obs
+                seen = set()
+                while len(seen) < 8:
+                    refs = [r for r in parent.attributes.get("owners", []) if r["controller"]]
+                    if len(refs) != 1 or refs[0]["uid"] in seen:
+                        break
+                    ref = refs[0]
+                    seen.add(ref["uid"])
+                    owners = records[ref["kind"], ns, ref["name"]]
+                    if len(owners) != 1 or owners[0].attributes.get("uid") != ref["uid"]:
+                        break
+                    parent = owners[0]
+                    match.owner = str(parent.asset_id)
+                    match.owner_name = parent.name
             match.evidence = "scoped UID" if values.get("uid") else "snapshot name candidate"
             return match
         return match
@@ -176,12 +205,23 @@ async def measure(client, key, duration, resolve):
                 partial = True
                 continue
         match = resolve(values)
+        workload = metric in GROUPS["workloads"]
+        if workload and (
+            not all(values.get(k) for k in ("namespace", "pod", "container"))
+            or values["container"] == "POD"
+        ):
+            partial = True
+            continue
         identity = (
             metric,
-            match.asset or values.get("instance"),
+            match.asset or (None if workload else values.get("instance")),
             *(
                 values.get(d)
-                for d in ("namespace", "pod", "container", "node", "uid", *definition.dimensions)
+                for d in (
+                    ("namespace", "pod", "container", "uid")
+                    if workload
+                    else ("namespace", "pod", "container", "node", "uid", *definition.dimensions)
+                )
             ),
         )
         if not any(identity[1:]):
@@ -203,6 +243,16 @@ async def measure(client, key, duration, resolve):
                 ):
                     point.value = None
                     point.state = "invalid"
+        if workload:
+            if (
+                not match.cluster
+                or not match.asset
+                or (not values.get("uid") and not match.created)
+            ):
+                match = Match(evidence="unverified pod identity")
+            elif match.created:
+                boundary = match.created + (300 if metric != "working_set" else 0)
+                points = [p if (p.timestamp or 0) >= boundary else Sample() for p in points]
         series = Series(
             source=client.config.id,
             metric=metric,

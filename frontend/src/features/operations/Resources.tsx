@@ -1,3 +1,4 @@
+import { Measured } from '../observability/Measured'
 import { Readiness, Strip } from '../../components/ui/Indicators'
 import { useList } from './list'
 import { Health, HealthCounts, HealthFilter, Historical } from './KubeHealth'
@@ -296,6 +297,7 @@ function Evidence({
         </div>
       )}
       <p className="my-2">{r.assessment?.reason}</p>
+      <Measured group="workloads" asset={r.asset_id} />
       <Facts facts={r.facts} />
       <div className="details-grid">
         {containers.success &&
@@ -703,6 +705,7 @@ export function Workloads({
           </div>
         )}
       </Panel>
+      {!applications && <Measured group="workloads" />}
     </Refresh>
   )
 }
