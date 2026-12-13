@@ -700,21 +700,60 @@ for (const path of ['workloads', 'applications']) {
   )
 }
 
-test('Overview health drill-down keeps availability separate from readiness', async ({page}) => {
+test('Overview health drill-down keeps availability separate from readiness', async ({
+  page,
+}) => {
   Object.assign(fixtures['inventory/summary'] as object, {
-    kubernetes: {workloads: {degraded: 3, healthy: 10}},
+    kubernetes: { workloads: { degraded: 3, healthy: 10 } },
   })
   fixtures['inventory/resources'] = {
-    clusters: {one:'Sample'}, counts: {degraded:3,healthy:10},
-    items: [], total: 0, storage: {}, coverage: {one:{Pod:'complete'}},
-    kinds: ['Pod'], namespaces: ['team'],
+    clusters: { one: 'Sample' },
+    counts: { degraded: 3, healthy: 10 },
+    items: [],
+    total: 0,
+    storage: {},
+    coverage: { one: { Pod: 'complete' } },
+    kinds: ['Pod'],
+    namespaces: ['team'],
   }
   await page.goto(base + '/')
-  await expect(page.getByText(/Kubernetes readiness is assessed separately/)).toBeVisible()
-  const request = page.waitForRequest(r=>r.url().includes('resources?status=degraded'))
-  await page.getByRole('link',{name:'3 degraded'}).click()
+  await expect(
+    page.getByText(/Kubernetes readiness is assessed separately/),
+  ).toBeVisible()
+  const request = page.waitForRequest((r) =>
+    r.url().includes('resources?status=degraded'),
+  )
+  await page.getByRole('link', { name: '3 degraded' }).click()
   await request
   await expect(page.getByLabel('Health assessment')).toHaveValue('degraded')
   await expect(page.getByText('Sample · Complete')).toBeVisible()
+  expect(posts).toEqual([])
+})
+
+test('Historical Kubernetes identity remains separate from a new snapshot', async ({
+  page,
+}) => {
+  const path = 'inventory/assets/' + id
+  fixtures[path] = { ...asset, asset_type: 'workload', kubernetes: true }
+  fixtures[path + '/identifiers'] = []
+  fixtures[path + '/observations'] = []
+  fixtures['inventory/resources'] = {
+    items: [],
+    total: 0,
+    storage: {},
+    coverage: { one: { Pod: 'unavailable' } },
+    kinds: [],
+    namespaces: [],
+  }
+  await page.setViewportSize({ width: 360, height: 740 })
+  await page.goto(base + '/assets/' + id)
+  await expect(page.getByText(/Historical inventory only/)).toBeVisible()
+  await expect(page.getByText(/Generic asset availability/)).toBeVisible()
+  await expect(page.getByText(id, { exact: true })).not.toBeVisible()
+  await page.getByText('Technical details').first().press('Enter')
+  await expect(page.getByText(id, { exact: true })).toBeVisible()
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  ).toBe(true)
   expect(posts).toEqual([])
 })

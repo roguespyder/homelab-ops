@@ -149,3 +149,7 @@ UID links require compatible scoped names. Name references describe explicit
 configuration or labels. Selectors and transitive owner paths are inferred.
 Unresolved references retain evidence without linking across missing or
 ambiguous targets. Container assessments inherit pod observation provenance.
+
+A pending claim with WaitForFirstConsumer and no observed pod consumer
+in a complete pod list remains unknown. Opposing binding references
+suppress the relationship. See [Block 3 operator acceptance](phase-07.md).

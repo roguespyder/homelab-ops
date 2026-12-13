@@ -137,3 +137,10 @@ field describes lifecycle. Nodes and resources accept asset_id and assessment
 status. Counts cover matches before status filtering and pagination. Cluster,
 node, resource and container assessments include status and reason. See
 [interpretation and limitations](../kubernetes.md#snapshot-health).
+
+The asset detail kubernetes flag identifies the latest observation's provider.
+Use asset_id on clusters, nodes or resources to check snapshot membership.
+The optional kubernetes field on inventory/summary counts latest observed
+clusters, nodes, workload-view objects (including storage and namespaces)
+and application-view objects. It excludes configured instances awaiting
+discovery. Container slots are assessed within pods, never counted twice.

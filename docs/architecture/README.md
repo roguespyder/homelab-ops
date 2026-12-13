@@ -32,6 +32,7 @@ flowchart TD
 - [SQLite and transaction boundaries](persistence.md)
 - [Security](security.md) and [Phase 05 acceptance](../phase-05.md)
 - [Phase 06 completion and limitations](../phase-06.md)
+- [Phase 07 Block 3 validation and operator acceptance](../phase-07.md)
 
 [Kubernetes inventory](../kubernetes.md) is optional. Observability, remote infrastructure providers,
 [AI intelligence](intelligence.md) and container deployments are future

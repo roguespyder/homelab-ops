@@ -44,10 +44,9 @@ def snapshots(repo):
             unresolved = []
             ns = a["namespace"]
 
-            def link(reason, kind, namespace, name, uid=None):
+            def link(reason, kind, namespace, name, uid=None, *, inferred=False):
                 targets = index[kind, namespace, name]
                 target = targets[0] if len(targets) == 1 else None
-                inferred = reason.startswith("inferred") or " via " in reason
                 if not (
                     root.asset_id
                     and obs.asset_id
@@ -64,6 +63,15 @@ def snapshots(repo):
                                 complete=coverage.get(kind) == "complete",
                             )
                         )
+                    return
+                if (
+                    a["kind"] == "PersistentVolume"
+                    and kind == "PersistentVolumeClaim"
+                    and target.attributes.get("volume") not in (None, obs.name)
+                ):
+                    unresolved.append(
+                        dict(reason="conflicting binding", kind=kind, name=name, complete=True)
+                    )
                     return
                 evidence = dict(
                     reason=reason,
@@ -95,8 +103,8 @@ def snapshots(repo):
                     slices[target.id].append(a)
                 return target
 
-            def pod_chain(reason, pod):
-                target = link(reason, "Pod", ns, pod["name"], pod["uid"])
+            def pod_chain(reason, pod, *, inferred=False):
+                target = link(reason, "Pod", ns, pod["name"], pod["uid"], inferred=inferred)
                 for _ in range(2):
                     if not target:
                         break
@@ -110,6 +118,7 @@ def snapshots(repo):
                         ns,
                         ref["name"],
                         ref["uid"],
+                        inferred=True,
                     )
 
             for claim in a.get("claims", []):
@@ -152,8 +161,19 @@ def snapshots(repo):
                                 complete=True,
                             )
                         )
+            waiting_for_consumer = False
             if storage_class := a.get("storage_class"):
-                link("storage class", "StorageClass", None, storage_class)
+                storage = link("storage class", "StorageClass", None, storage_class)
+                waiting_for_consumer = bool(
+                    storage
+                    and storage.attributes["health"] == "WaitForFirstConsumer"
+                    and a["kind"] == "PersistentVolumeClaim"
+                    and a["health"] == "Pending"
+                    and not any(
+                        user.attributes["kind"] == "Pod" for user in consumers[ns, obs.name]
+                    )
+                    and coverage.get("Pod") == "complete"
+                )
             for route in a.get("routes", []):
                 link("explicit backend", "Service", ns, route["service"])
             owners = [ref for ref in a["owners"] if ref["kind"] == "Service"]
@@ -164,7 +184,7 @@ def snapshots(repo):
                 if pod := endpoint["pod"]:
                     pod_chain("explicit endpoint target", pod)
             for pod in a.get("matches", []):
-                pod_chain("inferred selector", pod)
+                pod_chain("inferred selector", pod, inferred=True)
             if a.get("node"):
                 link("scheduled by node name", "Node", None, a["node"])
             if ns:
@@ -199,6 +219,7 @@ def snapshots(repo):
                     namespace=ns,
                     health=a["health"],
                     facts=a,
+                    waiting_for_consumer=waiting_for_consumer,
                     links=links,
                     unresolved=unresolved,
                     incoming=incoming[obs.id],

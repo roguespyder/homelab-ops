@@ -1,5 +1,4 @@
 import { NetworkPage } from '../features/operations/NetworkPage'
-import { Inventory, AssetDetails } from '../features/operations/Inventory'
 import { Discovery, RunPage } from '../features/operations/Discovery'
 import { History } from '../features/operations/History'
 import { createBrowserRouter } from 'react-router-dom'
@@ -24,13 +23,15 @@ export const router = createBrowserRouter([
       {
         path: 'workloads',
         lazy: async () => ({
-          Component: (await import('../features/operations/Resources')).Workloads,
+          Component: (await import('../features/operations/Resources'))
+            .Workloads,
         }),
       },
       {
         path: 'applications',
         lazy: async () => ({
-          Component: (await import('../features/operations/Resources')).Applications,
+          Component: (await import('../features/operations/Resources'))
+            .Applications,
         }),
       },
       {
@@ -47,8 +48,20 @@ export const router = createBrowserRouter([
             .TopologyPage,
         }),
       },
-      { path: 'assets', element: <Inventory /> },
-      { path: 'assets/:id', element: <AssetDetails /> },
+      {
+        path: 'assets',
+        lazy: async () => ({
+          Component: (await import('../features/operations/Inventory'))
+            .Inventory,
+        }),
+      },
+      {
+        path: 'assets/:id',
+        lazy: async () => ({
+          Component: (await import('../features/operations/Inventory'))
+            .AssetDetails,
+        }),
+      },
       { path: 'discovery', element: <Discovery /> },
       { path: 'history', element: <History /> },
       { path: 'history/:id', element: <RunPage /> },
