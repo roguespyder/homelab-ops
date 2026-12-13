@@ -128,3 +128,89 @@ async def test_targets(clients, monkeypatch):
         )
         == 7
     )
+
+
+def test_samples():
+    from app.telemetry.metrics import sample
+
+    assert sample([500, "0"], 500).value == 0
+    assert sample([1, "0"], 500).state == "stale"
+    assert sample(None, 500).state == "missing"
+    for v in ("NaN", "Inf", "-Inf", "bad"):
+        assert sample([500, v], 500).state == "invalid"
+
+
+@pytest.mark.asyncio
+async def test_cache(monkeypatch):
+    from app.telemetry.metrics import Cache
+
+    cache = Cache()
+    calls = []
+
+    async def load():
+        calls.append(1)
+        await asyncio.sleep(0)
+        return len(calls)
+
+    assert await asyncio.gather(*(cache.get("one", load) for _ in range(30))) == [1] * 30
+    cache.values["one"] = (0, 1)
+    assert await cache.get("one", load) == 2
+
+
+def test_auth(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from tests.test_operations import application
+
+    app, headers = application(tmp_path / "db")
+    with TestClient(app) as api:
+        path = "/api/v1/telemetry/measurements"
+        assert api.get(path).status_code == 401
+        assert api.get(path, headers=headers).json()["sources"] == []
+        for q in ("query=x", "metric=unknown", "duration=10"):
+            assert api.get(path + "?" + q, headers=headers).status_code == 422
+
+
+def test_scoped_resolution(clients):
+    from types import SimpleNamespace as Row
+
+    from app.telemetry.metrics import index
+
+    config = clients["a"].config.model_copy(update={"cluster_instance": "a", "cluster_uid": "one"})
+
+    def obj(instance, kind, uid):
+        return Row(
+            provider_instance_id=instance,
+            asset_type=kind,
+            asset_id=uid,
+            name="shared",
+            discovery_run_id=1,
+            attributes={"cluster_uid": "one", "node_uid": uid},
+        )
+
+    history = [
+        obj("a", "cluster", "root"),
+        obj("a", "compute_node", "first"),
+        obj("b", "compute_node", "second"),
+    ]
+    repo = Row(compute_history=lambda: history)
+    resolve = index(repo, config)
+    assert resolve({"node": "shared"}).asset == "first"
+    assert not resolve({"node": "shared", "uid": "second"}).asset
+    history.append(obj("a", "compute_node", "third"))
+    assert index(repo, config)({"node": "shared"}).evidence == "ambiguous"
+
+
+@pytest.mark.asyncio
+async def test_duplicates(clients, monkeypatch):
+    from app.telemetry.metrics import Match, measure
+
+    async def query(expr, now, duration):
+        return [
+            {"metric": {"instance": "same", "replica": r}, "value": [now, str(v)]}
+            for r, v in enumerate([1, 1, 0])
+        ], False
+
+    monkeypatch.setattr(clients["a"], "query", query)
+    rows, partial = await measure(clients["a"], "scrape", 0, lambda v: Match())
+    assert partial and len(rows) == 1 and rows[0].points[0].value is None

@@ -993,3 +993,17 @@ test('automatic refresh keeps scroll, expanded resource and cached data on failu
   await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   expect(posts).toEqual([])
 })
+
+test('metrics orders all targets before paging and denies arbitrary proxy queries',async({page,request})=>{
+ fixtures['telemetry/status']={sources:[]}
+ fixtures['telemetry/targets']={sources:[{name:'Fixture',id:'one',state:'partial',items:Array.from({length:23},(_,i)=>({source:'one',labels:{instance:'fixture-'+(23-i)},exporter:'Other',health:'up',last_scrape:null,seconds:0,interval:null,timeout:null,error:null,match:{asset:null,evidence:'unresolved'}}))}]}
+ await page.goto(base+'/metrics')
+ await expect(page.locator('tbody summary').first()).toHaveText('fixture-1')
+ await page.getByText('Next').click()
+ await expect(page.locator('tbody summary').first()).toHaveText('fixture-11')
+ await page.getByLabel('Search targets').fill('fixture-22')
+ await expect(page.locator('tbody summary')).toHaveText('fixture-22')
+ for(const path of ['query','measurements?query=up','targets?url=x']){
+ expect((await request.get(base+'/api/v1/telemetry/'+path,{headers:{'X-Ops':'1'}})).status()).toBe(403)
+ }
+})

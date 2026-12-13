@@ -22,6 +22,7 @@ from app.inventory.vendors import allocations
 from app.monitoring import Monitor
 from app.persistence.sqlite import SQLiteStore
 from app.telemetry.client import sources
+from app.telemetry.metrics import Cache
 
 
 def configured_service(settings: Settings) -> DiscoveryService:
@@ -70,6 +71,7 @@ def create_app(
     async def lifespan(application: FastAPI):
         application.state.monitor = Monitor(settings)
         application.state.telemetry = sources(settings)
+        application.state.telemetry_cache = Cache()
         service = service_factory() if service_factory else configured_service(settings)
         application.state.discovery = service
         application.state.names = load_names(settings)

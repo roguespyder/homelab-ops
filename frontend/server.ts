@@ -8,7 +8,7 @@ const submission = z.strictObject({
   provider_instance_id: identity,
 })
 const reads =
-  /^(health|network\/(topology|devices(\/[a-f0-9]{64}(\/(observations|names))?)?)|inventory\/(summary|clusters|nodes|resources|assets(\/[\da-f-]{36}(\/(identifiers|observations))?)?)|discovery\/(providers(\/[\w.%-]+\/[\w.%-]+(\/health)?)?|runs(\/[\da-f-]{36}(\/status)?)?))$/
+  /^(health|telemetry\/(status|targets|measurements)|network\/(topology|devices(\/[a-f0-9]{64}(\/(observations|names))?)?)|inventory\/(summary|clusters|nodes|resources|assets(\/[\da-f-]{36}(\/(identifiers|observations))?)?)|discovery\/(providers(\/[\w.%-]+\/[\w.%-]+(\/health)?)?|runs(\/[\da-f-]{36}(\/status)?)?))$/
 const writes = /^discovery\/runs(\/[\da-f-]{36}\/cancel)?$/
 const host = '127.0.0.1'
 const types = {
@@ -64,6 +64,15 @@ export function dashboard(port: number, backend: number, token?: string) {
       )
         return deny()
       const route = path.slice(8)
+      if (
+        route.startsWith('telemetry/') &&
+        url !== path &&
+        (route !== 'telemetry/measurements' ||
+          !/^\?metric=[a-z_]{1,48}(&duration=(0|900|3600|21600|86400|604800))?$/.test(
+            url.slice(path.length),
+          ))
+      )
+        return deny()
       if (route !== 'health' && !token?.trim()) return deny()
       let body: string | undefined
       if (method === 'POST') {
