@@ -571,6 +571,7 @@ asyncio.run(seed())
       const frozen = page.locator('thead')
       await page.setViewportSize({ width: 1024, height: 800 })
       await expect(frame).toHaveClass(/wide/)
+      await expect(frame).toHaveCSS('overflow-x', 'auto')
       await frame.evaluate((el) => {
         el.scrollIntoView({ block: 'start' })
         el.scrollTo(100, 500)

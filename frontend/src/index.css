@@ -510,6 +510,8 @@ html { scroll-padding-top: var(--header-height); }
     background: var(--color-ops-surface);
   }
   .ops form.bar { padding-block: .4rem; z-index: 10; }
+  /* Contain overflow during resize without making a scroll ancestor for sticky headings. */
+  .table-frame { overflow-x: clip; }
   .table-frame thead { top: calc(var(--header-height) + var(--filters, 0px)); }
   .table-frame table { border-collapse: separate; border-spacing: 0; }
   .table-frame.wide {

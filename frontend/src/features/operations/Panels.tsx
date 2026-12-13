@@ -165,7 +165,7 @@ export function Table({
     // Horizontal overflow changes the sticky containing block. Only make
     // a local scroll area when the table actually needs both axes.
     const observer = new ResizeObserver(() => {
-      element.classList.toggle('wide', table.offsetWidth > element.clientWidth)
+      element.classList.toggle('wide', table.scrollWidth > element.clientWidth)
       element.style.setProperty(
         '--filters',
         (filters?.clientHeight ?? 0) + 'px',
