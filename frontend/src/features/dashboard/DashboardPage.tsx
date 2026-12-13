@@ -1,4 +1,4 @@
-import { Boxes, Radar, Power, Activity } from 'lucide-react'
+import { Network, Boxes, Radar, Power, Activity } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { MetricCard } from '../../components/ui/MetricCard'
 import { Panel } from '../operations/Panels'
@@ -13,17 +13,25 @@ export function DashboardPage() {
       <Panel title="Inventory" schema={Summary} path="/inventory/summary">
         {(s) => (
           <>
-            <div className="metrics">
+            <div className="metrics xl:grid-cols-5!">
+              <Link to="/network">
+                <MetricCard
+                  icon={Network}
+                  label="Discovered devices"
+                  value={s.discovered}
+                  description="View network evidence →"
+                />
+              </Link>
               <MetricCard
                 icon={Boxes}
-                label="Discovered assets"
+                label="Verified assets"
                 value={s.total}
                 description={
                   s.total
                     ? Object.entries(s.by_status)
                         .map(([k, v]) => v + ' ' + k)
                         .join(' · ')
-                    : 'No inventory yet'
+                    : 'No verified assets yet'
                 }
               />
               <MetricCard
@@ -53,7 +61,7 @@ export function DashboardPage() {
               />
             </div>
             <div className="bar">
-              <h2 className="mr-auto">Device types</h2>
+              <h2 className="mr-auto">Verified asset types</h2>
               <Link to="/assets">Browse assets</Link>
               <Link to="/discovery">Manage discovery</Link>
             </div>
@@ -70,7 +78,9 @@ export function DashboardPage() {
                   ))}
               </div>
             ) : (
-              <Empty>Start discovery to see device types.</Empty>
+              <Empty>
+                Passive devices appear on Network until independently verified.
+              </Empty>
             )}
           </>
         )}

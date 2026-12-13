@@ -122,3 +122,21 @@ MA-L,001133,Two
     settings.demo_enabled = True
     assert allocations(settings) == {}
     assert allocations(Settings(_env_file=None)) == {}
+
+
+@pytest.mark.asyncio
+async def test_only_persisted_associations_verify():
+    from app.domain.assets import Asset
+
+    db = SQLiteStore()
+    for index in range(2):
+        asset = Asset(name=f"fixture-{index}")
+        event = sighting()
+        event.asset_id = asset.id
+        await db.transact(lambda repo: (repo.save(asset), repo.append(event)))
+        device = (await db.transact(project))[0]
+        if index == 0:
+            assert device.identity == "verified" and device.asset_id == asset.id
+        else:
+            assert device.identity == "ambiguous" and device.asset_id is None
+    await db.close()

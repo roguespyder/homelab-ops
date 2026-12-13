@@ -1,3 +1,4 @@
+import { NetworkPage } from '../features/operations/NetworkPage'
 import { Inventory, AssetDetails } from '../features/operations/Inventory'
 import { Discovery, RunPage } from '../features/operations/Discovery'
 import { History } from '../features/operations/History'
@@ -8,7 +9,6 @@ import { AssistantPage } from '../features/assistant/AssistantPage'
 import { DashboardPage } from '../features/dashboard/DashboardPage'
 
 const pendingRoutes = [
-  { path: 'network', title: 'Network Infrastructure' },
   { path: 'compute', title: 'Compute Infrastructure' },
   { path: 'workloads', title: 'Workloads' },
   { path: 'applications', title: 'Applications' },
@@ -25,6 +25,7 @@ export const router = createBrowserRouter([
     path: '/',
     element: <AppShell />,
     children: [
+      { path: 'network', element: <NetworkPage /> },
       { path: 'assets', element: <Inventory /> },
       { path: 'assets/:id', element: <AssetDetails /> },
       { path: 'discovery', element: <Discovery /> },

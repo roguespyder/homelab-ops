@@ -1,6 +1,6 @@
 # Operations dashboard
 
-React Router renders Overview, Assets, Discovery and Run history in the
+React Router renders Overview, Assets, Network, Discovery and Run history in the
 existing Tailwind shell. Other integration pages remain placeholders.
 Mark future routes Planned and describe unavailable actions. Use local
 Lucide icons, navy surfaces, cyan actions, visible keyboard focus and text
@@ -52,3 +52,10 @@ cross-site writes but cannot authenticate local clients. Keep both ports
 private, never forward them, and use a trusted backend. External deployment
 requires TLS, browser authentication, per-user authorization, session and
 CSRF controls, audit logs and rate limits. See [security](security.md).
+
+Network presents the [passive projection](persistence.md#network-evidence)
+in ten-row pages. Filter by identity or search scoped links, names,
+vendors and addresses. Expand a device for dated observation and name
+sources. Refresh rereads persisted evidence without initiating collection.
+Age measures time since observation. Cached state does not establish
+availability. Overview and Assets separate discovery from verification.

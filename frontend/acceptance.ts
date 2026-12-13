@@ -1,6 +1,6 @@
 // Full-stack check. Run after npm run build with the project venv installed.
 import { test } from 'node:test'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { randomBytes } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -158,7 +158,7 @@ test('manual discovery reconciles six assets and survives restart', async (t) =>
       })
       await page.goto(base)
       await expect(page.getByText('API Connected · Simulated')).toBeVisible()
-      await expect(page.getByText(/No inventory yet/)).toBeVisible()
+      await expect(page.getByText(/No verified assets yet/)).toBeVisible()
       const run = async () => {
         await page
           .getByRole('link', { name: 'Discovery', exact: true })
@@ -206,11 +206,21 @@ test('manual discovery reconciles six assets and survives restart', async (t) =>
         Array(6).fill('1'),
       )
       await expect(
-        page.getByRole('link', { name: 'Network Planned' }),
+        page.getByRole('link', { name: 'Network', exact: true }),
       ).toBeVisible()
       await expect(page.locator('tbody tr')).toHaveCount(1)
       await layout()
       await shot('overview')
+      await page.getByRole('link', { name: 'Network', exact: true }).click()
+      await expect(
+        page.getByText('No passive device evidence yet.'),
+      ).toBeVisible()
+      await page
+        .getByRole('button', { name: 'Refresh Discovered devices' })
+        .click()
+      await layout()
+      await shot('network')
+      await page.getByText('Overview').click()
       await page.getByText('Browse assets').click()
       await expect(page.locator('tbody tr')).toHaveCount(6)
       await expect(page.locator('tbody')).not.toContainText(
@@ -268,6 +278,29 @@ test('manual discovery reconciles six assets and survives restart', async (t) =>
       await page.getByRole('link', { name: 'Run history' }).first().click()
       await expect(page.locator('tbody tr')).toHaveCount(2)
       await stop()
+      // Exercise historical replay using only the temporary simulation file.
+      execFileSync(
+        '.venv/bin/python',
+        [
+          '-c',
+          `
+import asyncio
+import sys
+from pathlib import Path
+from app.persistence.sqlite import SQLiteStore
+from tests.test_network import sighting
+
+async def seed():
+    store = SQLiteStore(Path(sys.argv[1]), demo=True)
+    await store.transact(lambda repo: [repo.append(sighting()) for _ in range(2)])
+    await store.close()
+
+asyncio.run(seed())
+`,
+          join(dir, 'demo.sqlite'),
+        ],
+        { cwd: '../backend', env: {} },
+      )
       await page
         .getByRole('button', { name: 'Refresh Completed executions' })
         .click()
@@ -317,6 +350,12 @@ test('manual discovery reconciles six assets and survives restart', async (t) =>
           () => document.documentElement.scrollWidth <= window.innerWidth,
         ),
       ).toBe(true)
+      await page.goto(base + '/network')
+      await expect(page.getByText('fe80::1')).toBeVisible()
+      await page.getByText('Show evidence (2)').click()
+      await expect(page.getByText('neighbors · local')).toHaveCount(2)
+      await layout()
+      await shot('network-history')
       expect(leaked).toBe(false)
       t.diagnostic(
         'Two successful runs, six stable identities, twelve observations, browser recovered after restart',

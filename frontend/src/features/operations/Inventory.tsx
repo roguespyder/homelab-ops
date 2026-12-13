@@ -182,7 +182,7 @@ function InventoryList({
               ) : filters.size ? (
                 'No matching devices. Clear or change the filters.'
               ) : (
-                'No records found.'
+                <>No records found. No verified assets yet. <Link to="/network">View discovered devices</Link></>
               )}
             </Empty>
           )}

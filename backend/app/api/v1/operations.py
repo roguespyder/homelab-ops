@@ -21,6 +21,7 @@ from app.discovery.providers.neighbors import Neighbors
 from app.discovery.providers.routes import Routes
 from app.discovery.service import Busy, DiscoveryService, Key
 from app.domain.assets import AssetIdentifier, AssetStatus, AssetType
+from app.inventory.network import project
 from app.persistence.contracts import Sort
 
 
@@ -103,6 +104,7 @@ class ObservationView(View):
 
 
 class Summary(BaseModel):
+    discovered: int
     total: int
     by_type: dict[AssetType, int]
     registered: int
@@ -210,9 +212,12 @@ async def assets(
 
 @router.get("/inventory/summary")
 async def summary(service: Service) -> Summary:
-    counts, types = await read(service, lambda r: (r.summary(), r.type_counts()))
+    counts, types, discovered = await read(
+        service, lambda r: (r.summary(), r.type_counts(), len(project(r)))
+    )
     instances = service.registry.list_providers()
     return Summary(
+        discovered=discovered,
         total=sum(counts.values()),
         by_status=counts,
         by_type=types,

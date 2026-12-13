@@ -48,6 +48,7 @@ test.beforeEach(async () => {
       timestamp: time,
     },
     'inventory/summary': {
+      discovered: 0,
       total: 12,
       by_type: { router: 12 },
       enabled: 1,
@@ -407,4 +408,86 @@ test('history and execution distinguish unresolved evidence from errors', async 
   await expect(counts).toBeVisible()
   await expect(page.locator('dt:has-text("Errors") + dd')).toHaveText('0')
   await expect(page.getByText('Invalid response')).toHaveCount(0)
+})
+
+test('Network shows scoped historical evidence and keeps IDs in disclosures on mobile', async ({
+  page,
+}) => {
+  const key = 'a'.repeat(64)
+  const path = 'network/devices'
+  fixtures[path] = {
+    total: 1,
+    discovered: 1,
+    items: [
+      {
+        id: key,
+        scope: 'local/test0',
+        hardware: '00:11:22:33:44:55',
+        vendor: '<b>Registry</b>',
+        names: ['alpha.test', 'beta.test'],
+        name_count: 2,
+        addresses: ['fe80::1'],
+        address_count: 1,
+        identity: 'ambiguous',
+        asset_id: null,
+        states: ['STALE'],
+        observations: 1,
+        first_seen: time,
+        last_seen: time,
+      },
+    ],
+  }
+  fixtures[path + '/' + key + '/observations'] = [
+    {
+      id,
+      provider: 'neighbors',
+      instance: 'local',
+      run: null,
+      observed_at: time,
+      confidence: null,
+      states: ['STALE'],
+      addresses: ['fe80::1'],
+    },
+  ]
+  fixtures[path + '/' + key + '/names'] = [
+    {
+      value: 'alpha.test',
+      source: 'operator',
+      scope: 'local/test0',
+      address: 'fe80::1',
+      observation: null,
+      observed_at: time,
+      confidence: 0.8,
+    },
+  ]
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(base + '/network')
+  await expect(
+    page.locator('.badge').filter({ hasText: 'Ambiguous' }),
+  ).toBeVisible()
+  await expect(page.getByText('<b>Registry</b>')).toBeVisible()
+  await page.getByLabel('Search devices').fill('alpha')
+  await page.getByLabel('Identity', { exact: true }).selectOption('ambiguous')
+  const read = page.waitForRequest(
+    (r) =>
+      r.url().includes('identity=ambiguous') &&
+      r.url().includes('search=alpha'),
+  )
+  await page.getByText('Apply filters').click()
+  await read
+  await page.getByText('Show evidence (1)').click()
+  await expect(page.getByText('neighbors · local')).toBeVisible()
+  await expect(page.getByText(/operator · local/)).toBeVisible()
+  await expect(
+    page.getByText('Observation ' + id, { exact: false }),
+  ).not.toBeVisible()
+  await page.locator('summary').nth(1).click()
+  await expect(
+    page.getByText('Observation ' + id, { exact: false }),
+  ).toBeVisible()
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true)
 })
