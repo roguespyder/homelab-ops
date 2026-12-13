@@ -152,3 +152,17 @@ register(
     },
     ("UUID", "gpu", "device", "modelName", "uuid", "index", "name", "GPU_I_ID"),
 )
+
+containers = '{namespace!="",pod!="",container!="",container!="POD"}'
+register(
+    "workloads",
+    {
+        "container_cpu": (f"rate(container_cpu_usage_seconds_total{containers}[5m])", "cores"),
+        "working_set": (f"container_memory_working_set_bytes{containers}", "bytes"),
+        "restarts": (f"rate(kube_pod_container_status_restarts_total{containers}[5m])", "events/s"),
+    },
+)
+for metric in ("container_cpu", "working_set"):
+    for suffix in ("requests", "limits"):
+        CATALOG[metric + "_" + suffix] = Metric(expression="", unit=CATALOG[metric].unit)
+        CATALOG[metric + "_vs_" + suffix] = Metric(expression="", unit="%")

@@ -80,3 +80,16 @@ and ratios. UUID, index and partition labels distinguish devices.
 Unknown readings and sentinel values supply no utilization. Scheduled
 pod requests and limits are configuration evidence only. They cannot
 prove a specific GPU assignment or activity.
+
+## Workloads
+
+08F merged in #91. 08G (#92) adds workloads. Next is 08H alerts.
+Use container_cpu (five-minute rate), working_set and restarts for
+history. Configure a public uid label or mapping for pod UID where
+available. Scoped name candidates require snapshot creation time and
+exclude earlier points and overlapping rate windows. Without UID,
+inventory lag may still obscure recreation. Container ratios use snapshot
+specifications, can exceed 100% and are separate from utilization bars.
+Pod, highest verified owner and namespace summaries independently sum
+available leaf containers. Coverage can be incomplete. Never add these
+levels together or combine sources.

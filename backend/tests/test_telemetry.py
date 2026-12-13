@@ -274,3 +274,49 @@ async def test_gpu(clients, monkeypatch):
     rows, partial = await measure(clients["a"], "gpu", 0, lambda v: Match())
     assert not partial and [r.points[0].value for r in rows] == [0, None, 52]
     assert all("pod" not in r.labels for r in rows)
+
+
+@pytest.mark.asyncio
+async def test_leaves(clients, monkeypatch):
+    from app.telemetry.metrics import Match, measure
+    from app.telemetry.workloads import summaries
+
+    async def query(expr, now, duration):
+        assert 'container!="POD"' in expr
+        return [
+            {
+                "metric": {
+                    "namespace": "team",
+                    "pod": "job",
+                    "uid": "abc",
+                    "container": c,
+                    "ops_metric": "container_cpu",
+                    "instance": replica,
+                },
+                "value": [now, 0.5],
+            }
+            for c in ("a", "b", "POD")
+            for replica in ("x", "y")
+        ], False
+
+    monkeypatch.setattr(clients["a"], "query", query)
+    rows, partial = await measure(
+        clients["a"],
+        "workloads",
+        0,
+        lambda v: Match(
+            cluster="a",
+            asset="id",
+            owner="abc",
+            owner_name="controller",
+            spec={"requests": {"cpu": "0.25"}},
+        ),
+    )
+    assert partial and len(rows) == 2
+    results = list(summaries(rows))
+    assert [r.points[0].value for r in results if "vs" in r.metric] == [200, 200]
+    assert {r.labels["scope"]: r.points[0].value for r in results if "scope" in r.labels} == {
+        "namespace": 1,
+        "controller": 1,
+        "pod": 1,
+    }

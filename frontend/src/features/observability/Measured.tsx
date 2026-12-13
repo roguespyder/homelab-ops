@@ -40,7 +40,7 @@ function Reading({ row, unit }: { row: Row; unit: string }) {
         {row.metric} · {p?.state ?? 'missing'}
       </small>
     )
-  if (unit === '%')
+  if (unit === '%' && !row.metric.includes('_vs_'))
     return (
       <Utilization metric={row.metric} percent={Number(value.toFixed(2))} />
     )
@@ -86,14 +86,20 @@ export function Measured({
   const name = (r: Row) =>
     r.labels.scope === 'cluster'
       ? 'Cluster · ' + r.labels.coverage + ' measured nodes'
-      : r.labels.node || r.labels.instance || r.match.asset || 'Unresolved'
+      : r.labels.resource ||
+        r.labels.pod ||
+        r.labels.node ||
+        r.labels.instance ||
+        r.match.asset ||
+        'Unresolved'
   if (asset || device)
     return (
       <div className="metadata">
         {rows.map((r, i) => (
           <div key={i}>
             <small>
-              {r.source} {r.labels.device} {r.labels.mountpoint}{' '}
+              {r.source} {r.labels.scope} {r.labels.namespace}{' '}
+              {r.labels.container} {r.labels.device} {r.labels.mountpoint}{' '}
               {r.labels.fstype} {r.labels.modelName || r.labels.name}{' '}
               {r.labels.UUID ||
                 r.labels.uuid ||
@@ -160,6 +166,7 @@ export function Measured({
                   )}{' '}
                   · {r.source}
                   <p>
+                    {r.labels.scope} {r.labels.namespace} {r.labels.container}{' '}
                     {r.labels.device} {r.labels.mountpoint} {r.labels.fstype}{' '}
                     {r.labels.modelName || r.labels.name}{' '}
                     {r.labels.UUID ||
