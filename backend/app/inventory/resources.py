@@ -41,6 +41,36 @@ def snapshots(repo):
                         )
                     )
 
+                    return target
+
+            def pod_chain(reason, pod):
+                target = link(reason, "Pod", ns, pod["name"], pod["uid"])
+                for _ in range(2):
+                    if not target:
+                        break
+                    refs = [r for r in target.attributes.get("owners", []) if r["controller"]]
+                    if len(refs) != 1:
+                        break
+                    ref = refs[0]
+                    target = link(
+                        reason + " via " + target.name + " owner UID",
+                        ref["kind"],
+                        ns,
+                        ref["name"],
+                        ref["uid"],
+                    )
+
+            for route in a.get("routes", []):
+                link("explicit backend", "Service", ns, route["service"])
+            if a.get("service"):
+                owners = [ref for ref in a["owners"] if ref["kind"] == "Service"]
+                if not owners:
+                    link("service label", "Service", ns, a["service"])
+            for endpoint in a.get("endpoints", []):
+                if pod := endpoint["pod"]:
+                    pod_chain("explicit endpoint target", pod)
+            for pod in a.get("matches", []):
+                pod_chain("inferred selector", pod)
             if a.get("node"):
                 link("scheduled by node name", "Node", None, a["node"])
             if ns:

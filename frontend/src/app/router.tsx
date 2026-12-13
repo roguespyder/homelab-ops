@@ -10,7 +10,6 @@ import { AssistantPage } from '../features/assistant/AssistantPage'
 import { DashboardPage } from '../features/dashboard/DashboardPage'
 
 const pendingRoutes = [
-  { path: 'applications', title: 'Applications' },
   { path: 'metrics', title: 'Metrics' },
   { path: 'alerts', title: 'Alerts' },
   { path: 'events', title: 'Infrastructure Events' },
@@ -24,6 +23,7 @@ export const router = createBrowserRouter([
     element: <AppShell />,
     children: [
       { path: 'workloads', element: <Workloads /> },
+      { path: 'applications', element: <Workloads key="applications" applications /> },
       {
         path: 'compute',
         lazy: async () => ({

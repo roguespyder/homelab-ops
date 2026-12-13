@@ -31,8 +31,8 @@ Use short-lived credentials and rotate files externally.
 
 Grant only GET /version for health. Inventory additionally needs GET /api/v1,
 get on core namespaces restricted by resourceNames to kube-system, and
-list on core nodes, pods and namespaces, apps deployments, statefulsets, daemonsets,
-replicasets and batch jobs and cronjobs. Use a dedicated read-only ClusterRole.
+list on core nodes, pods, services and namespaces, apps deployments, statefulsets, daemonsets,
+replicasets batch jobs and cronjobs, networking.k8s.io ingresses and discovery.k8s.io endpointslices. Use a dedicated read-only ClusterRole.
 No other resources or administrative grants are needed.
 
 Connect and read inactivity timeouts are seconds (1–5 and 1–15).
@@ -102,3 +102,10 @@ limited cores, memory bytes and extended quantities separately from runtime
 state. Utilization is unavailable. Runtime ID prefixes are display hints only.
 Compute links use node assignment within the same run. Verify owner links
 through ReplicaSets to Deployments. No pod subresource is requested.
+
+Applications shows Service configuration, Ingress service routes and
+EndpointSlice readiness (unknown stays unknown). Compare backend references,
+service labels, endpoint targets and inferred same-namespace pod selector
+matches separately. Selectors and pod labels are compared transiently.
+Follow pod owners in Workloads. No endpoint probes, monitoring targets,
+physical connections or live availability are derived.

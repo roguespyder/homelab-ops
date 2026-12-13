@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from app.api.v1.operations import Limit, Offset, Service, authorize, read
+from app.discovery.providers.kube_resources import APPLICATIONS
 from app.discovery.providers.kubernetes import Kubernetes
 from app.inventory.compute import Node, latest
 from app.inventory.resources import snapshots
@@ -129,11 +130,14 @@ async def resources(
     instance: str = "",
     namespace: str = "",
     kind: str = "",
+    view: Literal["all", "workloads", "applications"] = "all",
     sort: Literal["name", "kind", "namespace", "health", "cluster", "observed_at"] = "name",
     direction: Literal["asc", "desc"] = "asc",
 ):
     def select(repo):
         rows, coverage = repo.cached(snapshots)
+        if view != "all":
+            rows = [r for r in rows if (r["kind"] in APPLICATIONS) == (view == "applications")]
         scope = [r for r in rows if not instance or r["instance"] == instance]
         matches = [
             r

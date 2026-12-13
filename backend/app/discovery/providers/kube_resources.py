@@ -2,6 +2,7 @@
 
 import re
 from datetime import datetime
+from ipaddress import ip_address
 from urllib.parse import quote
 
 from app.discovery.execution import DiscoveryError
@@ -21,6 +22,9 @@ PATHS = {
     "ReplicaSet": APPS + "replicasets",
     "Job": BATCH + "jobs",
     "CronJob": BATCH + "cronjobs",
+    "Service": CORE + "services",
+    "Ingress": "/apis/networking.k8s.io/v1/ingresses",
+    "EndpointSlice": "/apis/discovery.k8s.io/v1/endpointslices",
 }
 GLOBAL = {"Namespace"}
 
@@ -122,11 +126,14 @@ def normalize(kind, item, cluster, provenance):
         )
     spec = item.get("spec", {})
     state = item.get("status", {})
-    facts = pod(spec, state) if kind == "Pod" else workload(kind, spec, state)
+    if kind in APPLICATIONS:
+        facts = application(kind, item)
+    else:
+        facts = pod(spec, state) if kind == "Pod" else workload(kind, spec, state)
     return AssetObservation(
         **provenance,
         name=name(meta["name"]),
-        asset_type="workload" if kind != "Namespace" else "application",
+        asset_type=APPLICATIONS.get(kind, "workload" if kind != "Namespace" else "application"),
         identifiers=[
             AssetIdentifier(
                 identifier_type="provider_id" if cluster else "configured_instance",
@@ -148,6 +155,7 @@ def normalize(kind, item, cluster, provenance):
 
 def collect(get, root, provenance, errors):
     result = []
+    pods = []
     coverage = root.attributes["collections"] = {}
     for kind, path in PATHS.items():
         token = ""
@@ -166,6 +174,24 @@ def collect(get, root, provenance, errors):
                         key = (obs.attributes["namespace"], obs.attributes["uid"])
                         if key in seen:
                             raise ValueError
+                        if kind == "Pod":
+                            labels = item["metadata"].get("labels", {})
+                            if not isinstance(labels, dict):
+                                raise ValueError
+                            pods.append((obs, labels))
+                        if kind == "Service":
+                            selector = item.get("spec", {}).get("selector") or {}
+                            if selector:
+                                if len(selector) > 64 or not all(
+                                    isinstance(v, str) for v in selector.values()
+                                ):
+                                    raise ValueError
+                                obs.attributes["matches"] = [
+                                    dict(name=p.name, uid=p.attributes["uid"])
+                                    for p, labels in pods
+                                    if p.attributes["namespace"] == key[0]
+                                    and all(labels.get(k) == v for k, v in selector.items())
+                                ]
                         seen.add(key)
                         result.append(obs)
                     except Exception:
@@ -254,3 +280,101 @@ def pod(spec, state):
         started=timestamp(state.get("startTime")),
         containers=containers,
     )
+
+
+def port(value):
+    if isinstance(value, str):
+        return word(value)
+    if value is not None and not 1 <= count(value) <= 65535:
+        raise ValueError
+    return value
+
+
+def address(ip):
+    if "%" in ip:
+        raise ValueError
+    return str(ip_address(ip))
+
+
+def application(kind, item):
+    spec = item.get("spec", {})
+    if kind == "Ingress":
+        routes = []
+
+        def route(backend, host=None, path=None, mode=None):
+            service = backend.get("service")
+            if not service:
+                return
+            number = service.get("port", {})
+            if path is not None and not re.fullmatch(r"/[A-Za-z0-9._~%/*()+$^|\[\]-]{0,511}", path):
+                path = None
+            if host:
+                name(host.removeprefix("*."))
+            routes.append(
+                dict(
+                    host=host or None,
+                    path=path,
+                    mode=word(mode),
+                    service=name(service["name"]),
+                    port=port(number.get("number", number.get("name"))),
+                )
+            )
+
+        route(spec.get("defaultBackend", {}))
+        for rule in spec.get("rules", []):
+            for path in rule.get("http", {}).get("paths", []):
+                route(path["backend"], rule.get("host"), path.get("path"), path.get("pathType"))
+        return dict(
+            health="Configured", routes=routes, ingress_class=word(spec.get("ingressClassName"))
+        )
+    source = spec if kind == "Service" else item
+    ports = [
+        dict(
+            name=word(p.get("name") or None),
+            port=port(p.get("port")),
+            protocol=word(p.get("protocol", "TCP")),
+            target=port(p.get("targetPort")),
+            node_port=port(p.get("nodePort")),
+        )
+        for p in source.get("ports", [])
+    ]
+    if kind == "Service":
+        ips = spec.get("clusterIPs") or ([spec["clusterIP"]] if spec.get("clusterIP") else [])
+        return dict(
+            health=word(spec.get("type", "ClusterIP")),
+            ports=ports,
+            addresses=["None" if ip == "None" else address(ip) for ip in ips],
+            matches=[],
+        )
+    service = item["metadata"].get("labels", {}).get("kubernetes.io/service-name")
+    endpoints = []
+    for endpoint in item.get("endpoints", []):
+        target = endpoint.get("targetRef", {})
+        pod_ref = None
+        if (
+            target.get("kind") == "Pod"
+            and target.get("namespace", item["metadata"]["namespace"])
+            == item["metadata"]["namespace"]
+        ):
+            if target.get("uid") and not uid(target["uid"]):
+                raise ValueError
+            pod_ref = dict(name=name(target["name"]), uid=uid(target.get("uid")))
+        ready = endpoint.get("conditions", {}).get("ready")
+        addresses = [
+            name(ip) if item.get("addressType") == "FQDN" else address(ip)
+            for ip in endpoint.get("addresses", [])
+        ]
+        endpoints.append(
+            dict(ready=ready if type(ready) is bool else None, addresses=addresses, pod=pod_ref)
+        )
+    return dict(
+        health="Observed",
+        ports=ports,
+        service=name(service) if service else None,
+        endpoints=endpoints,
+        ready=sum(e["ready"] is True for e in endpoints),
+        unknown=sum(e["ready"] is None for e in endpoints),
+    )
+
+
+APPLICATIONS = {"Service": "service", "Ingress": "application", "EndpointSlice": "endpoint"}
