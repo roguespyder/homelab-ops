@@ -1,0 +1,48 @@
+name: Container Validation
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Container and supply-chain checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      OPS_SCAN_BACKEND: ops-validation-backend
+      OPS_SCAN_FRONTEND: ops-validation-frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - name: Verify pinned scanners and build definitions
+        run: |
+          python -m venv backend/.venv
+          backend/.venv/bin/python scripts/ci/supply.py tools "$RUNNER_TEMP/scanners"
+          mkdir "$RUNNER_TEMP/reports"
+          docker build --check backend
+          docker build --check frontend
+      - name: Build and exercise disposable containers
+        run: backend/.venv/bin/python scripts/validation/containers.py
+      - name: Scan disposable images and locked dependencies
+        run: |
+          docker build -t "$OPS_SCAN_BACKEND" backend
+          docker build -t "$OPS_SCAN_FRONTEND" frontend
+          backend/.venv/bin/python scripts/ci/supply.py scan "$RUNNER_TEMP/scanners" "$RUNNER_TEMP/reports"
+      - name: Retain private reports
+        if: always() && github.event.repository.private
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: security-${{ github.sha }}
+          path: ${{ runner.temp }}/reports
+          retention-days: 14
+          if-no-files-found: error
