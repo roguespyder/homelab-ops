@@ -11,6 +11,7 @@ from app.core.config import Settings, get_settings
 from app.discovery.execution import DiscoveryScope
 from app.discovery.providers.demo import DemoProvider
 from app.discovery.providers.interfaces import Interfaces
+from app.discovery.providers.routes import Routes
 from app.discovery.registry import DiscoveryProviderRegistry
 from app.discovery.service import DiscoveryService, Policy
 from app.persistence.sqlite import SQLiteStore
@@ -33,6 +34,7 @@ def configured_service(settings: Settings) -> DiscoveryService:
         scope = DiscoveryScope(excluded_networks=settings.passive_excluded_networks)
         for enabled, factory in [
             (settings.interfaces_enabled, Interfaces),
+            (settings.routes_enabled, Routes),
         ]:
             if enabled:
                 passive = factory()

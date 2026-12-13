@@ -216,7 +216,7 @@ function InventoryList({
   )
 }
 
-const network = ['ipv4', 'ipv6', 'mac_address', 'interface', 'hostname', 'fqdn']
+const network = ['ipv4', 'ipv6', 'mac_address', 'interface', 'network_prefix', 'hostname', 'fqdn']
 export function AssetDetails() {
   const { id } = useParams()
   const path = '/inventory/assets/' + encodeURIComponent(id ?? '')

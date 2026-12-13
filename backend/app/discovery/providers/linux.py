@@ -35,6 +35,8 @@ TIMEOUT = 5
 
 class Snapshot(Enum):
     LINKS = ("-details", "address", "show")
+    ROUTES4 = ("-4", "route", "show", "table", "all")
+    ROUTES6 = ("-6", "route", "show", "table", "all")
 
 
 def executable() -> str | None:

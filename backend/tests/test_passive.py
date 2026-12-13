@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from app.core.config import Settings
 from app.discovery.execution import DiscoveryContext, DiscoveryScope
 from app.discovery.providers import interfaces, linux
+from app.discovery.providers.routes import Routes
 from app.main import create_app
 from tests.test_operations import PROVIDERS, RUNS, wait
 
@@ -146,7 +147,9 @@ async def test_cleanup(reason, spawn, monkeypatch):
 
 def test_registration(spawn):
     for demo, expected in [(False, []), (True, ["simulated"])]:
-        settings = Settings(_env_file=None, demo_enabled=demo, interfaces_enabled=demo)
+        settings = Settings(
+            _env_file=None, demo_enabled=demo, interfaces_enabled=demo, routes_enabled=demo
+        )
         with TestClient(create_app(settings)) as client:
             providers = client.app.state.discovery.registry.list_providers()
             assert [p.metadata.provider_id for p in providers] == expected
@@ -181,3 +184,90 @@ def test_manual_run(spawn, tmp_path):
         )
         assert obs.asset_id is None and "192.0.2.2" not in obs.model_dump_json()
         assert obs.identifiers[-1].scope == "local/alpha"
+
+
+@pytest.mark.asyncio
+async def test_routes(spawn):
+    local = {"dst": "192.0.2.1/24", "dev": "alpha", "scope": "link", "table": 100}
+    spawn.side_effect = [
+        process(
+            [
+                local,
+                {**local, "dst": "192.0.2.0/24"},
+                {**local, "table": 200},
+                {**local, "dst": "192.0.2.128/25", "dev": "beta"},
+                {"dst": "default", "gateway": "192.0.2.1", "dev": "alpha", "metric": 10},
+                {
+                    "dst": "198.51.100.1",
+                    "nexthops": [
+                        {"dev": "alpha", "gateway": "192.0.2.3"},
+                        {"dev": "beta", "gateway": "192.0.2.4"},
+                    ],
+                },
+            ]
+        ),
+        process(
+            [
+                {"dst": "2001:db8::/64", "dev": "beta", "protocol": "kernel"},
+                {"dst": "::/0", "gateway": "fe80::1", "dev": "beta", "metric": 128},
+                {"dst": "::1", "type": "local", "table": "local", "dev": "gamma"},
+            ]
+        ),
+    ]
+    result = await Routes().discover(context("routes"))
+    assert [c.args[2:] for c in spawn.call_args_list] == [
+        (f, "route", "show", "table", "all") for f in ("-4", "-6")
+    ]
+    rows = [o.attributes for o in result.observations]
+    assert [r["kind"] for r in rows] == ["connected"] * 3 + [
+        "default",
+        "remote",
+        "remote",
+        "connected",
+        "default",
+        "other",
+    ]
+    assert [r["table"] for r in rows[:2]] == ["100", "200"]
+    assert rows[0]["prefix"] == "192.0.2.0/24" and rows[2]["prefix"] == "192.0.2.128/25"
+    assert rows[3]["prefix"] == "0.0.0.0/0" and rows[3]["metric"] == 10
+    assert rows[4]["prefix"] == "198.51.100.1/32"
+    assert rows[7]["gateway"] == "fe80::1" and rows[7]["dev"] == "beta"
+    assert all(o.identifiers[0].identifier_type == "network_prefix" for o in result.observations)
+
+
+@pytest.mark.asyncio
+async def test_route_exclusion(spawn):
+    spawn.side_effect = [
+        process(
+            [
+                {"dst": "default"},
+                {"dst": "192.0.2.0/24"},
+                {"dst": "198.51.100.0/24", "gateway": "192.0.2.2"},
+            ]
+        ),
+        process([{"dst": "default"}]),
+    ]
+    request = context("routes", ["192.0.2.2/32"])
+    result = await Routes().discover(request)
+    assert [o.attributes["prefix"] for o in result.observations] == ["::/0"]
+    assert not request.scope.allows_active_address("2001:db8::1")
+
+
+@pytest.mark.asyncio
+async def test_bad_route(spawn):
+    spawn.side_effect = [process([{"dst": "default"}]), process([{"dst": "192.0.2.0/24"}])]
+    result = await Routes().discover(context("routes"))
+    assert not result.observations and result.errors[0].code == "invalid_response"
+
+
+def test_route_lifecycle(spawn):
+    spawn.side_effect = [process([{"dst": "default"}]), process([])]
+    settings = Settings(_env_file=None, routes_enabled=True)
+    with TestClient(create_app(settings)) as client:
+        service = client.app.state.discovery
+        run = client.portal.call(service.request, ("routes", "local"))
+        client.portal.call(service.wait, run)
+        result = client.portal.call(service.store.transact, lambda repo: repo.result(run))
+        assert result.status == "partial"
+        assert result.observations[0].attributes["kind"] == "default"
+        assert result.observations[0].asset_id is None
