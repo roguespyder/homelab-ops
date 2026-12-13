@@ -19,6 +19,7 @@ MAX_BYTES = 4 * 1024**2
 
 class Source(BaseModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    kind: Literal["prometheus", "alertmanager"] = "prometheus"
     id: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,39}$")
     name: str = Field(min_length=1, max_length=80)
     endpoint: str = Field(max_length=512, repr=False)
@@ -53,11 +54,21 @@ class Client:
             self._headers["Authorization"] = auth
 
     async def read(
-        self, operation: Literal["status/buildinfo", "targets", "query", "query_range"], **params
+        self,
+        operation: Literal["status/buildinfo", "targets", "query", "query_range", "alerts"],
+        **params,
     ):
-        if operation not in {"status/buildinfo", "targets", "query", "query_range"}:
+        if operation not in (
+            {"alerts"}
+            if self.config.kind == "alertmanager"
+            else {"status/buildinfo", "targets", "query", "query_range"}
+        ):
             raise Unavailable
-        url = self.config.endpoint.rstrip("/") + "/api/v1/" + operation
+        url = (
+            self.config.endpoint.rstrip("/")
+            + ("/api/v2/" if operation == "alerts" else "/api/v1/")
+            + operation
+        )
         try:
             async with self.slots, asyncio.timeout(self.config.timeout):
                 request = httpx2.Request("GET", url, params=params, headers=self._headers)
@@ -79,6 +90,10 @@ class Client:
                     finally:
                         await response.aclose()
                 payload = json.loads(body)
+                if operation == "alerts":
+                    if isinstance(payload, list) and len(payload) <= 5000:
+                        return payload
+                    raise Unavailable
                 if (
                     isinstance(payload, dict)
                     and payload.get("status") == "success"

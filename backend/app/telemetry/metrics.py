@@ -253,6 +253,11 @@ async def measure(client, key, duration, resolve):
             elif match.created:
                 boundary = match.created + (300 if metric != "working_set" else 0)
                 points = [p if (p.timestamp or 0) >= boundary else Sample() for p in points]
+        if metric == "probe":
+            for p in points:
+                if p.value is not None and p.value not in (0, 1):
+                    p.value = None
+                    p.state = "invalid"
         series = Series(
             source=client.config.id,
             metric=metric,

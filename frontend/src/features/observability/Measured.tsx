@@ -40,6 +40,10 @@ function Reading({ row, unit }: { row: Row; unit: string }) {
         {row.metric} · {p?.state ?? 'missing'}
       </small>
     )
+  if (row.metric === 'probe')
+    return <span>{value === 1 ? 'Available' : 'Failed'}</span>
+  if (unit === 'timestamp' && value > 0 && value < 253402300800)
+    return <Time value={new Date(value * 1000).toISOString()} />
   if (unit === '%' && !row.metric.includes('_vs_'))
     return (
       <Utilization metric={row.metric} percent={Number(value.toFixed(2))} />

@@ -3,6 +3,7 @@ import asyncio
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.api.v1.operations import Service, authorize, read
+from app.telemetry.alerts import alerts
 from app.telemetry.catalog import CATALOG, GROUPS, weighted
 from app.telemetry.client import Unavailable
 from app.telemetry.metrics import index, measure
@@ -17,7 +18,7 @@ async def telemetry(
     view: str, request: Request, service: Service, metric: str = "scrape", duration: int = 0
 ):
     if (
-        view not in ("status", "targets", "measurements")
+        view not in ("status", "targets", "measurements", "alerts")
         or (
             (metric not in CATALOG or not CATALOG[metric].expression)
             and (metric not in GROUPS or duration)
@@ -35,7 +36,9 @@ async def telemetry(
             if view == "status":
                 return await client.status()
             resolve = await read(service, lambda repo: index(repo, config))
-            if view == "targets":
+            if view == "alerts":
+                items, partial = await alerts(client, resolve)
+            elif view == "targets":
                 rows, partial = await targets(client)
                 items = [dict(**row.model_dump(), match=resolve(row.labels)) for row in rows]
             else:
@@ -49,7 +52,13 @@ async def telemetry(
             return dict(**base, items=[], state="unavailable")
 
     async def load():
-        return await asyncio.gather(*(fetch(c) for c in state.telemetry.values()))
+        return await asyncio.gather(
+            *(
+                fetch(c)
+                for c in state.telemetry.values()
+                if (c.config.kind == "alertmanager") == (view == "alerts")
+            )
+        )
 
     return {
         "sources": await state.telemetry_cache.get((view, metric, duration), load),

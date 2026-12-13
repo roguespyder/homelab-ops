@@ -320,3 +320,50 @@ async def test_leaves(clients, monkeypatch):
         "controller": 1,
         "pod": 1,
     }
+
+
+@pytest.mark.asyncio
+async def test_alerts(clients, monkeypatch):
+    from app.telemetry.alerts import alerts
+    from app.telemetry.metrics import Match
+
+    client = clients["b"]
+    client.config.kind = "alertmanager"
+
+    async def handle(self, request):
+        assert request.url.path == "/api/v2/alerts" and request.method == "GET"
+        return httpx2.Response(
+            200,
+            json=[
+                {},
+                dict(
+                    labels=dict(
+                        alertname="Down", severity="Critical", service="api", other="private"
+                    ),
+                    annotations=dict(summary="API down", description="Bearer private"),
+                    status=dict(state="suppressed", inhibitedBy=["private"]),
+                ),
+            ],
+        )
+
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", handle)
+    rows, partial = await alerts(client, lambda v: Match(asset=v.get("service")))
+    assert partial and rows[0]["flags"] == ["inhibited"] and rows[0]["match"].asset == "api"
+    assert "private" not in str(rows) and rows[0]["severity"] == "critical"
+    with pytest.raises(Unavailable):
+        await client.read("targets")
+
+
+@pytest.mark.asyncio
+async def test_probe(clients, monkeypatch):
+    from app.telemetry.metrics import Match, measure
+
+    async def query(expr, now, duration):
+        assert expr == "probe_success"
+        return [
+            {"metric": {"instance": str(i)}, "value": [now, v]} for i, v in enumerate([0, 1, 2])
+        ], False
+
+    monkeypatch.setattr(clients["a"], "query", query)
+    rows, _ = await measure(clients["a"], "probe", 0, lambda v: Match())
+    assert [r.points[0].value for r in rows] == [0, 1, None]
