@@ -4,3 +4,5 @@ pydantic-settings
 httpx2
 kubernetes
 prometheus-client
+pysnmp==7.1.36
+cryptography==51.0.1

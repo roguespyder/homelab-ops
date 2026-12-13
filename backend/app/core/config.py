@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     telemetry_file: Path | None = None
     utilization_thresholds: tuple[int, int, int] = (60, 80, 90)
     endpoints_file: Path | None = None
+    network_management_file: Path | None = None
     monitoring_enabled: bool = False
     hosts_file: Path | None = None
     ieee_file: Path | None = None
