@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from app.inventory.network import project
 
+from .client import Unavailable
 from .targets import LABELS, labels
 
 
@@ -92,7 +93,12 @@ def index(repo, config):
             o for o in repo.compute_history() if o.provider_instance_id == config.cluster_instance
         ]
         root = next((o for o in history if o.asset_type == "cluster"), None)
-        if root and root.asset_id and root.attributes.get("cluster_uid") == config.cluster_uid:
+        if (
+            root
+            and root.asset_id
+            and abs(time.time() - root.observed_at.timestamp()) <= 3600
+            and root.attributes.get("cluster_uid") == config.cluster_uid
+        ):
             for o in history:
                 a = o.attributes
                 if (
@@ -119,6 +125,16 @@ def index(repo, config):
         if not root:
             return match
         match.cluster = str(root.asset_id)
+        if values.get("exporter_pod_uid"):
+            pods = records["Pod", values.get("exporter_namespace"), values.get("exporter_pod")]
+            if len(pods) != 1 or pods[0].attributes.get("uid") != values["exporter_pod_uid"]:
+                return Match(evidence="unverified exporter")
+            pod = pods[0].attributes
+            node = pod.get("node")
+            if not node or values.get("node", node) != node or not pod.get("created"):
+                return Match(evidence="conflicting exporter")
+            match.created = datetime.fromisoformat(pod["created"]).timestamp()
+            values["node"] = node
         for field, kind in [
             ("pod", "Pod"),
             ("service", "Service"),
@@ -136,6 +152,10 @@ def index(repo, config):
             obs = candidates[0]
             a = obs.attributes
             uid = a.get("node_uid" if field == "node" else "uid")
+            if field == "node" and (
+                not uid or abs(time.time() - obs.observed_at.timestamp()) > 3600
+            ):
+                return Match(evidence="unverified node")
             if (asset and asset != str(obs.asset_id)) or (
                 values.get("uid") and values["uid"] != uid
             ):
@@ -184,9 +204,76 @@ def reviewed(config, raw, dimensions=()):
         return {}
     mapped = dict(raw)
     for key, alias in config.mappings.items():
-        if key in LABELS and alias in raw:
+        if (key in LABELS or key in dimensions) and alias in raw:
             mapped.setdefault(key, raw[alias])
     return labels(mapped, LABELS.union(dimensions))
+
+
+HOST_GROUPS = ("compute", "filesystems", "disks", "network", "gpu")
+HOST_LABELS = (
+    "nodename",
+    "Hostname",
+    "hostname",
+    "exporter_pod",
+    "exporter_namespace",
+    "exporter_pod_uid",
+)
+
+
+def exporter_key(values):
+    return tuple(values.get(k) for k in ("cluster", "job", "instance"))
+
+
+async def metadata(client, now, duration):
+    # One bounded index per source and evaluation window. A range must
+    # show the same exporter throughout, including every evaluation step.
+    async def load():
+        rows, partial = await client.query("node_uname_info", now, duration)
+        if partial:
+            raise Unavailable
+        result = {}
+        step = max(15, (duration + 299) // 300)
+        stamps = list(range(now - duration, now + 1, step))
+        for row in rows:
+            v = reviewed(client.config, row.get("metric"), HOST_LABELS)
+            key = exporter_key(v)
+            name = v.get("nodename")
+            pairs = row.get("values", []) if duration else [row.get("value")]
+            valid = len(pairs) == len(stamps) and all(
+                (point := sample(pair, stamp)).value == 1
+                and (point.timestamp == stamp if duration else point.timestamp <= stamp)
+                for pair, stamp in zip(pairs, stamps, strict=True)
+            )
+            result[key] = (
+                v if key not in result and valid and name and v.get("node", name) == name else None
+            )
+        return result
+
+    if not hasattr(client, "uname_cache"):
+        client.uname_cache = Cache()
+    return await client.uname_cache.get((duration, now if duration else None), load)
+
+
+def host_match(values, resolve, lookup):
+    # Keep scrape provenance separate from the identity of the resource.
+    for label in ("pod", "namespace", "container", "service", "uid"):
+        if label in values:
+            values["scrape_" + label] = values.pop(label)
+    names = {values[k] for k in ("node", "nodename", "Hostname", "hostname") if k in values}
+    key = exporter_key(values)
+    if all(key[1:]) and key in lookup:
+        info = lookup[key]
+        if not info or any(
+            info.get(k) != values.get("scrape_" + k) for k in ("pod", "namespace", "uid")
+        ):
+            return Match(evidence="ambiguous exporter metadata")
+        names.add(info["nodename"])
+        values["nodename"] = info["nodename"]
+    if len(names) > 1:
+        return Match(evidence="conflicting node labels")
+    if names:
+        values["node"] = names.pop()
+    return resolve(values)
 
 
 async def measure(client, key, duration, resolve, end=None):
@@ -194,6 +281,18 @@ async def measure(client, key, duration, resolve, end=None):
 
     now = end or int(time.time())
     rows, partial = await client.query(expression(key), now, duration)
+    lookup = {}
+    config = client.config
+    if (
+        rows
+        and config.cluster_instance
+        and config.cluster_uid
+        and any(key == g or key in GROUPS[g] for g in HOST_GROUPS if g != "gpu")
+    ):
+        try:
+            lookup = await metadata(client, now, duration)
+        except Unavailable:
+            partial = True
     result = {}
     for row in rows:
         metric = key
@@ -204,22 +303,19 @@ async def measure(client, key, duration, resolve, end=None):
                 partial = True
                 continue
         definition = CATALOG[metric]
-        values = reviewed(client.config, row.get("metric"), definition.dimensions)
+        host = any(metric in GROUPS[g] for g in HOST_GROUPS)
+        values = reviewed(
+            config, row.get("metric"), definition.dimensions + (HOST_LABELS if host else ())
+        )
         gpu = metric in GROUPS["gpu"]
-        if any(metric in GROUPS[g] for g in ("compute", "filesystems", "disks", "network", "gpu")):
-            # Exporter pods identify the collector, not the measured node.
-            for label in ("pod", "namespace", "container", "service"):
-                values.pop(label, None)
         if "device" in definition.dimensions and not gpu and not values.get("device"):
             partial = True
             continue
         if gpu:
-            for label in ("pod", "container", "namespace", "service", "uid"):
-                values.pop(label, None)
             if not any(values.get(k) for k in ("UUID", "uuid", "gpu", "device", "index")):
                 partial = True
                 continue
-        match = resolve(values)
+        match = host_match(values, resolve, lookup) if host else resolve(values)
         workload = metric in GROUPS["workloads"]
         if workload and (
             not all(values.get(k) for k in ("namespace", "pod", "container"))
@@ -229,7 +325,9 @@ async def measure(client, key, duration, resolve, end=None):
             continue
         identity = (
             metric,
-            match.asset or (None if workload else values.get("instance")),
+            exporter_key(values)
+            if host and values.get("instance")
+            else match.asset or (None if workload else values.get("instance")),
             *(
                 values.get(d)
                 for d in (
@@ -254,6 +352,8 @@ async def measure(client, key, duration, resolve, end=None):
                 points.append(point)
         else:
             points = [sample(row.get("value"), now)]
+        if host and match.created and any((p.timestamp or 0) < match.created for p in points):
+            match = Match(evidence="exporter recreated")
         if gpu:
             for point in points:
                 if point.value is not None and (
