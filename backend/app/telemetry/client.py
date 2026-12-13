@@ -7,6 +7,7 @@ import ssl
 import time
 from pathlib import Path
 from typing import Literal
+from uuid import UUID
 
 import httpx2
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
@@ -24,6 +25,11 @@ class Source(BaseModel):
     timeout: float = Field(default=3, ge=0.1, le=15)
     authorization_file: Path | None = Field(default=None, repr=False)
     ca_file: Path | None = Field(default=None, repr=False)
+    cluster_instance: str | None = None
+    cluster_uid: str | None = None
+    mappings: dict[str, str] = {}
+    assets: dict[str, UUID] = {}
+    devices: dict[str, str] = {}
 
 
 class Unavailable(Exception):

@@ -31,3 +31,23 @@ targets combined per source. Exporter hints use job, component, app and
 exporter labels. Unrecognized targets remain Other. Only public identifiers
 belong in reviewed labels. Raw scrape errors and scrape URLs are withheld.
 No endpoint becomes an asset or a destination. Next is 08C correlation.
+
+## Telemetry API
+
+08B merged in #83. 08C (#84) adds Metrics. Next is 08D compute.
+Authenticated GET /api/v1/telemetry/status and /targets expose public
+metadata. GET /api/v1/telemetry/measurements?metric=scrape&duration=900
+accepts catalog keys and 0 (instant), 900, 3600, 21600, 86400 or 604800
+seconds. The server chooses the step. Sources share a ten-second process
+cache. Missing, stale, invalid and conflicting samples never become zero.
+Timestamps describe Prometheus evaluation time. Inspect target last scrape
+for underlying exporter age.
+
+Set cluster_instance and cluster_uid together on a single-cluster source.
+Only the latest matching inventory snapshot participates. A name match
+is a scoped candidate. UID conflicts block association. Optional mappings
+map standard labels to reviewed public aliases, for example
+`"mappings":{"node":"exported_node"}`. Optional assets and devices
+map exact instance labels to existing verified asset UUIDs and passive
+device keys respectively. Review mappings after recreation. Never map
+private labels. Associations do not reconcile or persist observations.

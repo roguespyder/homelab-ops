@@ -72,10 +72,14 @@ def duration(value):
     return None
 
 
-def parse(source, row, dropped):
+def parse(source, row, dropped, mappings=None):
     raw = row.get("discoveredLabels", {}) if dropped else row.get("labels", {})
     if not isinstance(raw, dict):
         raise Unavailable
+    raw = dict(raw)
+    for key, alias in (mappings or {}).items():
+        if key in LABELS and alias in raw:
+            raw.setdefault(key, raw[alias])
     values = labels(raw)
     if dropped and "instance" not in values:
         values.update(labels({"instance": raw.get("__address__")}))
@@ -111,7 +115,11 @@ async def targets(client: Client):
         for row in rows:
             if isinstance(row, dict):
                 try:
-                    result.append(parse(client.config.id, row, key == "droppedTargets"))
+                    result.append(
+                        parse(
+                            client.config.id, row, key == "droppedTargets", client.config.mappings
+                        )
+                    )
                     continue
                 except Unavailable:
                     pass

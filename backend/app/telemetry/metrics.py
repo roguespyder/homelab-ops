@@ -1,0 +1,212 @@
+"""Fixed expressions only. Each query spans the source, never a browser selector."""
+
+import asyncio
+import math
+import time
+from collections import OrderedDict, defaultdict
+from typing import Literal
+
+from pydantic import BaseModel
+
+from app.inventory.network import project
+
+from .targets import LABELS, labels
+
+
+class Metric(BaseModel):
+    expression: str
+    unit: Literal[
+        "state",
+        "%",
+        "cores",
+        "bytes",
+        "count",
+        "B/s",
+        "packets/s",
+        "events/s",
+        "bit/s",
+        "°C",
+        "W",
+        "s",
+        "timestamp",
+        "code",
+    ]
+    dimensions: tuple[str, ...] = ()
+
+
+CATALOG = {"scrape": Metric(expression="up", unit="state", dimensions=("job",))}
+
+
+class Sample(BaseModel):
+    timestamp: float | None = None
+    value: float | None = None
+    state: Literal["fresh", "missing", "invalid", "stale", "unavailable"] = "missing"
+
+
+def sample(pair, now):
+    if pair is None:
+        return Sample()
+    try:
+        stamp, value = pair
+        stamp, value = float(stamp), float(value)
+        if not (0 < stamp <= now + 30 and math.isfinite(value)):
+            raise ValueError
+        if now - stamp > 300:
+            return Sample(timestamp=stamp, state="stale")
+        return Sample(timestamp=stamp, value=value, state="fresh")
+    except (ValueError, TypeError, OverflowError):
+        return Sample(state="invalid")
+
+
+class Match(BaseModel):
+    evidence: str = "unresolved"
+    asset: str | None = None
+    device: str | None = None
+    cluster: str | None = None
+    owner: str | None = None
+
+
+class Series(BaseModel):
+    source: str
+    metric: str
+    labels: dict[str, str]
+    match: Match
+    points: list[Sample]
+
+
+def index(repo, config):
+    records = defaultdict(list)
+    root = None
+    if config.cluster_instance and config.cluster_uid:
+        history = [
+            o for o in repo.compute_history() if o.provider_instance_id == config.cluster_instance
+        ]
+        root = next((o for o in history if o.asset_type == "cluster"), None)
+        if root and root.asset_id and root.attributes.get("cluster_uid") == config.cluster_uid:
+            for o in history:
+                a = o.attributes
+                if (
+                    o.discovery_run_id == root.discovery_run_id
+                    and o.asset_id
+                    and a.get("cluster_uid") == config.cluster_uid
+                    and o != root
+                ):
+                    records[a.get("kind", "Node"), a.get("namespace") or "", o.name].append(o)
+        else:
+            root = None
+    assets = {k: str(v) for k, v in config.assets.items() if repo.asset(v)}
+    devices = {d.id for d in project(repo)} if config.devices else set()
+
+    def resolve(values):
+        instance = values.get("instance")
+        asset = assets.get(instance)
+        device = config.devices.get(instance)
+        match = Match(asset=asset, device=device if device in devices else None)
+        if asset or match.device:
+            match.evidence = "operator mapping"
+        if not root:
+            return match
+        match.cluster = str(root.asset_id)
+        for field, kind in [
+            ("pod", "Pod"),
+            ("service", "Service"),
+            ("node", "Node"),
+            ("namespace", "Namespace"),
+        ]:
+            if field not in values:
+                continue
+            ns = values.get("namespace", "") if field in ("pod", "service") else ""
+            candidates = records[kind, ns, values[field]]
+            if len(candidates) > 1:
+                return Match(evidence="ambiguous")
+            if not candidates:
+                return match
+            obs = candidates[0]
+            a = obs.attributes
+            uid = a.get("node_uid" if field == "node" else "uid")
+            if (asset and asset != str(obs.asset_id)) or (
+                values.get("uid") and values["uid"] != uid
+            ):
+                return Match(evidence="conflicting identity")
+            if (
+                field == "pod"
+                and values.get("container")
+                and not any(c["name"] == values["container"] for c in a.get("containers", []))
+            ):
+                return Match()
+            match.asset = str(obs.asset_id)
+            match.evidence = "scoped UID" if values.get("uid") else "snapshot name candidate"
+            return match
+        return match
+
+    return resolve
+
+
+def reviewed(config, raw, dimensions=()):
+    if not isinstance(raw, dict):
+        return {}
+    mapped = dict(raw)
+    for key, alias in config.mappings.items():
+        if key in LABELS and alias in raw:
+            mapped.setdefault(key, raw[alias])
+    return labels(mapped, LABELS.union(dimensions))
+
+
+async def measure(client, key, duration, resolve):
+    definition = CATALOG[key]
+    now = int(time.time())
+    rows, partial = await client.query(definition.expression, now, duration)
+    result = {}
+    for row in rows:
+        values = reviewed(client.config, row.get("metric"), definition.dimensions)
+        match = resolve(values)
+        identity = (
+            match.asset or values.get("instance"),
+            *(
+                values.get(d)
+                for d in ("namespace", "pod", "container", "node", "uid", *definition.dimensions)
+            ),
+        )
+        if not any(identity):
+            partial = True
+            continue
+        points = (
+            [
+                sample(p, p[0] if isinstance(p, list) and p and type(p[0]) in (int, float) else now)
+                for p in row.get("values", [])
+            ]
+            if duration
+            else [sample(row.get("value"), now)]
+        )
+        series = Series(
+            source=client.config.id,
+            metric=key,
+            labels=values,
+            match=match,
+            points=points or [Sample()],
+        )
+        if identity in result:
+            previous = result[identity]
+            if previous.points != series.points:
+                previous.points = [Sample(state="unavailable")]
+                previous.match.evidence = "ambiguous series"
+                partial = True
+        else:
+            result[identity] = series
+    return list(result.values()), partial
+
+
+class Cache:
+    def __init__(self):
+        self.values = OrderedDict()
+        self.locks = [asyncio.Lock() for _ in range(32)]
+
+    async def get(self, key, load):
+        async with self.locks[hash(key) % len(self.locks)]:
+            if key in self.values and self.values[key][0] > time.monotonic():
+                return self.values[key][1]
+            value = await load()
+            self.values[key] = (time.monotonic() + 10, value)
+            if len(self.values) > 24:
+                self.values.popitem(last=False)
+            return value
