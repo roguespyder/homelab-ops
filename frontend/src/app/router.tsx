@@ -12,7 +12,6 @@ const pendingRoutes = [
   { path: 'compute', title: 'Compute Infrastructure' },
   { path: 'workloads', title: 'Workloads' },
   { path: 'applications', title: 'Applications' },
-  { path: 'topology', title: 'Infrastructure Topology' },
   { path: 'metrics', title: 'Metrics' },
   { path: 'alerts', title: 'Alerts' },
   { path: 'events', title: 'Infrastructure Events' },
@@ -26,6 +25,13 @@ export const router = createBrowserRouter([
     element: <AppShell />,
     children: [
       { path: 'network', element: <NetworkPage /> },
+      {
+        path: 'topology',
+        lazy: async () => ({
+          Component: (await import('../features/operations/TopologyPage'))
+            .TopologyPage,
+        }),
+      },
       { path: 'assets', element: <Inventory /> },
       { path: 'assets/:id', element: <AssetDetails /> },
       { path: 'discovery', element: <Discovery /> },

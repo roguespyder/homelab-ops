@@ -30,6 +30,6 @@ flowchart TD
 - [SQLite and transaction boundaries](persistence.md)
 - [Security](security.md) and [Phase 05 acceptance](../phase-05.md)
 
-Topology, observability, Kubernetes, remote infrastructure providers,
+Observability, Kubernetes, remote infrastructure providers,
 [AI intelligence](intelligence.md) and container deployments are future
 options. None are required to run the application.

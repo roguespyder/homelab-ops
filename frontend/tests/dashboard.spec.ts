@@ -41,6 +41,20 @@ test.beforeEach(async () => {
   posts = []
   polls = 0
   fixtures = {
+    'network/topology': {
+      total: 0,
+      relationships: 0,
+      interfaces: 0,
+      subnets: 0,
+      gateways: 0,
+      devices: 0,
+      ambiguous: 0,
+      ipv4: 0,
+      ipv6: 0,
+      latest: null,
+      endpoints: {},
+      items: [],
+    },
     health: {
       status: 'healthy',
       version: '1',
@@ -490,4 +504,97 @@ test('Network shows scoped historical evidence and keeps IDs in disclosures on m
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true)
+})
+
+test('Logical topology supports keyboard inspection, zoom and table navigation', async ({
+  page,
+}) => {
+  const support = {
+    provider: 'routes',
+    instance: 'local',
+    observation: id,
+    run: null,
+    observed_at: time,
+    confidence: null,
+  }
+  const route = {
+    kind: 'route',
+    scope: 'local/test0',
+    target: '::/0',
+    via: 'fe80::1',
+    table: 'main',
+    device: null,
+    certainty: 'observed',
+    evidence: [support],
+  }
+  fixtures['network/topology'] = {
+    total: 2,
+    relationships: 2,
+    interfaces: 1,
+    subnets: 1,
+    gateways: 1,
+    devices: 1,
+    ambiguous: 0,
+    ipv4: 0,
+    ipv6: 1,
+    latest: time,
+    endpoints: { sample: null },
+    items: [
+      route,
+      {
+        ...route,
+        kind: 'membership',
+        target: '2001:db8::2',
+        via: '2001:db8::/64',
+        certainty: 'inferred',
+        evidence: [{ ...support, provider: 'neighbors' }, support],
+      },
+    ],
+  }
+  await page.goto(base)
+  await page.getByRole('link', { name: 'Topology', exact: true }).click()
+  await page.getByLabel('Zoom in').click()
+  await expect(page.getByText('125%')).toBeVisible()
+  await page.getByText('Fit to view').click()
+  await expect(page.getByText('100%')).toBeVisible()
+  await page.getByRole('button', { name: 'Gateway fe80::1' }).press('Enter')
+  await expect(page.getByText('routes · local')).toBeVisible()
+  await expect(
+    page.getByText('Observation ' + id, { exact: false }),
+  ).not.toBeVisible()
+  await page.locator('summary').first().click()
+  await expect(page.getByText('Observation ' + id)).toBeVisible()
+  await expect(page.getByText(/sample · Unchecked/)).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: 'Table', exact: true }).click()
+  await page.getByText('Inspect inferred').click()
+  await expect(page.getByText('neighbors · local')).toBeVisible()
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true)
+  expect(posts).toEqual([])
+})
+test('Topology empty state and proxy read boundary', async ({
+  page,
+  request,
+}) => {
+  await page.goto(base + '/topology')
+  await expect(
+    page.getByText('No passive topology evidence yet.'),
+  ).toBeVisible()
+  const url = base + '/api/v1/network/topology'
+  expect((await request.get(url)).status()).toBe(403)
+  expect(
+    (
+      await request.post(url, {
+        headers: { 'X-Ops': '1', Origin: base },
+        data: {},
+      })
+    ).status(),
+  ).toBe(403)
+  expect(
+    (await request.get(url + '/check', { headers: { 'X-Ops': '1' } })).status(),
+  ).toBe(403)
 })

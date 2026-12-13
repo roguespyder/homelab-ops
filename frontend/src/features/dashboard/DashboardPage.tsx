@@ -1,3 +1,4 @@
+import { Composition } from '../operations/Composition'
 import { Network, Boxes, Radar, Power, Activity } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { MetricCard } from '../../components/ui/MetricCard'
@@ -85,6 +86,7 @@ export function DashboardPage() {
           </>
         )}
       </Panel>
+      <Composition />
       <Panel
         title="Recent executions"
         path="/discovery/runs?limit=5"
