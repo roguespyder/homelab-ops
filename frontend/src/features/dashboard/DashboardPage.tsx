@@ -1,3 +1,4 @@
+import { HealthCounts } from '../operations/KubeHealth'
 import { Composition } from '../operations/Composition'
 import { Network, Boxes, Radar, Power, Activity } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -61,6 +62,32 @@ export function DashboardPage() {
                 description={s.registered - s.enabled + ' disabled'}
               />
             </div>
+            <p>
+              Asset counts include historical identities. Online describes
+              generic availability. Kubernetes readiness is assessed separately.
+            </p>
+            {s.kubernetes && (
+              <div className="space-y-2">
+                <h2>Kubernetes health · latest snapshots</h2>
+                {Object.entries(s.kubernetes).map(([kind, values]) => {
+                  const path = ['clusters', 'nodes'].includes(kind)
+                    ? '/compute'
+                    : '/' + kind
+                  return (
+                    <div
+                      key={kind}
+                      className="panel grid gap-2 sm:grid-cols-[9rem_1fr]"
+                    >
+                      <Link to={path}>{label(kind)}</Link>
+                      <HealthCounts
+                        values={values}
+                        path={kind === 'clusters' ? undefined : path}
+                      />
+                    </div>
+                  )
+                })}
+              </div>
+            )}
             <div className="bar">
               <h2 className="mr-auto">Verified asset types</h2>
               {!!(s.by_type.cluster || s.by_type.compute_node) && (

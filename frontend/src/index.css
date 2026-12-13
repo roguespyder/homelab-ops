@@ -124,6 +124,7 @@ a {
 .ops
   :is(
     [data-state='failed'],
+    [data-state='unhealthy'],
     [data-state='offline'],
     [data-state='unavailable']
   ) {

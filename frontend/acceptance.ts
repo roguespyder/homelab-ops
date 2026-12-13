@@ -472,7 +472,7 @@ asyncio.run(seed())
       await expect(
         page.getByText(/owner UID · ReplicaSet site-rs/),
       ).toBeVisible()
-      await expect(page.getByText(/example\/web:v1/)).toBeVisible()
+      await expect(page.locator('.panel').getByText(/example\/web:v1/).first()).toBeVisible()
       await page
         .getByLabel('Kind', { exact: true })
         .selectOption('PersistentVolumeClaim')

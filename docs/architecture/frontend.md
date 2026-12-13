@@ -83,3 +83,11 @@ resource bars with threshold colors, summary visualizations, sparklines,
 graphical infrastructure summaries and consistent icons and accents.
 Keep capacity, allocation and actual utilization distinct. Only display
 utilization with measured data from a future metrics integration.
+
+Overview separates verified asset history from the latest observed Kubernetes
+health counts. Follow counts into Compute, Workloads or Applications. Health
+filters apply after the other filters and counts span pages. Asset details
+show the latest matching snapshot or flag historical identities. Expand a
+resource to follow incoming and outgoing logical references, then open
+Technical details for identifiers and normalized evidence. These links are
+independent of passive topology. See [snapshot rules](../kubernetes.md#snapshot-health).

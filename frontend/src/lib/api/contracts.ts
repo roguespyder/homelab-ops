@@ -94,6 +94,7 @@ const time = z.string().refine((v) => Number.isFinite(Date.parse(v)))
 const count = z.int().nonnegative()
 const text = z.string()
 export const Summary = z.object({
+  kubernetes: z.record(text, z.record(text, count)).optional(),
   discovered: count,
   total: count,
   by_status: z.partialRecord(AssetStatus, count),
@@ -102,6 +103,7 @@ export const Summary = z.object({
   enabled: count,
 })
 export const Asset = z.object({
+  kubernetes: z.boolean().optional(),
   id,
   name: text,
   status: AssetStatus,

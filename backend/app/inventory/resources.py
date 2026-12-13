@@ -1,8 +1,11 @@
 """Project relationships exclusively inside a single instance snapshot."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
+from datetime import UTC, datetime
 
-from app.inventory.kube_health import evaluate
+from app.discovery.providers.kube_resources import APPLICATIONS
+from app.inventory import kube_health as health
+from app.inventory.compute import latest
 
 
 def snapshots(repo):
@@ -203,5 +206,28 @@ def snapshots(repo):
             )
     coverage = {key: root.attributes.get("collections", {}) for key, root in roots.items()}
     for row in result:
-        row["evidence"] = evaluate(row, slices[row["observation"]], coverage[row["instance"]])
-    return result, coverage
+        row["evidence"] = health.evaluate(
+            row, slices[row["observation"]], coverage[row["instance"]]
+        )
+    return result, coverage, {key: root.name for key, root in roots.items()}
+
+
+def health_counts(repo):
+    roots, nodes = repo.cached(latest)
+    if not roots:
+        return None
+    rows, _, _ = repo.cached(snapshots)
+    now = datetime.now(UTC)
+    counts = {key: Counter() for key in ("clusters", "nodes", "workloads", "applications")}
+    members = defaultdict(list)
+    for node in nodes:
+        members[node.instance].append(node)
+        counts["nodes"][health.assess(health.node(node), node.observed_at, now).status] += 1
+    for key, obs in roots.items():
+        counts["clusters"][
+            health.assess(health.cluster(obs, members[key]), obs.observed_at, now).status
+        ] += 1
+    for row in rows:
+        view = "applications" if row["kind"] in APPLICATIONS else "workloads"
+        counts[view][health.assess(row["evidence"], row["observed_at"], now).status] += 1
+    return counts

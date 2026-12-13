@@ -1,4 +1,3 @@
-import { Workloads } from '../features/operations/Resources'
 import { NetworkPage } from '../features/operations/NetworkPage'
 import { Inventory, AssetDetails } from '../features/operations/Inventory'
 import { Discovery, RunPage } from '../features/operations/Discovery'
@@ -22,8 +21,18 @@ export const router = createBrowserRouter([
     path: '/',
     element: <AppShell />,
     children: [
-      { path: 'workloads', element: <Workloads /> },
-      { path: 'applications', element: <Workloads key="applications" applications /> },
+      {
+        path: 'workloads',
+        lazy: async () => ({
+          Component: (await import('../features/operations/Resources')).Workloads,
+        }),
+      },
+      {
+        path: 'applications',
+        lazy: async () => ({
+          Component: (await import('../features/operations/Resources')).Applications,
+        }),
+      },
       {
         path: 'compute',
         lazy: async () => ({
