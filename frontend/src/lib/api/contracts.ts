@@ -69,6 +69,7 @@ export const DiscoveryRunStatus = z.enum([
   'skipped',
 ])
 export const IdentifierType = z.enum([
+  'configured_instance',
   'ipv4',
   'ipv6',
   'mac_address',

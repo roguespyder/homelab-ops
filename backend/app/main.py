@@ -11,6 +11,8 @@ from app.core.config import Settings, get_settings
 from app.discovery.execution import DiscoveryScope
 from app.discovery.providers.demo import DemoProvider
 from app.discovery.providers.interfaces import Interfaces
+from app.discovery.providers.kube_auth import connections
+from app.discovery.providers.kubernetes import Kubernetes
 from app.discovery.providers.neighbors import Neighbors
 from app.discovery.providers.routes import Routes
 from app.discovery.registry import DiscoveryProviderRegistry
@@ -35,6 +37,9 @@ def configured_service(settings: Settings) -> DiscoveryService:
         if path and settings.database_path and path.resolve() == settings.database_path.resolve():
             raise ValueError("Use separate demonstration storage")
     else:
+        for config in connections(settings.kubernetes_file):
+            registry.register(Kubernetes(config))
+            policies[("kubernetes", config.id)] = Policy(enabled=True)
         scope = DiscoveryScope(excluded_networks=settings.passive_excluded_networks)
         for enabled, factory in [
             (settings.interfaces_enabled, Interfaces),
