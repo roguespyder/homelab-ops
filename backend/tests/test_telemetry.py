@@ -248,3 +248,29 @@ def test_io_units():
     assert CATALOG["tx_bytes"].unit == "B/s" and "rate(" in expression("rx_bytes")
     assert CATALOG["interface_speed"].unit == "bit/s" and "8 *" in expression("interface_speed")
     assert "device" in CATALOG["rx_drop"].dimensions
+
+
+@pytest.mark.asyncio
+async def test_gpu(clients, monkeypatch):
+    from app.telemetry.metrics import Match, measure
+
+    async def query(expr, now, duration):
+        assert "1048576" in expr and "nvidia_smi" in expr
+        return [
+            {
+                "metric": {
+                    "instance": "fixture",
+                    "UUID": str(i),
+                    "ops_metric": "gpu_usage",
+                    "modelName": "Fixture",
+                    "pod": "exporter",
+                },
+                "value": [now, v],
+            }
+            for i, v in enumerate([0, 2**63, 52])
+        ], False
+
+    monkeypatch.setattr(clients["a"], "query", query)
+    rows, partial = await measure(clients["a"], "gpu", 0, lambda v: Match())
+    assert not partial and [r.points[0].value for r in rows] == [0, None, 52]
+    assert all("pod" not in r.labels for r in rows)

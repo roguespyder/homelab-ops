@@ -73,6 +73,16 @@ const node = z.object({
         namespace: z.string(),
         asset_id: z.guid().nullable(),
         containers: z.string().array(),
+        gpu_resources: z
+          .array(
+            z.object({
+              container: z.string(),
+              field: z.string(),
+              resource: z.string(),
+              value: z.string(),
+            }),
+          )
+          .optional(),
       }),
     )
     .default([]),
@@ -161,6 +171,19 @@ function Member({ row }: { row: RecordNode }) {
       <Health value={row.assessment} />
       <Resources row={row} />
       <Measured asset={row.asset_id} />
+      <Measured group="gpu" asset={row.asset_id} />
+      {row.pods.map((p) =>
+        p.gpu_resources?.map((g) => (
+          <p
+            key={[p.namespace, p.name, g.container, g.resource, g.field].join(
+              ':',
+            )}
+          >
+            {p.namespace}/{p.name} · {g.container} · {g.resource} {g.field}{' '}
+            {g.value}
+          </p>
+        )),
+      )}
       <Measured group="filesystems" asset={row.asset_id} only="filesystem" />
       <Measured group="network" asset={row.asset_id} only="rx_bytes" />
       <Measured group="network" asset={row.asset_id} only="tx_bytes" />
@@ -271,6 +294,8 @@ function NodeRow({ row: r }: { row: RecordNode }) {
           {amount('ephemeral-storage', r.capacity['ephemeral-storage'])}
         </td>
         <td data-column="GPU">
+          <Measured group="gpu" asset={r.asset_id} only="gpu_usage" />
+          <Measured group="gpu" asset={r.asset_id} only="temperature" />
           {Object.keys(r.capacity)
             .filter((k) => k.endsWith('/gpu'))
             .map((k) => r.capacity[k])
@@ -598,6 +623,7 @@ export function Compute() {
       <Measured />
       <Measured group="filesystems" />
       <Measured group="disks" />
+      <Measured group="gpu" />
       <Measured group="network" />
     </Refresh>
   )

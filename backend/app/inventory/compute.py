@@ -48,6 +48,13 @@ def latest(repo):
                     namespace=a["namespace"],
                     asset_id=obs.asset_id,
                     containers=[c["name"] for c in a["containers"]],
+                    gpu_resources=[
+                        dict(container=c["name"], field=field, resource=k, value=v)
+                        for c in a["containers"]
+                        for field in ("requests", "limits")
+                        for k, v in c.get("spec", {}).get(field, {}).items()
+                        if k.endswith("/gpu")
+                    ],
                 )
             )
         elif obs.asset_type == "compute_node":

@@ -94,7 +94,11 @@ export function Measured({
           <div key={i}>
             <small>
               {r.source} {r.labels.device} {r.labels.mountpoint}{' '}
-              {r.labels.fstype}{' '}
+              {r.labels.fstype} {r.labels.modelName || r.labels.name}{' '}
+              {r.labels.UUID ||
+                r.labels.uuid ||
+                r.labels.gpu ||
+                r.labels.index}{' '}
             </small>
             {reading(r)}
           </div>
@@ -156,7 +160,12 @@ export function Measured({
                   )}{' '}
                   · {r.source}
                   <p>
-                    {r.labels.device} {r.labels.mountpoint} {r.labels.fstype}
+                    {r.labels.device} {r.labels.mountpoint} {r.labels.fstype}{' '}
+                    {r.labels.modelName || r.labels.name}{' '}
+                    {r.labels.UUID ||
+                      r.labels.uuid ||
+                      r.labels.gpu ||
+                      r.labels.index}
                   </p>
                   <details>
                     <summary>{r.match.evidence}</summary>
