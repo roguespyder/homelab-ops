@@ -13,6 +13,6 @@
     "backend":{"type":"object","properties":{"replicas":{"type":"integer","enum":[1]}}},
     "discovery":{"type":"object","properties":{"enabled":{"type":"boolean"},"createRBAC":{"type":"boolean"}}},
     "ingress":{"type":"object","properties":{"enabled":{"type":"boolean"}}},
-    "networkPolicy":{"type":"object","properties":{"enabled":{"type":"boolean"},"frontendFrom":{"type":"array"},"backendEgress":{"type":"array"}}}
+    "networkPolicy":{"type":"object","properties":{"enabled":{"type":"boolean"},"dnsNamespace":{"type":"string","minLength":1},"dnsPodLabels":{"type":"object","minProperties":1,"additionalProperties":{"type":"string","minLength":1}},"frontendFrom":{"type":"array"},"backendEgress":{"type":"array"}}}
   }
 }

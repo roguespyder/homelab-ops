@@ -41,5 +41,7 @@ ingress:
   tlsSecret: ""
 networkPolicy:
   enabled: false
+  dnsNamespace: kube-system
+  dnsPodLabels: {k8s-app: kube-dns}
   frontendFrom: []
   backendEgress: []

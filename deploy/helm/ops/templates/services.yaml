@@ -105,13 +105,26 @@ spec:
             {{- end }}
             {{- if $v.discovery.enabled }}
             - {name: settings, mountPath: /settings, readOnly: true}
-            - {name: identity, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
             {{- end }}
             {{- end }}
       volumes:
         - name: scratch
           emptyDir: {sizeLimit: 64Mi}
         - name: credentials
+        {{- if and $backend $v.discovery.enabled }}
+          projected:
+            defaultMode: 288
+            sources:
+              - secret:
+                  name: {{ required "credentialsSecret required" $v.credentialsSecret | quote }}
+                  items: [{key: api_token, path: api_token}]
+              - serviceAccountToken:
+                  path: kubernetes.io/serviceaccount/token
+                  expirationSeconds: 3600
+              - configMap:
+                  name: kube-root-ca.crt
+                  items: [{key: ca.crt, path: kubernetes.io/serviceaccount/ca.crt}]
+        {{- else }}
           secret:
             defaultMode: 288
             secretName: {{ required "credentialsSecret required" $v.credentialsSecret | quote }}
@@ -120,6 +133,7 @@ spec:
               {{- if not $backend }}
               - {key: browser_password, path: browser_password}
               {{- end }}
+        {{- end }}
         {{- if $backend }}
         - name: data
           persistentVolumeClaim:
@@ -133,13 +147,6 @@ spec:
         {{- if $v.discovery.enabled }}
         - name: settings
           configMap: {name: {{ $base }}-discovery}
-        - name: identity
-          projected:
-            sources:
-              - serviceAccountToken: {path: token, expirationSeconds: 3600}
-              - configMap:
-                  name: kube-root-ca.crt
-                  items: [{key: ca.crt, path: ca.crt}]
         {{- end }}
         {{- end }}
 {{- end }}
