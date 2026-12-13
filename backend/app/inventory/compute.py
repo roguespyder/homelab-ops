@@ -7,6 +7,7 @@ from uuid import UUID, uuid5
 from app.discovery.providers.kube_nodes import NodeFacts
 from app.domain.assets import AssetIdentifier
 from app.domain.relationships import AssetRelationship
+from app.inventory.kube_health import Assessment
 from app.inventory.network import project
 
 
@@ -22,6 +23,7 @@ class Node(NodeFacts):
     machine: UUID | None = None
     machine_status: str = "unresolved"
     passive_candidates: list[str] = []
+    assessment: Assessment | None = None
     pods: list[dict] = []
 
 
@@ -35,9 +37,14 @@ def latest(repo):
             clusters.setdefault(obs.provider_instance_id, obs)
         elif obs.attributes.get("kind") == "Pod" and obs.attributes.get("node"):
             a = obs.attributes
-            pods[obs.provider_instance_id, obs.discovery_run_id, a["node"]].append(
+            pods[
+                obs.provider_instance_id, obs.discovery_run_id, a["cluster_uid"], a["node"]
+            ].append(
                 dict(
                     name=obs.name,
+                    observation=obs.id,
+                    reason="node assignment",
+                    basis="reference",
                     namespace=a["namespace"],
                     asset_id=obs.asset_id,
                     containers=[c["name"] for c in a["containers"]],
@@ -47,6 +54,9 @@ def latest(repo):
             history.append(obs)
             if obs.asset_id and obs.attributes.get("system_uuid"):
                 machines[obs.asset_id].add(obs.attributes["system_uuid"])
+    names = defaultdict(int)
+    for obs in history:
+        names[obs.provider_instance_id, obs.discovery_run_id, obs.name] += 1
     addresses = defaultdict(set)
     if history:
         for device in project(repo):
@@ -56,7 +66,11 @@ def latest(repo):
     claims = defaultdict(set)
     for obs in history:
         root = clusters.get(obs.provider_instance_id)
-        if not root or obs.discovery_run_id != root.discovery_run_id:
+        if (
+            not root
+            or obs.discovery_run_id != root.discovery_run_id
+            or obs.attributes["cluster_uid"] != root.attributes["cluster_uid"]
+        ):
             continue
         membership = None
         if obs.asset_id and root.asset_id:
@@ -71,8 +85,15 @@ def latest(repo):
                 attributes={"run": str(obs.discovery_run_id), "observation": str(obs.id)},
             )
         row = Node(
-            pods=pods[obs.provider_instance_id, obs.discovery_run_id, obs.name]
-            if root.asset_id and obs.asset_id
+            pods=pods[
+                obs.provider_instance_id,
+                obs.discovery_run_id,
+                obs.attributes["cluster_uid"],
+                obs.name,
+            ]
+            if root.asset_id
+            and obs.asset_id
+            and names[obs.provider_instance_id, obs.discovery_run_id, obs.name] == 1
             else [],
             **obs.attributes,
             name=obs.name,

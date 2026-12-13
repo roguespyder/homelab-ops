@@ -104,11 +104,13 @@ class Kubernetes:
         def snapshot(get):
             errors = []
             root = cluster(get, self.config, provenance, errors)
-            return [
+            observations = [
                 root,
                 *inventory(get, root, provenance, errors),
                 *collect(get, root, provenance, errors),
-            ], errors
+            ]
+            root.attributes["partial"] = bool(errors)
+            return observations, errors
 
         result = await kube_auth.request(self.config, snapshot)
         if result is None:

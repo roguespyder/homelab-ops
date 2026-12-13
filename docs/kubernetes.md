@@ -124,3 +124,28 @@ Compare requested and provisioned bytes, access modes and binding evidence.
 Inspect claim consumers and class links. Template claim names are explicit,
 and generated StatefulSet claim names are never guessed. Disk utilization
 requires metrics. No volume access or inspection occurs.
+
+## Snapshot health
+
+Assessments use the last stored run with a cluster observation per instance.
+A failed connection leaves that snapshot intact. A partial snapshot replaces
+the displayed rows without deleting history. Absence does not prove deletion.
+At 24 hours the assessment becomes stale on read and retains the previous
+reason. Unknown means insufficient or conflicting evidence. No probes,
+utilization samples or restart rates are derived.
+
+Cluster health summarizes collection completeness and node Ready conditions,
+independent of application health. Partial coverage degrades the cluster.
+No ready nodes with all conditions false is unhealthy. Cordon alone is not
+a failure. Zero ready replicas against positive demand is unhealthy, partial
+deficits degraded. Scaling to zero, completion and suspension are legitimate.
+Scheduling failure, failed exits and known container startup errors are
+unhealthy. Running containers with recorded restarts warrant review even
+after recovery. Pending claims can await a consumer. Service readiness uses
+associated EndpointSlices only when collection is complete.
+
+Links and incoming references stay in one instance, cluster lifetime and run.
+UID links require compatible scoped names. Name references describe explicit
+configuration or labels. Selectors and transitive owner paths are inferred.
+Unresolved references retain evidence without linking across missing or
+ambiguous targets. Container assessments inherit pod observation provenance.

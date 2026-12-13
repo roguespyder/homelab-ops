@@ -74,16 +74,13 @@ def workload(kind, spec, state):
             health="Suspended" if spec.get("suspend") else "Scheduled" if schedule else "Unknown",
         )
     if kind == "Job":
-        terminal = next(
-            (
-                c["type"]
-                for c in state.get("conditions", [])
-                if c.get("type") in ("Complete", "Failed") and c.get("status") == "True"
-            ),
-            None,
-        )
+        terminal = {
+            c["type"]
+            for c in state.get("conditions", [])
+            if c.get("type") in ("Complete", "Failed") and c.get("status") == "True"
+        }
         return dict(
-            health=terminal
+            health=("Unknown" if len(terminal) > 1 else next(iter(terminal), None))
             or (
                 "Suspended"
                 if spec.get("suspend")
@@ -157,6 +154,7 @@ def normalize(kind, item, cluster, provenance):
             namespace=namespace,
             uid=key,
             owners=refs,
+            terminating=bool(meta.get("deletionTimestamp")),
             created=timestamp(meta.get("creationTimestamp")),
             **facts,
         ),
@@ -255,6 +253,18 @@ def container(role, definition, status):
         runtime = dict(
             identifier=match[1] + "://" + match[2][:12] if match else None,
             state=phase,
+            exit_code=count(times.get("exitCode")) if phase == "terminated" else None,
+            waiting_reason=times.get("reason")
+            if phase == "waiting"
+            and times.get("reason")
+            in (
+                "CrashLoopBackOff",
+                "ImagePullBackOff",
+                "ErrImagePull",
+                "CreateContainerConfigError",
+                "CreateContainerError",
+            )
+            else None,
             ready=ready if type(ready) is bool else None,
             restarts=count(status.get("restartCount")),
             started=timestamp(times.get("startedAt")),
@@ -282,6 +292,10 @@ def pod(spec, state):
         in ("Ready", "ContainersReady", "Initialized", "PodScheduled", "PodReadyToStartContainers")
         and c.get("status") in ("True", "False", "Unknown")
     }
+    for condition in state.get("conditions", []):
+        key = condition["type"]
+        if key in conditions and condition.get("status") != conditions[key]:
+            conditions[key] = "Unknown"
     return dict(
         health=word(state.get("phase")) or "Unknown",
         readiness=conditions.get("Ready", "Unknown"),
@@ -355,6 +369,7 @@ def application(kind, item):
             ports=ports,
             addresses=["None" if ip == "None" else address(ip) for ip in ips],
             matches=[],
+            selector=bool(spec.get("selector")),
         )
     service = item["metadata"].get("labels", {}).get("kubernetes.io/service-name")
     endpoints = []
