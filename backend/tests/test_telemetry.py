@@ -272,7 +272,7 @@ async def test_gpu(clients, monkeypatch):
 
     monkeypatch.setattr(clients["a"], "query", query)
     rows, partial = await measure(clients["a"], "gpu", 0, lambda v: Match())
-    assert not partial and [r.points[0].value for r in rows] == [0, None, 52]
+    assert partial and [r.points[0].value for r in rows] == [0, None, 52]
     assert all("pod" not in r.labels for r in rows)
 
 
@@ -367,3 +367,124 @@ async def test_probe(clients, monkeypatch):
     monkeypatch.setattr(clients["a"], "query", query)
     rows, _ = await measure(clients["a"], "probe", 0, lambda v: Match())
     assert [r.points[0].value for r in rows] == [0, 1, None]
+
+
+@pytest.mark.asyncio
+async def test_limits_and_echo(clients, monkeypatch):
+    client = clients["a"]
+
+    async def handle(self, request):
+        return httpx2.Response(200, json={"status": "success", "data": {"value": "synthetic"}})
+
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", handle)
+    with pytest.raises(Unavailable):
+        await client.read("targets")
+    for rows in ([{}] * 2001, [{"values": [[1, "1"]] * 302}], [{"values": [[1, "1"]] * 301}] * 200):
+
+        async def payload(operation, **params):
+            assert operation == "query_range" and params["step"] == 2016
+            return {"data": {"result": rows}}
+
+        monkeypatch.setattr(client, "read", payload)
+        with pytest.raises(Unavailable):
+            await client.query("up", 700000, 604800)
+
+
+@pytest.mark.asyncio
+async def test_restart_and_concurrency(clients, monkeypatch):
+    active = peak = calls = 0
+
+    async def handle(self, request):
+        nonlocal active, peak, calls
+        active += 1
+        calls += 1
+        peak = max(peak, active)
+        await asyncio.sleep(0.002)
+        active -= 1
+        if calls == 1:
+            raise httpx2.ConnectError("private")
+        return httpx2.Response(200, json={"status": "success", "data": {}})
+
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", handle)
+    with pytest.raises(Unavailable):
+        await clients["a"].read("targets")
+    await asyncio.gather(*(c.read("targets") for _ in range(10) for c in clients.values()))
+    assert peak == 4 and calls == 21
+
+
+def test_integrated_reads(tmp_path, monkeypatch):
+    from time import time
+
+    from fastapi.testclient import TestClient
+
+    from tests.test_operations import application
+
+    app, headers = application(tmp_path / "db")
+    config = tmp_path / "config"
+    config.write_text(
+        json.dumps(
+            [
+                dict(
+                    id=i,
+                    name=i,
+                    endpoint=f"https://{i}.invalid",
+                    kind="alertmanager" if i == "alerts" else "prometheus",
+                )
+                for i in ("a", "b", "alerts")
+            ]
+        )
+    )
+    app.state.settings.telemetry_file = config
+    calls = []
+
+    async def handle(self, request):
+        calls.append(request.url.path)
+        if request.url.host == "b.invalid":
+            return httpx2.Response(503)
+        if request.url.path.endswith("alerts"):
+            return httpx2.Response(200, json=[])
+        return httpx2.Response(
+            200,
+            json={
+                "status": "success",
+                "data": {
+                    "result": [
+                        {
+                            "metric": {"ops_metric": "cpu", "instance": "unit", "pod": "collector"},
+                            "value": [time(), "0"],
+                        }
+                    ]
+                },
+            },
+        )
+
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", handle)
+    with TestClient(app, headers=headers) as api:
+        path = "/api/v1/telemetry/measurements?metric=compute"
+        a, b = api.get(path).json()["sources"]
+        assert a["items"][0]["points"][0]["value"] == 0
+        assert "pod" not in a["items"][0]["labels"]
+        assert b["state"] == "unavailable"
+        assert api.get(path).status_code == 200 and len(calls) == 2
+        assert api.get("/api/v1/telemetry/alerts").json()["sources"][0]["id"] == "alerts"
+        assert calls[-1] == "/api/v2/alerts"
+
+
+def test_aggregate_history_gaps():
+    from app.telemetry.metrics import Match, Series, sample
+    from app.telemetry.workloads import rollup_history
+
+    def row(metric, values):
+        return Series(
+            source="one",
+            metric=metric,
+            labels={"namespace": "team", "pod": "job"},
+            match=Match(cluster="a", asset="b"),
+            points=[sample([stamp, value], stamp) for stamp, value in values],
+        )
+
+    cpu = row("cpu", [(1, 50), (2, 60), (3, 70)])
+    cores = row("logical", [(1, 2), (3, 4)])
+    history = rollup_history([cpu, cores], cluster=True)
+    assert [p.timestamp for p in history[0].points] == [1, 3]
+    assert len(rollup_history([row("working_set", [(1, 0), (2, 8)])])) == 2

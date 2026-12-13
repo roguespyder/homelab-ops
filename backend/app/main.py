@@ -69,6 +69,9 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
+        yellow, orange, red = settings.utilization_thresholds
+        if not 0 < yellow < orange < red <= 100:
+            raise ValueError("Invalid utilization thresholds")
         application.state.monitor = Monitor(settings)
         application.state.telemetry = sources(settings)
         application.state.telemetry_cache = Cache()

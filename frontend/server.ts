@@ -107,7 +107,9 @@ export function dashboard(port: number, backend: number, token?: string) {
         method,
         body,
         redirect: 'error',
-        signal: AbortSignal.timeout(8000),
+        signal: AbortSignal.timeout(
+          route.startsWith('telemetry/') ? 34000 : 8000,
+        ),
         headers: {
           'Content-Type': 'application/json',
           ...(route === 'health' ? {} : { Authorization: 'Bearer ' + token }),

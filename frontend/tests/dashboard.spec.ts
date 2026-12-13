@@ -994,44 +994,309 @@ test('automatic refresh keeps scroll, expanded resource and cached data on failu
   expect(posts).toEqual([])
 })
 
-test('metrics orders all targets before paging and denies arbitrary proxy queries',async({page,request})=>{
- fixtures['telemetry/status']={sources:[]}
- fixtures['telemetry/targets']={sources:[{name:'Fixture',id:'one',state:'partial',items:Array.from({length:23},(_,i)=>({source:'one',labels:{instance:'fixture-'+(23-i)},exporter:'Other',health:'up',last_scrape:null,seconds:0,interval:null,timeout:null,error:null,match:{asset:null,evidence:'unresolved'}}))}]}
- await page.goto(base+'/metrics')
- await expect(page.locator('tbody summary').first()).toHaveText('fixture-1')
- await page.getByText('Next').click()
- await expect(page.locator('tbody summary').first()).toHaveText('fixture-11')
- await page.getByLabel('Search targets').fill('fixture-22')
- await expect(page.locator('tbody summary')).toHaveText('fixture-22')
- for(const path of ['query','measurements?query=up','targets?url=x']){
- expect((await request.get(base+'/api/v1/telemetry/'+path,{headers:{'X-Ops':'1'}})).status()).toBe(403)
- }
+test('metrics orders all targets before paging and denies arbitrary proxy queries', async ({
+  page,
+  request,
+}) => {
+  fixtures['telemetry/status'] = { sources: [] }
+  fixtures['telemetry/targets'] = {
+    sources: [
+      {
+        name: 'Fixture',
+        id: 'one',
+        state: 'partial',
+        items: Array.from({ length: 23 }, (_, i) => ({
+          source: 'one',
+          labels: { instance: 'fixture-' + (23 - i) },
+          exporter: 'Other',
+          health: 'up',
+          last_scrape: null,
+          seconds: 0,
+          interval: null,
+          timeout: null,
+          error: null,
+          match: { asset: null, evidence: 'unresolved' },
+        })),
+      },
+    ],
+  }
+  await page.goto(base + '/metrics')
+  await expect(page.locator('tbody summary').first()).toHaveText('fixture-1')
+  await page.getByText('Next').click()
+  await expect(page.locator('tbody summary').first()).toHaveText('fixture-11')
+  await page.getByLabel('Search targets').fill('fixture-22')
+  await expect(page.locator('tbody summary')).toHaveText('fixture-22')
+  for (const path of ['query', 'measurements?query=up', 'targets?url=x']) {
+    expect(
+      (
+        await request.get(base + '/api/v1/telemetry/' + path, {
+          headers: { 'X-Ops': '1' },
+        })
+      ).status(),
+    ).toBe(403)
+  }
 })
 
-test('suppressed alerts stay separate and annotation markup stays inert',async({page})=>{
- fixtures['telemetry/alerts']={sources:[{id:'one',name:'Fixture',state:'partial',items:[{key:'key',name:'Down',severity:'critical',state:'suppressed',flags:['silenced'],start:null,updated:time,labels:{},annotations:{summary:'<b>text</b>'},match:{asset:id,cluster:null,evidence:'mapped'}}]}]}
- await page.goto(base+'/alerts')
- await expect(page.getByText('0 active · 1 reported')).toBeVisible()
- await page.locator('tbody summary').click()
- await expect(page.getByText('<b>text</b>')).toBeVisible()
- await expect(page.getByText('Open resource')).toHaveAttribute('href','/assets/'+id)
+test('suppressed alerts stay separate and annotation markup stays inert', async ({
+  page,
+}) => {
+  fixtures['telemetry/alerts'] = {
+    sources: [
+      {
+        id: 'one',
+        name: 'Fixture',
+        state: 'partial',
+        items: [
+          {
+            key: 'key',
+            name: 'Down',
+            severity: 'critical',
+            state: 'suppressed',
+            flags: ['silenced'],
+            start: null,
+            updated: time,
+            labels: {},
+            annotations: { summary: '<b>text</b>' },
+            match: { asset: id, cluster: null, evidence: 'mapped' },
+          },
+        ],
+      },
+    ],
+  }
+  await page.goto(base + '/alerts')
+  await expect(page.getByText('0 active · 1 reported')).toBeVisible()
+  await page.locator('tbody summary').click()
+  await expect(page.getByText('<b>text</b>')).toBeVisible()
+  await expect(page.getByText('Open resource')).toHaveAttribute(
+    'href',
+    '/assets/' + id,
+  )
 })
 
-test('history isolates gaps and retains the selected range on refresh',async({page})=>{
- const now=Math.floor(Date.now()/1000)
- const fixture=(points:unknown[])=>({units:{cpu:'%'},sources:[{name:'Fixture',state:'available',items:[{metric:'cpu',source:'fixture',labels:{instance:'unit'},match:{asset:null,cluster:null,device:null,evidence:'unresolved'},points}]}]})
- fixtures['telemetry/status']={sources:[]}
- fixtures['telemetry/targets']={sources:[]}
- await page.route('**/telemetry/measurements?*',route=>{
- const history=route.request().url().includes('duration=')
- const sample=(t:number)=>({timestamp:t,value:72,state:'fresh'})
- return route.fulfill({json:fixture(history?[sample(now-90),sample(now-75),{timestamp:now-60,value:null,state:'missing'},sample(now-45),sample(now-30)]:[sample(now)])})
- })
- await page.goto(base+'/metrics')
- await page.getByRole('combobox',{name:'History',exact:true}).selectOption('900')
- const graph=page.getByRole('img',{name:/fixture · cpu · 4 samples/})
- await expect(graph).toBeVisible()
- expect((await graph.locator('path[stroke-width="3"]').getAttribute('d'))?.match(/M/g)).toHaveLength(2)
- await page.getByRole('button',{name:'Refresh Scrape targets'}).click()
- await expect(page.getByRole('combobox',{name:'History',exact:true})).toHaveValue('900')
+test('history isolates gaps and retains the selected range on refresh', async ({
+  page,
+}) => {
+  const now = Math.floor(Date.now() / 1000)
+  const fixture = (points: unknown[]) => ({
+    units: { cpu: '%' },
+    sources: [
+      {
+        name: 'Fixture',
+        state: 'available',
+        items: [
+          {
+            metric: 'cpu',
+            source: 'fixture',
+            labels: { instance: 'unit' },
+            match: {
+              asset: null,
+              cluster: null,
+              device: null,
+              evidence: 'unresolved',
+            },
+            points,
+          },
+        ],
+      },
+    ],
+  })
+  fixtures['telemetry/status'] = { sources: [] }
+  fixtures['telemetry/targets'] = { sources: [] }
+  await page.route('**/telemetry/measurements?*', (route) => {
+    const history = route.request().url().includes('duration=')
+    const sample = (t: number) => ({ timestamp: t, value: 72, state: 'fresh' })
+    return route.fulfill({
+      json: fixture(
+        history
+          ? [
+              sample(now - 90),
+              sample(now - 75),
+              { timestamp: now - 60, value: null, state: 'missing' },
+              sample(now - 45),
+              sample(now - 30),
+            ]
+          : [sample(now)],
+      ),
+    })
+  })
+  await page.goto(base + '/metrics')
+  await page
+    .getByRole('combobox', { name: 'History', exact: true })
+    .selectOption('900')
+  const graph = page.getByRole('img', { name: /fixture · cpu · 4 samples/ })
+  await expect(graph).toBeVisible()
+  expect(
+    (await graph.locator('path[stroke-width="3"]').getAttribute('d'))?.match(
+      /M/g,
+    ),
+  ).toHaveLength(2)
+  await page.getByRole('button', { name: 'Refresh Scrape targets' }).click()
+  await expect(
+    page.getByRole('combobox', { name: 'History', exact: true }),
+  ).toHaveValue('900')
 })
+
+if (process.env.OPS_CAPTURE_PHASE08) {
+  test('phase 08 synthetic responsive matrix', async ({ page }, testInfo) => {
+    test.setTimeout(180000)
+    const folder = process.env.OPS_CAPTURE_PHASE08!
+    const now = Math.floor(Date.now() / 1000)
+    const source = {
+      id: 'lab',
+      name: 'Synthetic observatory',
+      state: 'available',
+    }
+    const match = {
+      asset: null,
+      cluster: null,
+      device: null,
+      evidence: 'unresolved',
+    }
+    const labels = { instance: 'sample-01', job: 'node-exporter' }
+    const items = Array.from({ length: 10000 }, (_, i) => ({
+      source: 'lab',
+      labels: { ...labels, instance: 'sample-' + (i + 1) },
+      exporter: 'Node Exporter',
+      health: i % 17 ? 'up' : 'down',
+      last_scrape: new Date(now * 1000).toISOString(),
+      seconds: 0.03,
+      interval: '30s',
+      timeout: '5s',
+      error: null,
+      match,
+    }))
+    fixtures['telemetry/status'] = {
+      sources: [
+        {
+          ...source,
+          connected: true,
+          version: '3.0.0',
+          capabilities: ['instant', 'range'],
+        },
+      ],
+    }
+    fixtures['telemetry/targets'] = { sources: [{ ...source, items }] }
+    fixtures['telemetry/alerts'] = {
+      sources: [
+        {
+          ...source,
+          items: ['warning', 'critical', 'info'].map((severity, i) => ({
+            key: 'row' + i,
+            name: ['HighMemory', 'ProbeFailed', 'Restarted'][i],
+            state: i === 2 ? 'suppressed' : 'active',
+            severity,
+            flags: i === 2 ? ['silenced'] : [],
+            start: time,
+            updated: new Date(now * 1000).toISOString(),
+            labels,
+            annotations: {
+              summary: 'Synthetic observation for offline validation',
+            },
+            match,
+          })),
+        },
+      ],
+    }
+    let count = 0
+    await page.route('**/telemetry/measurements?*', (route) => {
+      const url = new URL(route.request().url())
+      const duration = Number(url.searchParams.get('duration'))
+      const points = Array.from({ length: duration ? 301 : 1 }, (_, i) => ({
+        timestamp: now - (duration ? (300 - i) * 2016 : 0),
+        state: i > 100 && i < 120 ? 'missing' : 'fresh',
+        value:
+          i > 100 && i < 120
+            ? null
+            : Math.round(55 + 25 * Math.sin(i / 22) + 8 * Math.cos(i * 0.3)),
+      }))
+      count++
+      return route.fulfill({
+        json: {
+          units: { cpu: '%' },
+          sources: [
+            {
+              ...source,
+              items: [{ source: 'lab', metric: 'cpu', labels, match, points }],
+            },
+          ],
+        },
+      })
+    })
+    const start = performance.now()
+    await page.goto(base + '/metrics')
+    await expect(
+      page.getByText('10000 targets', { exact: false }),
+    ).toBeVisible()
+    const loaded = performance.now() - start
+    const input = page.getByLabel('Search targets')
+    await input.fill('sample-10000')
+    await expect(page.locator('tbody summary').first()).toHaveText(
+      'sample-10000',
+    )
+    const chartStart = performance.now()
+    const range = page.getByRole('combobox', { name: 'History', exact: true })
+    await range.selectOption('604800')
+    const chart = page.getByRole('img', { name: /lab · cpu/ })
+    await expect(chart).toBeVisible()
+    console.log(
+      'Synthetic targets through DOM ms',
+      loaded,
+      'chart through SVG ms',
+      performance.now() - chartStart,
+      'batch reads',
+      count,
+    )
+    expect(count).toBe(2)
+    await page.locator('tbody summary').first().focus()
+    await page.keyboard.press('Enter')
+    await expect(page.locator('tbody details').first()).toHaveAttribute(
+      'open',
+      '',
+    )
+    await page.getByRole('button', { name: 'Refresh Scrape targets' }).click()
+    await expect(
+      page.getByRole('button', { name: 'Refresh Scrape targets' }),
+    ).toBeEnabled()
+    await expect(page.locator('tbody details').first()).toHaveAttribute(
+      'open',
+      '',
+    )
+    await expect(range).toHaveValue('604800')
+    await page.keyboard.press('Tab')
+    for (const width of [360, 390, 768, 1024, 1280, 1440, 1920, 2560]) {
+      await page.setViewportSize({ width, height: 960 })
+      for (const [theme, density] of [
+        ['RogueSpyder', 'compact'],
+        ['Graphite', 'comfortable'],
+        ['Daylight', 'expanded'],
+      ]) {
+        await page.getByLabel('Theme').selectOption(theme, { force: true })
+        await page
+          .getByLabel('Display density')
+          .selectOption(density, { force: true })
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+        await expect(page.locator('[data-density]')).toHaveAttribute(
+          'data-density',
+          density,
+        )
+        await expect(chart).toBeVisible()
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+          theme + ' ' + width,
+        ).toBeLessThanOrEqual(width + 1)
+        await page.screenshot({
+          path: folder + '/' + width + '-' + theme + '.png',
+          fullPage: true,
+          animations: 'disabled',
+        })
+      }
+    }
+    await page.goto(base + '/alerts')
+    await page.locator('tbody summary').first().click()
+    await page.screenshot({ path: folder + '/alerts.png', fullPage: true })
+    testInfo.annotations.push({
+      type: 'synthetic',
+      description: 'Local mocked observations only',
+    })
+  })
+}
