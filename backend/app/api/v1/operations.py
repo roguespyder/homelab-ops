@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
+from app import monitoring
 from app.discovery.execution import (
     DiscoveryErrorCode,
     DiscoveryResult,
@@ -364,3 +365,25 @@ async def cancel(service: Service, run: UUID) -> State:
             await read(service, lambda r: r.result(run))
         raise HTTPException(409, "Cannot cancel")
     return State(discovery_run_id=run, status="cancelling")
+
+
+@router.get("/monitoring/endpoints")
+async def endpoints(request: Request) -> dict[str, monitoring.Sample | None]:
+    return request.app.state.monitor.latest
+
+
+@router.post("/monitoring/endpoints/{key}/check")
+async def check_endpoint(request: Request, key: str) -> monitoring.Sample:
+    if (
+        request.query_params
+        or request.headers.get("content-length", "0") != "0"
+        or "transfer-encoding" in request.headers
+    ):
+        raise HTTPException(422, "No overrides allowed")
+    monitor = request.app.state.monitor
+    if key not in monitor.latest:
+        raise HTTPException(404, "Unknown endpoint")
+    try:
+        return await monitor.check(key)
+    except monitoring.Busy:
+        raise HTTPException(409, "Monitor busy") from None

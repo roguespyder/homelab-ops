@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     )
 
     database_path: Path | None = None
+    endpoints_file: Path | None = None
+    monitoring_enabled: bool = False
     hosts_file: Path | None = None
     ieee_file: Path | None = None
     hostname_mappings: Path | None = None
