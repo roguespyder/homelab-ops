@@ -235,3 +235,16 @@ def test_compute_catalog():
         for k, v in (("cpu", cpu), ("logical", cores))
     ]
     assert list(weighted(rows))[0].points[0].value == 75
+
+
+def test_io_units():
+    from app.telemetry.catalog import CATALOG, expression
+
+    for group in ("network", "disks", "filesystems"):
+        assert len(expression(group)) <= 4096
+    assert "avail_bytes" in expression("filesystem")
+    assert "free_bytes" in expression("fs_used")
+    assert "tmpfs" in expression("fs_total")
+    assert CATALOG["tx_bytes"].unit == "B/s" and "rate(" in expression("rx_bytes")
+    assert CATALOG["interface_speed"].unit == "bit/s" and "8 *" in expression("interface_speed")
+    assert "device" in CATALOG["rx_drop"].dimensions

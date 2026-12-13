@@ -61,3 +61,12 @@ logical count for cores. Memory uses total minus MemAvailable. No fallback
 to MemFree. Cluster figures weight matching measured nodes by cores or
 physical bytes and report coverage per source. Inventory capacity and
 allocatable values remain distinct.
+
+## Filesystems and interfaces
+
+08D merged in #87. 08E (#88) adds filesystems, disks and network batches.
+Next is 08F GPUs. Used bytes exclude free blocks. Utilization measures
+unavailable share, including reserved space. Show bind mounts separately
+without summing devices. Common pseudo filesystems are filtered by type.
+Disk activity and interface counters use five-minute rates per device.
+Speed is bit/s, throughput B/s. No link or volume totals are inferred.

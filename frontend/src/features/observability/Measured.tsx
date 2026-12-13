@@ -54,10 +54,12 @@ function Reading({ row, unit }: { row: Row; unit: string }) {
 export function Measured({
   group = 'compute',
   asset,
+  device,
   only,
 }: {
   group?: string
   asset?: string | null
+  device?: string
   only?: string
 }) {
   const interval = useContext(IntervalContext)
@@ -75,20 +77,25 @@ export function Measured({
     .flatMap((s) => s.items)
     .filter(
       (r) =>
-        (!asset || r.match.asset === asset) && (!only || r.metric === only),
+        (!device || r.match.device === device) &&
+        (!asset || r.match.asset === asset) &&
+        (!only || r.metric === only),
     )
-  if (asset && !rows.length) return null
+  if ((asset || device) && !rows.length) return null
   const reading = (r: Row) => <Reading row={r} unit={data.units[r.metric]} />
   const name = (r: Row) =>
     r.labels.scope === 'cluster'
       ? 'Cluster · ' + r.labels.coverage + ' measured nodes'
       : r.labels.node || r.labels.instance || r.match.asset || 'Unresolved'
-  if (asset)
+  if (asset || device)
     return (
       <div className="metadata">
         {rows.map((r, i) => (
           <div key={i}>
-            <small>{r.source} </small>
+            <small>
+              {r.source} {r.labels.device} {r.labels.mountpoint}{' '}
+              {r.labels.fstype}{' '}
+            </small>
             {reading(r)}
           </div>
         ))}
@@ -148,6 +155,9 @@ export function Measured({
                     name(r)
                   )}{' '}
                   · {r.source}
+                  <p>
+                    {r.labels.device} {r.labels.mountpoint} {r.labels.fstype}
+                  </p>
                   <details>
                     <summary>{r.match.evidence}</summary>
                     {JSON.stringify(r.labels)}
