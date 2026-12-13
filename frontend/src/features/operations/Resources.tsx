@@ -1,3 +1,4 @@
+import { ApplicationInventory } from './ApplicationInventory'
 import { RelatedAlerts, AlertPanel } from '../observability/Alerts'
 import { Measured } from '../observability/Measured'
 import { Readiness, Strip } from '../../components/ui/Indicators'
@@ -487,6 +488,7 @@ export function Workloads({
       description="Latest Kubernetes snapshots by cluster and namespace"
       title={applications ? 'Applications' : 'Workloads'}
     >
+      {applications && <ApplicationInventory />}
       <Panel
         title="Kubernetes resources"
         path={'/inventory/resources?' + params}

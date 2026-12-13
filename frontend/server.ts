@@ -8,7 +8,7 @@ const submission = z.strictObject({
   provider_instance_id: identity,
 })
 const reads =
-  /^(health|telemetry\/(status|targets|measurements|alerts)|network\/(topology|devices(\/[a-f0-9]{64}(\/(observations|names))?)?)|inventory\/(summary|clusters|nodes|resources|assets(\/[\da-f-]{36}(\/(identifiers|observations))?)?)|discovery\/(providers(\/[\w.%-]+\/[\w.%-]+(\/health)?)?|runs(\/[\da-f-]{36}(\/status)?)?))$/
+  /^(health|telemetry\/(status|targets|measurements|alerts)|network\/(topology|devices(\/[a-f0-9]{64}(\/(observations|names))?)?)|inventory\/(summary|clusters|nodes|applications|resources|assets(\/[\da-f-]{36}(\/(identifiers|observations))?)?)|discovery\/(providers(\/[\w.%-]+\/[\w.%-]+(\/health)?)?|runs(\/[\da-f-]{36}(\/status)?)?))$/
 const writes = /^discovery\/runs(\/[\da-f-]{36}\/cancel)?$/
 const host = '127.0.0.1'
 const types = {

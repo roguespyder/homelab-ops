@@ -80,7 +80,7 @@ Use authenticated GET /monitoring/endpoints for aliases and latest samples
 (null before first check). Send an empty authenticated POST to
 /monitoring/endpoints/{alias}/check directly on the backend. Checks are
 manual only, independent of discovery, with one outstanding per alias and
-four total. HEAD has a five-second deadline, verified TLS, no redirects,
+four total. HEAD (or explicitly configured health GET) has a five-second deadline, verified TLS, no redirects,
 no retries and zero body consumption. Reject headers over 16 KiB after
 transport parsing. By default 2xx counts as available. Null status includes
 timeouts and transport failures. See [application evidence](../phase-09.md) for overrides and retention.

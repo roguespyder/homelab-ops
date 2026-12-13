@@ -182,3 +182,57 @@ def test_invalid_endpoint_policy(settings, raw):
     settings.endpoints_file.write_text(raw)
     with pytest.raises(ValueError, match="Invalid monitoring configuration"):
         Monitor(settings)
+
+
+def test_application_inventory(settings, monkeypatch, tmp_path):
+    from datetime import timedelta
+
+    from app.domain.base import utc_now
+    from app.inventory.applications import configured
+
+    settings.database_path = tmp_path / "fresh.db"
+    header = tmp_path / "auth"
+    header.write_text("Bearer fixture-secret")
+    target = dict(
+        application="shared",
+        product="grafana",
+        url="https://example.test/health",
+        health_get=True,
+        authorization_file=str(header),
+        dependencies=["store"],
+    )
+    settings.endpoints_file.write_text(
+        json.dumps(
+            dict(
+                primary=target,
+                replica=dict(target, environment="qa"),
+                store=dict(application="storage", product="postgresql"),
+            )
+        )
+    )
+    calls = []
+
+    def reply(request):
+        assert (
+            request.method == "GET" and request.headers["Authorization"] == "Bearer fixture-secret"
+        )
+        calls.append(request)
+        return httpx2.Response(401 if len(calls) == 1 else 200)
+
+    monkeypatch.setattr(httpx2, "AsyncHTTPTransport", lambda **kw: httpx2.MockTransport(reply))
+    path = "/api/v1/inventory/applications"
+    with TestClient(create_app(settings)) as api:
+        assert api.get(path).status_code == 401
+        api.headers["Authorization"] = "Bearer " + settings.api_token.get_secret_value()
+        rows = api.get(path).json()["items"]
+        assert len(rows) == 3 and rows[2]["availability"] == "unconfigured" and not calls
+        assert api.post("/api/v1/monitoring/endpoints/store/check").status_code == 404
+        for expected in ["unknown", "healthy"]:
+            assert api.post("/api/v1/monitoring/endpoints/primary/check").status_code == 200
+            result = api.get(path)
+            assert "fixture-secret" not in result.text and "example.test" not in result.text
+            assert result.json()["items"][0]["health"] == expected
+        rows = list(configured(api.app.state.monitor, utc_now() + timedelta(minutes=6)))
+        assert rows[0]["availability"] == "stale" and rows[0]["success"]
+        assert len(rows[0]["history"]) == 2 and not rows[1]["history"]
+        assert len(calls) == 2

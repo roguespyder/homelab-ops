@@ -469,3 +469,12 @@ async def check_endpoint(request: Request, key: str) -> monitoring.Sample:
         return await monitor.check(key)
     except monitoring.Busy:
         raise HTTPException(409, "Monitor busy") from None
+
+
+@router.get("/inventory/applications")
+async def application_inventory(request: Request, service: Service):
+    from app.domain.base import utc_now
+    from app.inventory.applications import configured, inventory
+
+    external = list(configured(request.app.state.monitor, utc_now()))
+    return await read(service, lambda repo: inventory(repo, external))
