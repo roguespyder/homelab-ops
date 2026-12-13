@@ -31,8 +31,17 @@ Use short-lived credentials and rotate files externally.
 
 Grant only GET /version for health. Inventory additionally needs GET /api/v1,
 get on core namespaces restricted by resourceNames to kube-system, and
-list on core nodes, pods, services and namespaces, apps deployments, statefulsets, daemonsets,
-replicasets batch jobs and cronjobs, networking.k8s.io ingresses and discovery.k8s.io endpointslices. Use a dedicated read-only ClusterRole.
+cluster-wide list on these resources in the dedicated ClusterRole.
+
+| API group | Resources |
+| --- | --- |
+| core | nodes, namespaces, pods, services, persistentvolumes, persistentvolumeclaims |
+| apps | deployments, statefulsets, daemonsets, replicasets |
+| batch | jobs, cronjobs |
+| networking.k8s.io | ingresses |
+| discovery.k8s.io | endpointslices |
+| storage.k8s.io | storageclasses |
+
 No other resources or administrative grants are needed.
 
 Connect and read inactivity timeouts are seconds (1–5 and 1–15).
@@ -109,3 +118,9 @@ service labels, endpoint targets and inferred same-namespace pod selector
 matches separately. Selectors and pod labels are compared transiently.
 Follow pod owners in Workloads. No endpoint probes, monitoring targets,
 physical connections or live availability are derived.
+
+In Workloads, filter by PersistentVolume, PersistentVolumeClaim or StorageClass.
+Compare requested and provisioned bytes, access modes and binding evidence.
+Inspect claim consumers and class links. Template claim names are explicit,
+and generated StatefulSet claim names are never guessed. Disk utilization
+requires metrics. No volume access or inspection occurs.

@@ -75,3 +75,11 @@ Compute uses the authenticated cluster and node reads with ten nodes per
 page. Only explicit Discovery actions contact Kubernetes. Overview counts
 verified objects including historical identities. Compute shows the latest
 snapshot for each instance. See [operator acceptance](../kubernetes.md).
+
+## Deferred until after Phase 07 Block 3
+
+Plan better horizontal space use, compact and expanded inventory views,
+resource bars with threshold colors, summary visualizations, sparklines,
+graphical infrastructure summaries and consistent icons and accents.
+Keep capacity, allocation and actual utilization distinct. Only display
+utilization with measured data from a future metrics integration.

@@ -639,3 +639,63 @@ test('Compute empty and configured views stay read only on mobile', async ({
   ).toBe(true)
   expect(posts).toEqual([])
 })
+
+for (const path of ['workloads', 'applications']) {
+  test(
+    path + ' supports narrow evidence and scoped paging',
+    async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 760 })
+      const kind = path === 'workloads' ? 'PersistentVolumeClaim' : 'Service'
+      fixtures['inventory/resources'] = {
+        storage: {
+          PersistentVolume: 1,
+          PersistentVolumeClaim: 1,
+          StorageClass: 1,
+          bound: 1,
+        },
+        items: [
+          {
+            kind,
+            name: 'example',
+            instance: 'one',
+            namespace: 'team',
+            health: 'Bound',
+            observed_at: time,
+            observation: id,
+            run: id,
+            cluster_asset: id,
+            cluster: 'Sample',
+            asset_id: id,
+            facts: { uid: id },
+            links: [],
+          },
+        ],
+        total: 11,
+        coverage: { one: { Pod: 'forbidden' } },
+        kinds: [kind],
+        namespaces: ['team'],
+      }
+      await page.goto(base + '/' + path)
+      await expect(page.getByText(/Pod forbidden/)).toBeVisible()
+      await page.getByLabel('Search resources').fill('example')
+      await page.getByLabel('Namespace', { exact: true }).selectOption('team')
+      await page.getByLabel('Sort', { exact: true }).selectOption('kind')
+      const next = page.waitForRequest((r) =>
+        r.url().includes('search=example&namespace=team&sort=kind'),
+      )
+      await page.getByText('Apply filters').click()
+      await next
+      await page.getByText('▸ example').click()
+      await expect(page.getByText('Resource asset')).toBeVisible()
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true)
+      const second = page.waitForRequest((r) => r.url().includes('offset=10'))
+      await page.getByRole('button', { name: 'Next', exact: true }).click()
+      await second
+      expect(posts).toEqual([])
+    },
+  )
+}

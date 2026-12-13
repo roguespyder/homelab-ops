@@ -29,9 +29,13 @@ const schema = z.object({
   total: z.int(),
   coverage: z.record(str, z.record(str, str)),
   kinds: str.array(),
+  storage: z.record(str, z.int()),
   namespaces: str.array(),
 })
 function summary({ facts: f }: z.infer<typeof row>) {
+  if (f.provisioner) return String(f.provisioner)
+  if ('capacity_bytes' in f)
+    return (f.requested_bytes ?? '—') + ' / ' + (f.capacity_bytes ?? '—') + ' B'
   if (Array.isArray(f.endpoints))
     return (
       f.ready + ' ready · ' + f.unknown + ' unknown of ' + f.endpoints.length
@@ -187,6 +191,12 @@ export function Workloads({
               </p>
             ) : (
               <>
+                <p>
+                  Storage · {data.storage.PersistentVolume} volumes ·{' '}
+                  {data.storage.bound} of {data.storage.PersistentVolumeClaim}{' '}
+                  claims bound · {data.storage.StorageClass} classes · Requested
+                  / provisioned bytes
+                </p>
                 <p>Replicas · desired / current / available / ready</p>
                 <small>
                   Container requests and limits use CPU cores, bytes and

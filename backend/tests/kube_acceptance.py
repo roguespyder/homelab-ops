@@ -59,6 +59,7 @@ pod = resource(
     "web-pod",
     spec=dict(
         nodeName="worker-00",
+        volumes=[dict(persistentVolumeClaim=dict(claimName="site-data"))],
         containers=[
             dict(name="web", image="example/web:v1", resources=dict(requests=dict(cpu="200m")))
         ],
@@ -108,3 +109,23 @@ slice_meta = resource(
     ],
 )
 slice_meta["labels"] = {"kubernetes.io/service-name": "web-service"}
+
+resource(
+    "StorageClass", "standard", provisioner="example.invalid/storage", allowVolumeExpansion=True
+)
+claim = resource(
+    "PersistentVolumeClaim",
+    "site-data",
+    spec=dict(
+        storageClassName="standard",
+        volumeName="site-volume",
+        resources=dict(requests=dict(storage="2Gi")),
+    ),
+    status=dict(phase="Bound", capacity=dict(storage="2Gi")),
+)
+resource(
+    "PersistentVolume",
+    "site-volume",
+    spec=dict(storageClassName="standard", capacity=dict(storage="2Gi"), claimRef=claim),
+    status=dict(phase="Bound"),
+)

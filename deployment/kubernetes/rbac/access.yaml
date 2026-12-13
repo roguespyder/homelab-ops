@@ -22,7 +22,7 @@ rules:
     resourceNames: ["kube-system"]
     verbs: ["get"]
   - apiGroups: [""]
-    resources: ["nodes", "namespaces", "pods", "services"]
+    resources: ["nodes", "namespaces", "pods", "services", "persistentvolumes", "persistentvolumeclaims"]
     verbs: ["list"]
   - apiGroups: ["apps"]
     resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
@@ -35,6 +35,9 @@ rules:
     verbs: ["list"]
   - apiGroups: ["discovery.k8s.io"]
     resources: ["endpointslices"]
+    verbs: ["list"]
+  - apiGroups: ["storage.k8s.io"]
+    resources: ["storageclasses"]
     verbs: ["list"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1

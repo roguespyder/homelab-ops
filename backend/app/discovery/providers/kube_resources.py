@@ -25,8 +25,12 @@ PATHS = {
     "Service": CORE + "services",
     "Ingress": "/apis/networking.k8s.io/v1/ingresses",
     "EndpointSlice": "/apis/discovery.k8s.io/v1/endpointslices",
+    "PersistentVolume": CORE + "persistentvolumes",
+    "PersistentVolumeClaim": CORE + "persistentvolumeclaims",
+    "StorageClass": "/apis/storage.k8s.io/v1/storageclasses",
 }
-GLOBAL = {"Namespace"}
+GLOBAL = {"Namespace", "StorageClass", "PersistentVolume"}
+STORAGE = {"PersistentVolume", "PersistentVolumeClaim", "StorageClass"}
 
 
 def name(value):
@@ -60,7 +64,7 @@ def workload(kind, spec, state):
         return dict(health=word(state.get("phase")) or "Unknown")
     if kind == "CronJob":
         schedule = spec.get("schedule")
-        if schedule and not re.fullmatch(r"[\w@*/?, .-]{1,160}", schedule):
+        if schedule is not None and not re.fullmatch(r"[\w@*/?, .-]{1,160}", schedule):
             raise ValueError
         return dict(
             schedule=schedule,
@@ -126,14 +130,20 @@ def normalize(kind, item, cluster, provenance):
         )
     spec = item.get("spec", {})
     state = item.get("status", {})
+    asset_type = APPLICATIONS.get(kind, "workload" if kind != "Namespace" else "application")
     if kind in APPLICATIONS:
         facts = application(kind, item)
+    elif kind in STORAGE:
+        facts = storage(kind, item, spec, state)
+        asset_type = "storage"
     else:
         facts = pod(spec, state) if kind == "Pod" else workload(kind, spec, state)
+        if kind != "Namespace":
+            facts["claims"] = claims(kind, spec)
     return AssetObservation(
         **provenance,
         name=name(meta["name"]),
-        asset_type=APPLICATIONS.get(kind, "workload" if kind != "Namespace" else "application"),
+        asset_type=asset_type,
         identifiers=[
             AssetIdentifier(
                 identifier_type="provider_id" if cluster else "configured_instance",
@@ -341,7 +351,7 @@ def application(kind, item):
     if kind == "Service":
         ips = spec.get("clusterIPs") or ([spec["clusterIP"]] if spec.get("clusterIP") else [])
         return dict(
-            health=word(spec.get("type", "ClusterIP")),
+            health=word(spec.get("type")) or "ClusterIP",
             ports=ports,
             addresses=["None" if ip == "None" else address(ip) for ip in ips],
             matches=[],
@@ -378,3 +388,60 @@ def application(kind, item):
 
 
 APPLICATIONS = {"Service": "service", "Ingress": "application", "EndpointSlice": "endpoint"}
+
+
+def claims(kind, spec):
+    if kind == "CronJob":
+        spec = spec.get("jobTemplate", {}).get("spec", {})
+    template = spec if kind == "Pod" else spec.get("template", {}).get("spec", {})
+    return sorted(
+        {
+            name(v["persistentVolumeClaim"]["claimName"])
+            for v in template.get("volumes", [])
+            if "persistentVolumeClaim" in v
+        }
+    )
+
+
+def capacity(data):
+    value = data.get("storage")
+    if value is not None:
+        return resources({"ephemeral-storage": value})["ephemeral-storage"]
+
+
+def storage(kind, item, spec, state):
+    if kind == "StorageClass":
+        driver = item["provisioner"]
+        if not re.fullmatch(r"[a-zA-Z0-9._-]+(?:/[a-zA-Z0-9._-]+)?", driver) or len(driver) > 253:
+            raise ValueError
+        return dict(
+            health=word(item.get("volumeBindingMode")) or "Configured",
+            provisioner=driver,
+            reclaim=word(item.get("reclaimPolicy")),
+            expansion=item.get("allowVolumeExpansion") is True,
+        )
+    result = dict(
+        health=word(state.get("phase")) or "Unknown",
+        storage_class=name(spec["storageClassName"]) if spec.get("storageClassName") else None,
+        volume_mode=word(spec.get("volumeMode")),
+        access_modes=[word(v) for v in spec.get("accessModes", [])],
+        transitioned=timestamp(state.get("lastPhaseTransitionTime")),
+    )
+    if kind == "PersistentVolume":
+        result.update(
+            capacity_bytes=capacity(spec.get("capacity", {})),
+            reclaim=word(spec.get("persistentVolumeReclaimPolicy")),
+        )
+        if ref := spec.get("claimRef"):
+            if ref.get("uid") and not uid(ref["uid"]):
+                raise ValueError
+            result["claim"] = dict(
+                namespace=name(ref["namespace"]), name=name(ref["name"]), uid=uid(ref.get("uid"))
+            )
+    else:
+        result.update(
+            requested_bytes=capacity(spec.get("resources", {}).get("requests", {})),
+            capacity_bytes=capacity(state.get("capacity", {})),
+            volume=name(spec["volumeName"]) if spec.get("volumeName") else None,
+        )
+    return result
