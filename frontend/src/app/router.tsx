@@ -1,3 +1,4 @@
+import { Workloads } from '../features/operations/Resources'
 import { NetworkPage } from '../features/operations/NetworkPage'
 import { Inventory, AssetDetails } from '../features/operations/Inventory'
 import { Discovery, RunPage } from '../features/operations/Discovery'
@@ -9,7 +10,6 @@ import { AssistantPage } from '../features/assistant/AssistantPage'
 import { DashboardPage } from '../features/dashboard/DashboardPage'
 
 const pendingRoutes = [
-  { path: 'workloads', title: 'Workloads' },
   { path: 'applications', title: 'Applications' },
   { path: 'metrics', title: 'Metrics' },
   { path: 'alerts', title: 'Alerts' },
@@ -23,6 +23,7 @@ export const router = createBrowserRouter([
     path: '/',
     element: <AppShell />,
     children: [
+      { path: 'workloads', element: <Workloads /> },
       {
         path: 'compute',
         lazy: async () => ({

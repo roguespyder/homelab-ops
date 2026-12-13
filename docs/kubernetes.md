@@ -31,7 +31,8 @@ Use short-lived credentials and rotate files externally.
 
 Grant only GET /version for health. Inventory additionally needs GET /api/v1,
 get on core namespaces restricted by resourceNames to kube-system, and
-list on core nodes. Use a dedicated read-only ClusterRole with these rules.
+list on core nodes and namespaces, apps deployments, statefulsets, daemonsets,
+replicasets and batch jobs and cronjobs. Use a dedicated read-only ClusterRole.
 No other resources or administrative grants are needed.
 
 Connect and read inactivity timeouts are seconds (1–5 and 1–15).
@@ -84,3 +85,13 @@ decision or utilization is inferred. Only node-role.kubernetes.io/* and
 kubernetes.io/role labels are read. No annotations or taint values are kept.
 Client certificate authentication uses a private temporary directory while
 loading the key into TLS. Protect the host and temporary filesystem.
+
+Workloads and authenticated GET /api/v1/inventory/resources project the latest
+stored snapshot per instance. Each kind gets ten pages of 50. Forbidden,
+unsupported, truncated, unavailable or invalid collections mean partial coverage.
+Missing rows never delete historical assets. Identity combines instance,
+cluster UID, kind, namespace where applicable and resource UID. Owner links
+require same-run scoped name and UID evidence. Compare replica columns and
+batch schedules with operator inventory and expand the evidence and run links.
+List responses may include sensitive fields in transit. Only allowlisted facts
+are retained. Review these grants before [upgrading](kubernetes-access.md#upgrade-discovery-rules-in-place).
