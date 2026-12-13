@@ -1,5 +1,8 @@
 # Optional Kubernetes inventory
 
+See [portable access provisioning](kubernetes-access.md) for RBAC, external
+credentials, verification, renewal and removal.
+
 Keep both files outside the checkout, owned by the operator and mode 0600.
 Set OPS_KUBERNETES_FILE to an absolute path to a JSON array. Omit it to disable.
 Each entry authorizes one connection. Use unique stable public IDs and display
