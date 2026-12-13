@@ -157,6 +157,13 @@ class _Session:
         row = self.db.execute("SELECT id,data FROM observations WHERE id=?", (str(key),)).fetchone()
         return _decode(AssetObservation, row) if row else None
 
+    def compute_history(self) -> Iterator[AssetObservation]:
+        rows = self.db.execute("""SELECT id,data FROM observations
+            WHERE json_extract(data,'$.provider_id')='kubernetes'
+            ORDER BY stamp DESC,id""")
+        for row in rows:
+            yield _decode(AssetObservation, row)
+
     def network_history(self) -> Iterator[AssetObservation]:
         rows = self.db.execute("""SELECT id,data FROM observations
             WHERE json_extract(data,'$.provider_id') IN ('interfaces','neighbors','routes')

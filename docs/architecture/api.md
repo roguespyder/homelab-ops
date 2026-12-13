@@ -114,3 +114,10 @@ Device-linked items expose the same identity status as Network. Route
 support includes route_type and metric where recorded. A blackhole route
 describes a discard rule. Repeated relationships retain the newest support
 in this view. Original snapshots remain in storage.
+
+### Kubernetes
+
+Authenticated GET /api/v1/inventory/clusters lists configured and previously
+observed instances by ID. Use limit (1–100) and offset (0–1000000).
+Null observation fields mean no snapshot. Connectivity describes that snapshot.
+Failed attempts appear in discovery runs and leave previous inventory intact.

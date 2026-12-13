@@ -42,6 +42,7 @@ class AssetStatus(StrEnum):
 
 
 class IdentifierType(StrEnum):
+    CONFIGURED_INSTANCE = "configured_instance"
     IPV4 = "ipv4"
     IPV6 = "ipv6"
     MAC_ADDRESS = "mac_address"

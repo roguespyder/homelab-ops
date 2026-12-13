@@ -312,3 +312,6 @@ See [Phase 06 acceptance](phase-06.md) for limits and synthetic coverage.
 For launcher edits run `shellcheck run_backend.sh run_frontend.sh` with
 ShellCheck 0.9.0 and the [validation suite](#validation) during development.
 Neither launcher runs validation on startup.
+
+For [optional Kubernetes configuration](kubernetes.md), use synthetic fixtures
+and replace the transport in tests. Never run validation against a cluster.

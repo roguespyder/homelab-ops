@@ -33,6 +33,6 @@ flowchart TD
 - [Security](security.md) and [Phase 05 acceptance](../phase-05.md)
 - [Phase 06 completion and limitations](../phase-06.md)
 
-Observability, Kubernetes, remote infrastructure providers,
+[Kubernetes inventory](../kubernetes.md) is optional. Observability, remote infrastructure providers,
 [AI intelligence](intelligence.md) and container deployments are future
 options. None are required to run the application.

@@ -329,3 +329,15 @@ to the interface. Missing MACs and failed or incomplete entries remain
 cache evidence. No state, including reachable, sets availability.
 Deduplicate within a snapshot by interface, IP, MAC and state set.
 Repeated runs retain separate observations. No cache refresh is requested.
+
+## Kubernetes
+
+Each [explicit connection](../kubernetes.md) registers an API provider outside
+demo mode. Only health and requested discovery contact the selected server.
+The kube-system namespace UID is a cluster lifetime proxy scoped by provider
+instance. Cloning a control plane can copy this evidence. Changing instance
+ID separates histories. Context, endpoint and name never prove identity.
+A missing or malformed UID produces a partial run with weak configuration
+evidence only. Server version and platform come from /version. Distribution
+is inferred from version suffixes. Core API verbs describe advertised support,
+independent of the caller's actual permissions.
