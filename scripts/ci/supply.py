@@ -94,7 +94,8 @@ def scan(folder, report):
         source = (
             "dir:" + str(deps)
             if service == "dependencies"
-            else "docker:" + os.environ["OPS_SCAN_" + service.upper()]
+            else os.environ.get("OPS_SCAN_MODE", "docker:")
+            + os.environ["OPS_SCAN_" + service.upper()]
         )
         run("syft", "scan", source, "-q", "-o", "spdx-json=" + str(sbom))
         if not json.loads(sbom.read_text())["packages"]:

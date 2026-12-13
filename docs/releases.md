@@ -40,3 +40,37 @@ in #118. Rebuilt images were 359825587 and 266760344 bytes respectively.
 Security updates for selected Debian libraries follow signed package
 repositories at build time. Exact reproduction requires retained digests
 and SBOMs since upstream patch versions can change.
+
+## Private distribution
+
+#119 merged in `a2ff019` after three green checks. All push checks
+passed. Track publishing in #120 on phase12-release. Use semantic
+versions before 1.0. Increase minor for features or breaking changes,
+patch for compatible fixes and append -alpha.N, -beta.N or -rc.N
+for evaluation builds. Record changes under Added, Changed, Fixed,
+Security and Upgrade in CHANGELOG.md. Include compatibility and
+rollback instructions whenever persistent state changes.
+
+Choose an unused version on the latest validated private main.
+The manual workflow checks all three push workflows, verifies OCI
+labels and BuildKit provenance subjects, scans the layouts and uses
+only the job's repository package grant. Tags are sha- followed by
+the full commit and the version including v. Existing different
+digests fail validation. Use digests for deployments. Registry tags
+remain mutable to other authorized principals.
+
+```sh
+gh workflow run private-release.yml --ref main -f version="<unused-version>"
+gh run list --workflow private-release.yml
+gh run watch "<run-id>" --exit-status
+gh run download "<run-id>" -n "private-release-<commit>" -D "<private-output>"
+(cd "<private-output>" && sha256sum -c SHA256SUMS)
+```
+
+Retain manifest.json, SHA256SUMS, notes.md, SPDX documents and Grype
+reports before the 30-day private artifact expires. OCI indexes also
+contain BuildKit provenance. Subject binding is checked but is not a
+signature from an independent authority. No public GitHub Release is
+created. Compare the registry digest with manifest.json before upgrades.
+Keep previous private digests and use [backup and rollback](containers.md).
+Do not retry a partially published version without inspecting both tags.

@@ -27,12 +27,20 @@ jobs:
       - name: Verify pinned scanners and build definitions
         run: |
           python -m venv backend/.venv
+          backend/.venv/bin/python -m unittest scripts.ci.test_release
           backend/.venv/bin/python scripts/ci/supply.py tools "$RUNNER_TEMP/scanners"
           mkdir "$RUNNER_TEMP/reports"
           docker build --check backend
           docker build --check frontend
       - name: Build and exercise disposable containers
         run: backend/.venv/bin/python scripts/validation/containers.py
+      - name: Validate OCI structure and BuildKit provenance
+        env:
+          VERSION: v0.0.0-alpha.1
+        run: |
+          docker buildx create --driver docker-container --use
+          backend/.venv/bin/python scripts/ci/release.py build
+          docker buildx use default
       - name: Scan disposable images and locked dependencies
         run: |
           docker build -t "$OPS_SCAN_BACKEND" backend
