@@ -314,3 +314,13 @@ Non-unicast paths retain their type. A default is a single /0 record and
 never expands into targets. Drop paths with excluded gateways or overlapping
 destinations, including defaults for any family with exclusions. Reject
 snapshots above 8192 distinct paths.
+
+### Neighbors
+
+`OPS_NEIGHBORS_ENABLED` registers `neighbors`. The JSON neighbor dump
+includes all kernel states for IPv4 ARP and IPv6 NDP. Drop excluded IPs.
+Record normalized IP and valid unicast Ethernet MAC when available, scoped
+to the interface. Missing MACs and failed or incomplete entries remain
+cache evidence. No state, including reachable, sets availability.
+Deduplicate within a snapshot by interface, IP, MAC and state set.
+Repeated runs retain separate observations. No cache refresh is requested.

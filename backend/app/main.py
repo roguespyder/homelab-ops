@@ -11,6 +11,7 @@ from app.core.config import Settings, get_settings
 from app.discovery.execution import DiscoveryScope
 from app.discovery.providers.demo import DemoProvider
 from app.discovery.providers.interfaces import Interfaces
+from app.discovery.providers.neighbors import Neighbors
 from app.discovery.providers.routes import Routes
 from app.discovery.registry import DiscoveryProviderRegistry
 from app.discovery.service import DiscoveryService, Policy
@@ -35,6 +36,7 @@ def configured_service(settings: Settings) -> DiscoveryService:
         for enabled, factory in [
             (settings.interfaces_enabled, Interfaces),
             (settings.routes_enabled, Routes),
+            (settings.neighbors_enabled, Neighbors),
         ]:
             if enabled:
                 passive = factory()

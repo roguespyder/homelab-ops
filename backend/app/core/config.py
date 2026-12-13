@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     demo_enabled: bool = False
     interfaces_enabled: bool = False
     routes_enabled: bool = False
+    neighbors_enabled: bool = False
     passive_excluded_networks: tuple[IPNetwork, ...] = ()
     demo_database_path: Path | None = None
     api_token: SecretStr | None = None
