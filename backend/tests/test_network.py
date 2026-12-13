@@ -88,3 +88,37 @@ async def test_names(tmp_path):
     settings.demo_enabled = True
     assert load_names(settings) == {}
     await db.close()
+
+
+def test_allocations(tmp_path):
+    from app.core.config import Settings
+    from app.inventory.vendors import allocations, vendor
+
+    path = tmp_path / "ieee.csv"
+    path.write_text("""Registry,Assignment,Organization Name
+MA-L,001122,Large
+MA-M,001122A,Medium
+MA-S,001122abc,"Small, Inc"
+MA-L,021122,Local
+MA-L,011122,Group
+MA-L,000000,Zero
+MA-L,001133,One
+MA-L,001133,Two
+""")
+    settings = Settings(_env_file=None, ieee_file=path)
+    table = allocations(settings)
+    assert vendor("00:11:22:AB:c0:11", table) == "Small, Inc"
+    assert vendor("00:11:22:aa:00:00", table) == "Medium"
+    assert vendor("00:11:22:bb:00:00", table) == "Large"
+    for value in [
+        None,
+        "bad",
+        "02:11:22:ab:c0:11",
+        "01:11:22:00:00:00",
+        "00:00:00:00:00:00",
+        "00:11:33:00:00:00",
+    ]:
+        assert vendor(value, table) is None
+    settings.demo_enabled = True
+    assert allocations(settings) == {}
+    assert allocations(Settings(_env_file=None)) == {}
