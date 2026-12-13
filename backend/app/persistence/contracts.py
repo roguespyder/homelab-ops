@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Literal, Protocol
 from uuid import UUID
 
@@ -32,6 +32,7 @@ class Inventory(Protocol):
 
 
 class History(Protocol):
+    def network_history(self) -> Iterator[AssetObservation]: ...
     def append(self, observation: AssetObservation) -> None: ...
     def observation(self, key: UUID) -> AssetObservation | None: ...
     def observations(

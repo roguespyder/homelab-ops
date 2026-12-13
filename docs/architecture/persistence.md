@@ -37,3 +37,14 @@ application_id is 0x5253444D for simulation and zero for normal inventory.
 The transaction checks this before schema initialization or repository use.
 A marker guards against mistakes, not hostile filesystem access. Use a
 private existing directory without symlinks. Never repurpose an existing file.
+
+## Network evidence
+
+The Network read model replays durable interface and neighbor rows in
+one transaction. No migration or second write path is required. Cost grows
+with retained history. One candidate represents a collector instance,
+interface scope and MAC, or a separate IP set when MAC is absent.
+Different links stay separate even on one host. Shared historical IPs
+within scope flag ambiguity indefinitely, including DHCP reuse. Only
+existing reconciled associations can establish verification. Cache state
+and timestamps describe evidence and never imply availability.

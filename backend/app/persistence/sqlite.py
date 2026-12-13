@@ -1,7 +1,7 @@
 import asyncio
 import json
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
@@ -146,6 +146,13 @@ class _Session:
     def observation(self, key: UUID) -> AssetObservation | None:
         row = self.db.execute("SELECT id,data FROM observations WHERE id=?", (str(key),)).fetchone()
         return _decode(AssetObservation, row) if row else None
+
+    def network_history(self) -> Iterator[AssetObservation]:
+        rows = self.db.execute("""SELECT id,data FROM observations
+            WHERE json_extract(data,'$.provider_id') IN ('interfaces','neighbors')
+            ORDER BY stamp DESC,id""")
+        for row in rows:
+            yield _decode(AssetObservation, row)
 
     def observations(
         self, asset_id: UUID | None = None, *, limit: int = 50, offset: int = 0
