@@ -25,7 +25,14 @@ interface SidebarProps {
   onCloseMobile: () => void
 }
 
-const live = new Set(['/', '/assets', '/discovery', '/history', '/network'])
+const live = new Set([
+  '/',
+  '/assets',
+  '/discovery',
+  '/history',
+  '/network',
+  '/topology',
+])
 const navigation = [
   {
     label: 'Operations',

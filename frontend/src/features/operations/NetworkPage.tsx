@@ -1,3 +1,5 @@
+import { visible } from './visible'
+import { Composition } from './Composition'
 import { Fragment, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Search } from 'lucide-react'
@@ -10,13 +12,13 @@ import { Badge, Pager, Pages, Panel, Table } from './Panels'
 import { Empty, Technical, Time } from './Presentation'
 import { Refresh } from './Refresh'
 
-function visible(value: string) {
-  return value.replace(
-    /[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}/gi,
-    'See technical details',
-  )
-}
-function Evidence({ device, hasNames }: { device: string; hasNames: boolean }) {
+export function Evidence({
+  device,
+  hasNames,
+}: {
+  device: string
+  hasNames: boolean
+}) {
   const path = '/network/devices/' + device
   return (
     <>
@@ -86,6 +88,7 @@ export function NetworkPage() {
         Passive interface and neighbor history. Cached addresses and states do
         not indicate current availability.
       </p>
+      <Composition />
       <form
         className="bar"
         onSubmit={(event) => {
@@ -159,21 +162,48 @@ export function NetworkPage() {
                     'Observed',
                   ]}
                 >
-                  {items.map((d) => (
+                  {items.map((d, i) => (
                     <Fragment key={d.id}>
+                      {params.get('sort') === 'scope' &&
+                        items[i - 1]?.scope !== d.scope && (
+                          <tr>
+                            <th
+                              className="text-cyan-300!"
+                              colSpan={5}
+                              scope="rowgroup"
+                            >
+                              Interface scope · {visible(d.scope)}
+                            </th>
+                          </tr>
+                        )}
                       <tr>
                         <td data-column="Device">
                           <div className="min-w-0">
                             <strong>
                               {d.names.map(visible).join(' · ') ||
-                                'Unnamed device'}
+                                d.addresses[0] ||
+                                d.hardware ||
+                                visible(d.scope)}
                             </strong>
+                            {!d.names.length && d.addresses.length > 0 && (
+                              <small>
+                                {d.addresses[0].includes(':') ? 'IPv6' : 'IPv4'}{' '}
+                                · address only
+                              </small>
+                            )}
                             {d.name_count > 1 && (
                               <small> · Multiple names</small>
                             )}
-                            {d.addresses.map((ip) => (
-                              <div key={ip}>{ip}</div>
-                            ))}
+                            {d.addresses
+                              .slice(d.names.length ? 0 : 1)
+                              .map((ip) => (
+                                <div key={ip}>
+                                  <small>
+                                    {ip.includes(':') ? 'IPv6' : 'IPv4'}
+                                  </small>
+                                  {ip}
+                                </div>
+                              ))}
                             {d.address_count > d.addresses.length && (
                               <small>More addresses in history</small>
                             )}
@@ -214,6 +244,7 @@ export function NetworkPage() {
                           </div>
                         </td>
                         <td data-column="Neighbor cache">
+                          <small>Last recorded</small>
                           {d.states.map(visible).join(', ') || 'No state'}
                         </td>
                         <td data-column="Observed">
@@ -236,7 +267,7 @@ export function NetworkPage() {
                               {current && (
                                 <div className="mt-3">
                                   <h2>
-                                    {visible(current.scope)} ·{' '}
+                                    Evidence on {visible(current.scope)} ·{' '}
                                     {current.hardware ?? current.addresses[0]}
                                   </h2>
                                   <Technical>

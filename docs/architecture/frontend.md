@@ -1,6 +1,6 @@
 # Operations dashboard
 
-React Router renders Overview, Assets, Network, Discovery and Run history in the
+React Router renders Overview, Assets, Network, Topology, Discovery and Run history in the
 existing Tailwind shell. Other integration pages remain placeholders.
 Mark future routes Planned and describe unavailable actions. Use local
 Lucide icons, navy surfaces, cyan actions, visible keyboard focus and text
@@ -59,3 +59,14 @@ vendors and addresses. Expand a device for dated observation and name
 sources. Refresh rereads persisted evidence without initiating collection.
 Age measures time since observation. Cached state does not establish
 availability. Overview and Assets separate discovery from verification.
+
+Topology uses React SVG and the same paged data for keyboard and table
+navigation. Each page draws at most eight relationships grouped by
+interface scope. Addresses may repeat across claims and subnet groups.
+Select a node or inspect a row to see its supporting records. Solid edges
+show observations, dashed edges show prefix membership and unlinked rows
+lack a known interface. Drag to pan, zoom with the controls and use Fit to
+view to reset. Filter by kind or search across pages. Overview and Network
+show inventory-wide counts. Dual-stack candidates count in both families.
+The proxy permits topology and device detail GETs only. Application check
+results are independent of passive evidence and never start a check.

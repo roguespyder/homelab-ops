@@ -330,3 +330,28 @@ nav a[aria-current] {
     display: none;
   }
 }
+
+.logical-map {
+  @apply w-full max-h-[600px] rounded-xl border border-ops-border bg-ops-background cursor-grab active:cursor-grabbing touch-none select-none;
+  background-image: radial-gradient(#223047 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+.logical-node {
+  cursor: pointer;
+}
+.logical-node:is(:focus, :hover) rect {
+  stroke: white;
+  stroke-width: 2px;
+}
+.ops [data-state='ambiguous'] {
+  @apply text-amber-300 border-amber-800;
+}
+.ops [data-state='verified'] {
+  @apply text-emerald-300 border-emerald-800;
+}
+.ops [data-state='provisional'] {
+  @apply text-cyan-300 border-cyan-800;
+}
+.ops button[aria-pressed='true'] {
+  @apply border-cyan-400 bg-cyan-400/10;
+}

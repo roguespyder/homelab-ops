@@ -222,3 +222,62 @@ export const NameEvidence = z.object({
   address: text.nullable(),
   observation: id.nullable(),
 })
+
+export const relationshipKinds = [
+  'interface',
+  'local address',
+  'local link',
+  'neighbor',
+  'membership',
+  'subnet',
+  'route',
+  'non-device',
+] as const
+export const Relation = z.object({
+  scope: text,
+  kind: z.enum(relationshipKinds),
+  target: text,
+  via: text.nullable(),
+  table: text.nullable(),
+  device: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .nullable(),
+  certainty: z.enum(['observed', 'inferred', 'unknown']),
+  evidence: z
+    .array(
+      z.object({
+        observation: id,
+        run: id.nullable(),
+        provider: text,
+        instance: text,
+        observed_at: time,
+        confidence: z.number().nullable(),
+      }),
+    )
+    .min(1),
+})
+export const Topology = z.object({
+  total: count,
+  relationships: count,
+  interfaces: count,
+  subnets: count,
+  gateways: count,
+  devices: count,
+  ambiguous: count,
+  ipv4: count,
+  ipv6: count,
+  latest: time.nullable(),
+  endpoints: z.record(
+    text,
+    z
+      .object({
+        checked_at: time,
+        available: z.boolean(),
+        latency_ms: count,
+        status: count.nullable(),
+      })
+      .nullable(),
+  ),
+  items: z.array(Relation).max(100),
+})
