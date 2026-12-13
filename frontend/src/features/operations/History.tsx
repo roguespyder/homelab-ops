@@ -1,3 +1,4 @@
+import { Reconciliation } from './Reconciliation'
 import { Link } from 'react-router-dom'
 import type { z } from 'zod'
 import { Run } from '../../lib/api/contracts'
@@ -20,6 +21,7 @@ export function Results({
         'Finished',
         'Duration',
         'Observations',
+        'Reconciliation',
         'Errors',
       ]}
     >
@@ -47,6 +49,9 @@ export function Results({
             {duration(Date.parse(r.completed_at) - Date.parse(r.started_at))}
           </td>
           <td data-column="Observations">{r.observation_count}</td>
+          <td data-column="Reconciliation">
+            <Reconciliation counts={r.reconciliation} />
+          </td>
           <td data-column="Errors">{r.error_count}</td>
         </tr>
       ))}

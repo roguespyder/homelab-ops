@@ -1,3 +1,4 @@
+import { Reconciliation } from './Reconciliation'
 import { page, size } from '../../lib/api/operations'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -284,6 +285,12 @@ function PagesForResult({ path }: { path: string }) {
             <div>
               <dt>Observations</dt>
               <dd>{r.observation_count}</dd>
+            </div>
+            <div>
+              <dt>Reconciliation</dt>
+              <dd>
+                <Reconciliation counts={r.reconciliation} />
+              </dd>
             </div>
             <div>
               <dt>Errors</dt>

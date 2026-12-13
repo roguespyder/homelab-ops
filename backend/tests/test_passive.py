@@ -1,6 +1,7 @@
 import asyncio
 import json
 import secrets
+import sqlite3
 from unittest.mock import AsyncMock, Mock
 from uuid import UUID
 
@@ -180,7 +181,7 @@ def test_manual_run(spawn, tmp_path):
         assert client.post(RUNS, json={**body, "scope": {}}).status_code == 422
         spawn.assert_not_called()
         run = client.post(RUNS, json=body).json()["discovery_run_id"]
-        assert wait(client, run) == "partial"
+        assert wait(client, run) == "success"
     with TestClient(create_app(settings)) as client:
         service = client.app.state.discovery
         result = client.portal.call(service.store.transact, lambda repo: repo.result(UUID(run)))
@@ -273,7 +274,7 @@ def test_route_lifecycle(spawn):
         run = client.portal.call(service.request, ("routes", "local"))
         client.portal.call(service.wait, run)
         result = client.portal.call(service.store.transact, lambda repo: repo.result(run))
-        assert result.status == "partial"
+        assert result.status == "success"
         assert result.observations[0].attributes["kind"] == "default"
         assert result.observations[0].asset_id is None
 
@@ -339,7 +340,7 @@ def test_neighbor_history(spawn, tmp_path):
                 RUNS, json={"provider_id": "neighbors", "provider_instance_id": "local"}
             )
             run = response.json()["discovery_run_id"]
-            assert wait(client, run) == "partial"
+            assert wait(client, run) == "success"
             detail = client.get(f"{RUNS}/{run}")
             assert len(detail.json()["observation_ids"]) == 1
             assert "fe80" not in detail.text
@@ -366,3 +367,78 @@ async def test_nonzero_exit_discards_output(spawn):
     assert result.errors[0].code == "unavailable" and not result.observations
     assert spawn.call_args.kwargs["stderr"] == asyncio.subprocess.DEVNULL
     assert spawn.call_args.kwargs["env"] == {"LC_ALL": "C"}
+
+
+@pytest.mark.parametrize(
+    ("provider", "snapshots", "description"),
+    [
+        ("interfaces", [[LINK]], "assigned addresses"),
+        ("routes", [[{"dst": "default"}], []], "routing tables"),
+        ("neighbors", [[NEIGHBOR]], "cached ARP"),
+    ],
+)
+def test_passive_counts(spawn, tmp_path, provider, snapshots, description):
+    spawn.side_effect = [process(rows) for rows in snapshots]
+    token = secrets.token_urlsafe()
+    settings = Settings(
+        _env_file=None,
+        api_token=token,
+        database_path=tmp_path / "db",
+        **{f"{provider}_enabled": True},
+    )
+    headers = {"Authorization": f"Bearer {token}"}
+    with TestClient(create_app(settings), headers=headers) as client:
+        assert description in client.get(PROVIDERS).json()[0]["description"]
+        body = {"provider_id": provider, "provider_instance_id": "local"}
+        run = client.post(RUNS, json=body).json()["discovery_run_id"]
+        assert wait(client, run) == "success"
+    with TestClient(create_app(settings), headers=headers) as client:
+        detail = client.get(f"{RUNS}/{run}").json()
+        for row in [detail, client.get(RUNS).json()[0]]:
+            assert row["observation_count"] == 1 and row["error_count"] == 0
+            assert row["reconciliation"] == {"reconciled": 0, "unresolved": 1, "conflicting": 0}
+        assert detail["errors"] == []
+        obs = client.portal.call(
+            client.app.state.discovery.store.transact,
+            lambda repo: repo.observation(UUID(detail["observation_ids"][0])),
+        )
+        assert obs.asset_id is None and str(obs.discovery_run_id) == run and obs.attributes
+        assert client.get("/api/v1/inventory/summary").json()["total"] == 0
+
+
+def test_legacy_run(spawn, tmp_path):
+    spawn.return_value = process([LINK])
+    token = secrets.token_urlsafe()
+    path = tmp_path / "db"
+    settings = Settings(
+        _env_file=None, api_token=token, database_path=path, interfaces_enabled=True
+    )
+    headers = {"Authorization": f"Bearer {token}"}
+    with TestClient(create_app(settings), headers=headers) as client:
+        body = {"provider_id": "interfaces", "provider_instance_id": "local"}
+        run = client.post(RUNS, json=body).json()["discovery_run_id"]
+        assert wait(client, run) == "success"
+    db = sqlite3.connect(path)
+    try:
+        legacy = json.loads(db.execute("SELECT data FROM runs").fetchone()[0])
+        del legacy["reconciliation"]
+        legacy.update(
+            status="partial",
+            errors=[
+                dict(
+                    code="invalid_response",
+                    message="Identity conflict: insufficient_evidence",
+                    retryable=False,
+                    occurred_at=legacy["completed_at"],
+                )
+            ],
+        )
+        db.execute("UPDATE runs SET data=?", (json.dumps(legacy),))
+        db.commit()
+        with TestClient(create_app(settings), headers=headers) as client:
+            for row in [client.get(RUNS).json()[0], client.get(f"{RUNS}/{run}").json()]:
+                assert row["status"] == "partial" and row["error_count"] == 1
+                assert row["reconciliation"] is None
+        assert json.loads(db.execute("SELECT data FROM runs").fetchone()[0]) == legacy
+    finally:
+        db.close()

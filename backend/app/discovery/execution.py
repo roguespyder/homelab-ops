@@ -74,6 +74,12 @@ class DiscoveryRunStatus(StrEnum):
     SKIPPED = "skipped"
 
 
+class ReconciliationCounts(DomainModel):
+    reconciled: int = Field(ge=0)
+    unresolved: int = Field(ge=0)
+    conflicting: int = Field(ge=0)
+
+
 class DiscoveryResult(DomainModel):
     discovery_run_id: UUID
 
@@ -87,6 +93,8 @@ class DiscoveryResult(DomainModel):
 
     observations: list[AssetObservation] = Field(default_factory=list)
     errors: list[DiscoveryError] = Field(default_factory=list)
+
+    reconciliation: ReconciliationCounts | None = None
 
     @property
     def observation_count(self) -> int:
@@ -108,15 +116,19 @@ class DiscoveryResult(DomainModel):
         if self.status == DiscoveryRunStatus.SUCCESS and self.errors:
             raise ValueError("Successful discovery cannot contain errors")
 
-        if (
-            self.status
-            in {
-                DiscoveryRunStatus.PARTIAL,
-                DiscoveryRunStatus.FAILED,
-            }
-            and not self.errors
+        counts = self.reconciliation
+        if counts is not None:
+            if counts.reconciled + counts.unresolved + counts.conflicting != self.observation_count:
+                raise ValueError("Reconciliation totals must match observations")
+            if counts.conflicting and self.status != DiscoveryRunStatus.PARTIAL:
+                raise ValueError("Identity conflicts require partial status")
+
+        if self.status == DiscoveryRunStatus.FAILED and not self.errors:
+            raise ValueError("Failed discovery requires errors")
+        if self.status == DiscoveryRunStatus.PARTIAL and not (
+            self.errors or (counts and counts.conflicting)
         ):
-            raise ValueError("Partial or failed discovery requires errors")
+            raise ValueError("Partial discovery requires errors or identity conflicts")
 
         if self.status == DiscoveryRunStatus.PARTIAL and not self.observations:
             raise ValueError("Partial discovery requires observations")
