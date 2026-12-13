@@ -429,8 +429,9 @@ asyncio.run(seed())
       await page.getByRole('button', { name: 'Table', exact: true }).click()
       await page.getByText('Inspect inferred').click()
       await layout()
-      await page.locator('summary').first().click()
-      await page.locator('details a').first().click()
+      const evidence = page.locator('details').filter({ has: page.locator('a[href^="/history/"]') }).first()
+      await evidence.locator('summary').click()
+      await evidence.getByRole('link').first().click()
       await expect(
         page.getByRole('heading', { name: 'Terminal result' }),
       ).toBeVisible()

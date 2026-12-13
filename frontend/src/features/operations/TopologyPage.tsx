@@ -1,3 +1,4 @@
+import { Infrastructure } from './Infrastructure'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import type { z } from 'zod'
@@ -154,6 +155,16 @@ export function TopologyPage() {
             </option>
           ))}
         </select>
+        <select
+          aria-label="Device identity"
+          name="identity"
+          defaultValue={filters.get('identity') || ''}
+        >
+          <option value="">All device identities</option>
+          <option value="verified">Verified identity</option>
+          <option value="provisional">Provisional identity</option>
+          <option value="ambiguous">Ambiguous identity</option>
+        </select>
         <button className="primary">Apply filters</button>
         <button type="reset">Reset</button>
       </form>
@@ -179,6 +190,48 @@ export function TopologyPage() {
                   Table
                 </button>
               </div>
+              {s.groups && s.groups.length > 0 && (
+                <details open>
+                  <summary>Logical overview · {s.group_count} groups</summary>
+                  <p>
+                    Interface → subnet · counts include all pages. Select again
+                    to collapse.
+                  </p>
+                  <div className="bar">
+                    <button
+                      aria-pressed={!filters.has('group')}
+                      onClick={() => {
+                        filters.delete('group')
+                        apply(filters)
+                        change(0)
+                      }}
+                    >
+                      All groups
+                    </button>
+                    {s.groups.map((g) => (
+                      <button
+                        key={g.id}
+                        aria-pressed={filters.get('group') === g.id}
+                        onClick={() => {
+                          if (filters.get('group') === g.id)
+                            filters.delete('group')
+                          else filters.set('group', g.id)
+                          apply(filters)
+                          change(0)
+                        }}
+                      >
+                        {visible(g.instance)} · {visible(g.scope)} →{' '}
+                        {visible(g.prefix || 'Interface evidence')} ({g.count})
+                      </button>
+                    ))}
+                  </div>
+                  {(s.group_count ?? 0) > s.groups.length && (
+                    <p>
+                      Largest 128 groups shown. Search to narrow the overview.
+                    </p>
+                  )}
+                </details>
+              )}
               {!s.items.length ? (
                 <Empty>
                   {s.relationships
@@ -259,6 +312,7 @@ export function TopologyPage() {
           )
         }}
       </Panel>
+      <Infrastructure />
     </Refresh>
   )
 }

@@ -136,3 +136,37 @@ class Graph:
             self.add(event, scope, "non-device", str(ip))
             return None
         return str(ip)
+
+
+def group_links(links, selection=None):
+    """Group within provider scope. Membership claims never become verified links."""
+    import hashlib
+    import json
+
+    groups = {}
+    selected = []
+    for link in links:
+        prefix = (
+            link.target
+            if link.kind == "subnet"
+            else link.via
+            if link.kind == "membership"
+            else None
+        )
+        instance = link.evidence[0].instance
+        key = (instance, link.scope, prefix)
+        if key not in groups:
+            groups[key] = dict(
+                id=hashlib.sha256(json.dumps(key).encode()).hexdigest(),
+                instance=instance,
+                scope=link.scope,
+                prefix=prefix,
+                count=0,
+            )
+        item = groups[key]
+        item["count"] += 1
+        if selection == item["id"]:
+            selected.append(link)
+    return sorted(
+        groups.values(), key=lambda x: (-x["count"], x["id"])
+    ), selected if selection else links

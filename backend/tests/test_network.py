@@ -222,3 +222,25 @@ async def test_large_history_cached_and_invalidated(tmp_path, monkeypatch):
     assert len(await db.transact(project)) == 201
     await db.close()
     await writer.close()
+
+
+def test_bounded_topology_groups():
+    from types import SimpleNamespace as Row
+
+    from app.inventory.topology import group_links
+
+    links = [
+        Row(
+            kind="membership",
+            scope="same",
+            via="192.0.2.0/24",
+            evidence=[Row(instance=str(i % 200))],
+        )
+        for i in range(10000)
+    ]
+    groups, all_links = group_links(links)
+    assert len(groups) == 200 and len(all_links) == 10000
+    _, selected = group_links(links, groups[0]["id"])
+    assert len(selected) == 50 and all(
+        x.evidence[0].instance == groups[0]["instance"] for x in selected
+    )

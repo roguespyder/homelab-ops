@@ -1,3 +1,4 @@
+import { Infrastructure } from './Infrastructure'
 import { Measured } from '../observability/Measured'
 import { useList } from './list'
 import { visible } from './visible'
@@ -90,6 +91,7 @@ export function NetworkPage() {
       description="Passive interface and neighbor history. Cached addresses and states do not indicate current availability."
     >
       <Composition />
+      <Infrastructure />
       <form
         key={filters.toString()}
         className="bar"

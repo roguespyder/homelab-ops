@@ -103,7 +103,7 @@ export const Summary = z.object({
   enabled: count,
 })
 export const Asset = z.object({
- health:text.nullish(),
+  health: text.nullish(),
   kubernetes: z.boolean().optional(),
   id,
   name: text,
@@ -265,6 +265,18 @@ export const Relation = z.object({
     .min(1),
 })
 export const Topology = z.object({
+  group_count: count.optional(),
+  groups: z
+    .array(
+      z.object({
+        id: text,
+        instance: text,
+        scope: text,
+        prefix: text.nullable(),
+        count,
+      }),
+    )
+    .optional(),
   total: count,
   relationships: count,
   interfaces: count,

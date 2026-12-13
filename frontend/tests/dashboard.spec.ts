@@ -41,6 +41,7 @@ test.beforeEach(async () => {
   posts = []
   polls = 0
   fixtures = {
+    'network/management': [],
     'network/topology': {
       total: 0,
       relationships: 0,
@@ -1438,6 +1439,67 @@ test('application inventory filters by instance evidence and preserves details',
       ).toBeLessThanOrEqual(width + 1)
       await page.screenshot({
         path: process.env.OPS_CAPTURE_APPS + '/' + width + '.png',
+        fullPage: true,
+      })
+    }
+  }
+  expect(posts).toEqual([])
+})
+
+test('managed groups retain ambiguous LLDP evidence and scope', async ({
+  page,
+}) => {
+  const group = {
+    id: 'a'.repeat(64),
+    scope: 'uplink',
+    prefix: '192.0.2.0/24',
+    instance: 'fixture',
+    count: 500,
+  }
+  Object.assign(fixtures['network/topology'] as object, {
+    groups: [group],
+    group_count: 1,
+  })
+  fixtures['network/management'] = [
+    {
+      alias: 'test-edge',
+      generation: 'fixture',
+      state: 'observed',
+      role: 'switch',
+      adapter: 'snapshot',
+      observed_at: time,
+      interfaces: [
+        {
+          rx_bps: 5000000,
+          port: {
+            index: 1,
+            name: 'uplink',
+            kind: 'physical',
+            admin: true,
+            up: true,
+            vlans: [12, 15],
+            lldp: ['left', 'right'],
+            gateways: [],
+            routes: [],
+          },
+        },
+      ],
+    },
+  ]
+  await page.goto(base + '/topology')
+  await page.getByRole('button', { name: /uplink.*500/ }).click()
+  await expect(page).toHaveURL(/group=aaaa/)
+  await page.getByText(/test-edge · switch/).click()
+  await expect(page.getByText(/ambiguous → left, right/)).toBeVisible()
+  await expect(page.getByText(/5 Mbit/)).toBeVisible()
+  if (process.env.OPS_CAPTURE_NETWORK) {
+    for (const width of [360, 390, 768, 1024, 1280, 1440, 1920, 2560]) {
+      await page.setViewportSize({ width, height: 900 })
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(width + 1)
+      await page.screenshot({
+        path: process.env.OPS_CAPTURE_NETWORK + '/' + width + '.png',
         fullPage: true,
       })
     }
