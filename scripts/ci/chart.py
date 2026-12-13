@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+import re
 import subprocess
 import tarfile
 import tempfile
@@ -50,6 +51,60 @@ def install(folder):
             tar.extract(name, folder, filter="data")
 
 
+def check_credentials(container, volumes, live, alternate):
+    paths = []
+    for mount in container["volumeMounts"]:
+        # The packaged backend aliases /var/run to /run.
+        path = Path(re.sub(r"^/var/run(?=/|$)", "/run", mount["mountPath"]))
+        for other in paths:
+            assert not (path.is_relative_to(other) or other.is_relative_to(path)), (
+                path,
+                other,
+            )
+        paths.append(path)
+        if path == Path("/run/secrets"):
+            assert mount == {
+                "name": "credentials",
+                "mountPath": "/run/secrets",
+                "readOnly": True,
+            }
+    assert Path("/run/secrets") in paths
+    backend = container["name"] == "backend"
+    name = "alternate" if alternate else "ops-access"
+    items = [{"key": "api_token", "path": "api_token"}]
+    if not backend:
+        items.append({"key": "browser_password", "path": "browser_password"})
+    assert {key for key, v in volumes.items() if "projected" in v} == (
+        {"credentials"} if backend and live else set()
+    )
+    if backend and live:
+        root = "kubernetes.io/serviceaccount/"
+        assert volumes["credentials"]["projected"] == {
+            "defaultMode": 0o440,
+            "sources": [
+                {"secret": {"name": name, "items": items}},
+                {
+                    "serviceAccountToken": {
+                        "path": root + "token",
+                        "expirationSeconds": 3600,
+                    }
+                },
+                {
+                    "configMap": {
+                        "name": "kube-root-ca.crt",
+                        "items": [{"key": "ca.crt", "path": root + "ca.crt"}],
+                    }
+                },
+            ],
+        }
+    else:
+        assert volumes["credentials"]["secret"] == {
+            "defaultMode": 0o440,
+            "secretName": name,
+            "items": items,
+        }
+
+
 def check(folder):
     helm = folder / "linux-amd64/helm"
     env = {"HOME": str(folder), "KUBECONFIG": "/dev/null", "PATH": os.environ["PATH"]}
@@ -65,6 +120,7 @@ def check(folder):
         "1.34.0",
     ]
     for bad in [
+        "networkPolicy.enabled=true,networkPolicy.dnsNamespace=",
         "backend.replicas=2",
         "storage.accessMode=ReadWriteMany",
         "demo=false,telemetry=true",
@@ -82,6 +138,14 @@ def check(folder):
         ), bad
     for profile, args in {
         "default": [],
+        "isolated": [
+            "--set",
+            "networkPolicy.enabled=true,networkPolicy.dnsNamespace=resolver,networkPolicy.dnsPodLabels.k8s-app=custom",
+        ],
+        "live": [
+            "--set",
+            "demo=false,discovery.enabled=true,discovery.instance=fixture,discovery.displayName=Fixture,discovery.createRBAC=true,credentialsSecret=alternate",
+        ],
         "fleet": ["-f", "deploy/fleet/evaluation.yaml"],
         "upgrade": [
             "--is-upgrade",
@@ -111,14 +175,18 @@ def check(folder):
         docs = list(yaml.safe_load_all(data))
         kinds = [r["kind"] for r in docs]
         integrated = profile == "integrated"
+        live = integrated or profile == "live"
         assert (
             "Secret" not in kinds
             and b"Bearer " not in data
             and b"BEGIN PRIVATE" not in data
         )
         assert ("Ingress" in kinds) == integrated
-        assert ("ClusterRole" in kinds) == integrated
-        assert kinds.count("NetworkPolicy") == 2 * int(integrated)
+        assert ("ClusterRole" in kinds) == live
+        assert ("ClusterRoleBinding" in kinds) == live
+        assert kinds.count("NetworkPolicy") == 2 * int(
+            integrated or profile == "isolated"
+        )
         assert kinds.count("PersistentVolumeClaim") == int(profile != "upgrade")
         assert (
             kinds.count("Deployment")
@@ -136,7 +204,43 @@ def check(folder):
                         "secrets",
                         "pods/exec",
                     }
-            if kind == "ConfigMap" and not integrated:
+            if kind == "ClusterRoleBinding":
+                assert obj["subjects"] == [
+                    {
+                        "kind": "ServiceAccount",
+                        "namespace": "synthetic",
+                        "name": "ops-fixture-backend",
+                    }
+                ]
+            if kind == "NetworkPolicy":
+                rules = obj["spec"]["egress"]
+                if obj["metadata"]["name"].endswith("-backend"):
+                    assert rules == []
+                else:
+                    backend_rule, dns = rules
+                    assert backend_rule["ports"] == [{"port": 8000, "protocol": "TCP"}]
+                    custom = profile == "isolated"
+                    assert dns["to"] == [
+                        {
+                            "namespaceSelector": {
+                                "matchLabels": {
+                                    "kubernetes.io/metadata.name": "resolver"
+                                    if custom
+                                    else "kube-system"
+                                }
+                            },
+                            "podSelector": {
+                                "matchLabels": {
+                                    "k8s-app": "custom" if custom else "kube-dns"
+                                }
+                            },
+                        }
+                    ]
+                    assert {(p["port"], p["protocol"]) for p in dns["ports"]} == {
+                        (53, "TCP"),
+                        (53, "UDP"),
+                    }
+            if kind == "ConfigMap" and not live:
                 assert obj["data"] == {
                     "OPS_DEMO_ENABLED": "true",
                     "OPS_SCHEDULING_ENABLED": "false",
@@ -158,12 +262,22 @@ def check(folder):
             backend = container["name"] == "backend"
             volumes = {v["name"]: v for v in pod["volumes"]}
             assert not pod["automountServiceAccountToken"]
-            assert ("identity" in volumes) == (integrated and backend)
+            assert pod["serviceAccountName"] == "ops-fixture-" + container["name"]
+            assert ("integrations" in volumes) == (backend and integrated)
+            if backend and integrated:
+                assert volumes["integrations"]["secret"]["secretName"] == "external"
+            check_credentials(container, volumes, live, profile == "live")
+            if backend:
+                assert (
+                    pod["securityContext"]["runAsUser"]
+                    == pod["securityContext"]["fsGroup"]
+                    == 10001
+                )
             assert (
                 pod["securityContext"]["runAsNonRoot"]
                 and pod["securityContext"]["runAsUser"] > 0
             )
-            assert "@sha256:" in container["image"]
+            assert re.fullmatch(r"[^@]+@sha256:[0-9a-f]{64}", container["image"])
             assert container["securityContext"] == {
                 "readOnlyRootFilesystem": True,
                 "allowPrivilegeEscalation": False,

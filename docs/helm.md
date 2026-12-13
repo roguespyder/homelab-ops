@@ -74,6 +74,14 @@ discovery.displayName. Choose discovery.createRBAC only with permission
 for cluster-wide read access. Otherwise independently bind the backend
 ServiceAccount to the [reviewed read-only permissions](kubernetes-access.md).
 The projected short-lived token and CA are mounted only for discovery.
+The backend mounts one read-only projection at `/run/secrets` (0440,
+fsGroup 10001). The image aliases `/var/run` to `/run`. Keep the token and
+CA below `kubernetes.io/serviceaccount/` in that projection so runtime
+mount creation never writes into a read-only Secret. Avoid subPath so
+kubelet updates remain visible. After a live rollout run
+`bash scripts/validation/helm-live.sh NAMESPACE RELEASE` on the operator
+host with the intended context. Offline CI cannot exercise OCI startup.
+Verify discovery again after token rotation on the same pod.
 The fixed kube-system resource name is required for the existing cluster
 UID read. It does not select a deployment namespace. Do not grant Secrets
 access or use a cluster administrator kubeconfig.
@@ -107,7 +115,11 @@ enforce TLS and preserve Host and Authorization at the trusted controller.
 Require upstream access controls, audit and rate limits. This package
 does not support public multi-user access. NetworkPolicies require an
 enforcing CNI. When enabled, allow only the intended ingress peers in
-networkPolicy.frontendFrom. Backend egress defaults denied. Supply
+networkPolicy.frontendFrom. DNS uses TCP and UDP 53 only to pods matching
+networkPolicy.dnsPodLabels (default `k8s-app: kube-dns`) in
+networkPolicy.dnsNamespace (default `kube-system`). Override both for
+other resolvers. Use external policies for node-local DNS if needed.
+Backend egress defaults denied. Supply
 networkPolicy.backendEgress rules scoped to approved DNS, API and
 monitoring destinations. Validate connectivity and enforcement independently.
 

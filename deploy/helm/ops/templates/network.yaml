@@ -42,5 +42,11 @@ spec:
               app.kubernetes.io/instance: {{ .Release.Name | quote }}
               app.kubernetes.io/component: backend
       ports: [{port: 8000, protocol: TCP}]
-    - ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ required "dnsNamespace required" .Values.networkPolicy.dnsNamespace | quote }}
+          podSelector:
+            matchLabels: {{ required "dnsPodLabels required" .Values.networkPolicy.dnsPodLabels | toJson }}
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
 {{- end }}
