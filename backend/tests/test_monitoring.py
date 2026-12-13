@@ -110,3 +110,75 @@ async def test_busy(settings, monkeypatch):
     job.cancel()
     with pytest.raises(asyncio.CancelledError):
         await job
+
+
+@pytest.mark.asyncio
+async def test_explicit_health_contract(settings, monkeypatch):
+    config = dict(
+        url="https://example.test/health",
+        expected_status=403,
+        application="shared",
+        environment="test",
+        dependencies=["second", "missing", "first"],
+    )
+    settings.endpoints_file.write_text(
+        json.dumps({"first": config, "second": dict(config, generation="new")})
+    )
+
+    class Stream:
+        def get_extra_info(self, key):
+            return self if key == "ssl_object" else ("192.0.2.1", 443)
+
+        def getpeercert(self):
+            return dict(
+                subject=((("commonName", "secret value"),),),
+                issuer=((("commonName", "Fixture CA"),),),
+                notBefore="Jan  1 00:00:00 2025 GMT",
+                notAfter="Jan  1 00:00:00 2030 GMT",
+            )
+
+    outcomes = [403, httpx2.ConnectError("secret"), httpx2.ReadTimeout("secret")]
+
+    def reply(request):
+        result = outcomes.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return httpx2.Response(result, extensions={"network_stream": Stream()})
+
+    monkeypatch.setattr(httpx2, "AsyncHTTPTransport", lambda **kw: httpx2.MockTransport(reply))
+    monitor = Monitor(settings)
+    sample = await monitor.check("first")
+    assert sample.available and sample.tls_verified and sample.peer == "192.0.2.1"
+    assert sample.valid_from.year == 2025 and sample.expires.year == 2030
+    assert sample.issuer == "Fixture CA" and sample.subject is None
+    for error in ["unavailable", "timeout"]:
+        assert (await monitor.check("first")).error == error
+    evidence = list(monitor.evidence("first"))
+    assert [e.availability for e in evidence] == [True, False, False]
+    assert all(e.health == "unknown" for e in evidence)
+    assert [d.confidence for d in evidence[0].dependencies] == [
+        "configured",
+        "unresolved",
+        "conflict",
+    ]
+    assert "secret" not in str(monitor.history)
+    assert "example.test" not in str(monitor.applications)
+    config["generation"] = "replacement"
+    settings.endpoints_file.write_text(json.dumps({"first": config}))
+    restarted = Monitor(settings)
+    assert restarted.applications["first"].generation == "replacement"
+    assert not restarted.history["first"]
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        '{"a":"https://one.test","a":"https://two.test"}',
+        '{"a":{"url":"https://one.test","expected_status":true}}',
+        '{"a":{"url":"https://one.test","redirect":true}}',
+    ],
+)
+def test_invalid_endpoint_policy(settings, raw):
+    settings.endpoints_file.write_text(raw)
+    with pytest.raises(ValueError, match="Invalid monitoring configuration"):
+        Monitor(settings)
