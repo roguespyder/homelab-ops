@@ -60,3 +60,33 @@ target, namespace, endpoint, module and protocol. Review each
 http_duration phase separately from overall latency. The connect
 history request remains supported. Missing expiry stays unknown.
 No probe is initiated. Next is 08R3 presentation.
+
+## 08R3 · #104 · phase08-r3
+
+08R2 merged in #103 as `e7ed300`. Both push workflows passed and
+the tested tree matched main. Follow #104 for the presentation PR.
+
+In Metrics, choose Active (default), Dropped or All. Search and sorting
+apply within this selection before pagination. Source totals remain
+independent. Select a measurement family and use Resource ordering
+to compare readings. Expand evidence for technical label values.
+
+On Overview compare weighted CPU and memory coverage separately.
+Check the busiest mount, GPU and VRAM peaks. Peaks can belong to
+different devices. Unknown probes count toward coverage. On Compute,
+compare capacity, allocatable and measured values on the same node.
+Expand Disk activity and network interfaces for throughput and errors.
+Interface names suggest candidates only. Confirm type independently.
+Review workload coverage per scope. Never add container readings to
+their pod or controller summaries. Inspect grouped probes on Alerts
+and Applications. Select an individual metric for its history.
+
+For live acceptance follow the [Phase 08 checklist](phase-08.md) with
+the checks above. Record the time, source, snapshot, unresolved evidence
+and short and seven-day chart gaps. Keep deployment and operator
+acceptance separate from these offline tests.
+
+Offline #104 passed Ruff, 338 backend tests, lint, typecheck, build,
+37 frontend tests, full-stack Chromium and all eight responsive widths.
+10000 synthetic targets rendered in 637 ms and history rendered in
+99 ms. See ~/roguespyder-acceptance/overnight-phases-08R-13/08R3/.

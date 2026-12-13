@@ -1300,3 +1300,79 @@ if (process.env.OPS_CAPTURE_PHASE08) {
     })
   })
 }
+
+test('active targets by default and grouped probe timings', async ({
+  page,
+}) => {
+  const source = { id: 'test', name: 'Fixture', state: 'available' }
+  const match = {
+    asset: null,
+    device: null,
+    cluster: null,
+    evidence: 'unresolved',
+  }
+  fixtures['telemetry/status'] = { sources: [] }
+  fixtures['telemetry/targets'] = {
+    sources: [
+      {
+        ...source,
+        items: ['up', 'dropped'].map((health) => ({
+          source: 'test',
+          health,
+          labels: { instance: health + '-example' },
+          exporter: 'Other',
+          last_scrape: null,
+          seconds: null,
+          interval: null,
+          timeout: null,
+          error: null,
+          match,
+        })),
+      },
+    ],
+  }
+  fixtures['telemetry/measurements'] = {
+    units: { probe: 'state', latency: 's', http_duration: 's' },
+    sources: [
+      {
+        ...source,
+        items: ['probe', 'latency', 'http_duration'].map((metric) => ({
+          source: 'test',
+          metric,
+          match,
+          labels: {
+            instance: 'example',
+            protocol: 'https',
+            ...(metric === 'http_duration' ? { phase: 'tls' } : {}),
+          },
+          points: [
+            {
+              timestamp: 1,
+              state: 'fresh',
+              value: metric === 'probe' ? 1 : 0.25,
+            },
+          ],
+        })),
+      },
+    ],
+  }
+  await page.goto(base + '/metrics')
+  const scope = page.getByLabel('Target state')
+  await expect(scope).toHaveValue('Active')
+  await expect(page.getByText('up-example', { exact: true })).toBeVisible()
+  await expect(page.getByText('dropped-example', { exact: true })).toHaveCount(
+    0,
+  )
+  await scope.selectOption('Dropped')
+  await expect(page.getByText('dropped-example', { exact: true })).toBeVisible()
+  await expect(
+    page.getByText('1 up of 1 active · 1 dropped', { exact: false }),
+  ).toBeVisible()
+  await scope.selectOption('All')
+  await expect(page.getByText('up-example', { exact: true })).toBeVisible()
+  await page.getByLabel('Measurement family').selectOption('availability')
+  const row = page.getByRole('row').filter({ hasText: 'Available' })
+  await expect(row).toContainText('https')
+  await expect(row).toContainText('latency · 250 ms')
+  await expect(row).toContainText('tls')
+})

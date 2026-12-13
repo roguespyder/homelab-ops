@@ -185,8 +185,11 @@ function Member({ row }: { row: RecordNode }) {
         )),
       )}
       <Measured group="filesystems" asset={row.asset_id} only="filesystem" />
-      <Measured group="network" asset={row.asset_id} only="rx_bytes" />
-      <Measured group="network" asset={row.asset_id} only="tx_bytes" />
+      <details>
+        <summary>Disk activity and network interfaces</summary>
+        <Measured group="disks" asset={row.asset_id} />
+        <Measured group="network" asset={row.asset_id} />
+      </details>
       <small>
         {row.pods.length} observed pod{' '}
         {row.pods.length === 1 ? 'assignment' : 'assignments'}
@@ -282,11 +285,13 @@ function NodeRow({ row: r }: { row: RecordNode }) {
         </td>
         <td data-column="Role">{r.roles.join(', ') || '—'}</td>
         <td data-column="CPU">
-          {amount('cpu', r.capacity.cpu)}
+          Capacity {amount('cpu', r.capacity.cpu)}
+          <small> · Allocatable {amount('cpu', r.allocatable.cpu)}</small>
           <Measured asset={r.asset_id} only="cpu" />
         </td>
         <td data-column="Memory">
-          {amount('memory', r.capacity.memory)}
+          Capacity {amount('memory', r.capacity.memory)}
+          <small> · Allocatable {amount('memory', r.allocatable.memory)}</small>
           <Measured asset={r.asset_id} only="memory" />
         </td>
         <td data-column="Storage">
@@ -519,13 +524,13 @@ export function Compute() {
                   <>
                     <HealthCounts values={data.counts} />
                     <small>
-                      Bars show the allocatable share of reported capacity. Pod
-                      assignments are observed links only.
+                      Capacity bars show the allocatable share. Pod assignments
+                      are observed links only.
                     </small>
                     <div className="bar">
                       <p className="mr-auto">
                         {table ? 'Capacity' : 'Capacity / allocatable'} ·
-                        Utilization is not collected
+                        Measured utilization depends on fresh exporter evidence
                       </p>
                       {['Grid', 'Table'].map((mode) => (
                         <button
