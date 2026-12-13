@@ -68,7 +68,7 @@ a {
 }
 
 .ops {
-  @apply space-y-5 text-sm;
+  @apply text-sm;
   overflow-wrap: anywhere;
 }
 .ops h1 {
@@ -79,7 +79,7 @@ a {
 }
 .ops section,
 .ops .panel {
-  @apply rounded-xl border border-ops-border bg-ops-surface p-4 space-y-4 min-w-0;
+  @apply rounded-xl border border-ops-border bg-ops-surface min-w-0;
 }
 .ops .bar {
   @apply flex flex-wrap items-center gap-3;
@@ -135,13 +135,13 @@ main {
   background: radial-gradient(ellipse at 20% 0%, #0d2438, transparent 42rem);
 }
 .ops {
-  @apply mx-auto max-w-[1560px] tabular-nums;
+  @apply w-full tabular-nums;
 }
 .ops h2 {
   @apply tracking-tight;
 }
 .ops section {
-  @apply shadow-xl shadow-black/10 sm:p-5;
+  @apply shadow-sm shadow-black/10;
 }
 .ops .panel,
 .ops th {
@@ -356,4 +356,31 @@ nav a[aria-current] {
 }
 .ops button[aria-pressed='true'] {
   @apply border-cyan-400 bg-cyan-400/10;
+}
+
+/* Shared rhythm for surfaces, controls and tabular data. */
+.ops {
+  --unit: 0.5rem;
+  --gutter: calc(1.5 * var(--unit));
+}
+[data-density='comfortable'] .ops { --unit: 0.6875rem; }
+[data-density='expanded'] .ops { --unit: 0.875rem; }
+.ops :is(section, .panel, .metric, .metadata) { padding: var(--gutter); }
+.ops > * + *, .ops :is(section, .panel) > * + * { margin-block-start: var(--gutter); }
+.ops section {
+  background-image: linear-gradient(125deg, #14334b55, transparent 24rem);
+}
+.ops :is(.bar, .metrics, .metadata, .console-grid) { gap: var(--unit); }
+.ops .console-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 25rem), 1fr));
+}
+.ops :is(th, td) { padding: var(--unit) var(--gutter); }
+.ops :is(button, select, input) { padding-block: max(6px, calc(var(--unit) - 2px)); }
+.ops .search svg { top: 50%; transform: translateY(-50%); }
+.ops h2 { font-size: 1rem; }
+.ops :focus-visible { scroll-margin-block: 5rem; }
+@media (max-width: 900px) {
+  .ops { --gutter: min(0.75rem, var(--unit)); }
+  .ops :is(button, select, input) { min-height: 40px; }
 }

@@ -91,3 +91,11 @@ show the latest matching snapshot or flag historical identities. Expand a
 resource to follow incoming and outgoing logical references, then open
 Technical details for identifiers and normalized evidence. These links are
 independent of passive topology. See [snapshot rules](../kubernetes.md#snapshot-health).
+
+## Console layout
+
+Use the fluid .ops surface, .bar for wrapping toolbars, .console-grid for
+responsive cards and .metadata for detail fields. Use the shared spacing
+variables for compact (default), comfortable and expanded density. The
+header stores the selected density locally. Keep keyboard focus visible
+below the sticky header and provide text for every color indication.
