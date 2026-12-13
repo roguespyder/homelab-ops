@@ -140,3 +140,85 @@ async def test_only_persisted_associations_verify():
         else:
             assert device.identity == "ambiguous" and device.asset_id is None
     await db.close()
+
+
+@pytest.mark.asyncio
+async def test_prefix_classification_and_scope():
+    from app.inventory.network import build
+
+    db = SQLiteStore()
+    link = sighting("192.0.2.3", provider="interfaces")
+    link.identifiers.append(identifier(IdentifierType.INTERFACE, "test0", "test0"))
+    link.attributes = {
+        "addresses": [
+            {"local": "192.0.2.3", "prefixlen": 23},
+            {"local": "198.51.100.5", "prefixlen": 30},
+        ]
+    }
+    excluded = [
+        "127.0.0.1",
+        "::1",
+        "::",
+        "0.0.0.0",
+        "ff02::1",
+        "224.0.0.1",
+        "255.255.255.255",
+        "192.0.3.255",
+        "198.51.100.7",
+    ]
+    events = [
+        link,
+        sighting("192.0.2.255"),
+        sighting("192.0.3.255", dev="test1"),
+        *[sighting(ip) for ip in excluded],
+    ]
+    await db.transact(lambda r: [r.append(e) for e in events])
+    devices, graph = await db.transact(lambda r: r.cached(build))
+    assert len(devices) == 2
+    assert {ip for d in devices for ip in d.addresses} == {
+        "192.0.2.3",
+        "192.0.2.255",
+        "192.0.3.255",
+    }
+    assert {r.target for r in graph.links.values() if r.kind == "non-device"} == set(excluded)
+    assert any(r.certainty == "inferred" and len(r.evidence) == 2 for r in graph.links.values())
+    await db.close()
+
+
+@pytest.mark.asyncio
+async def test_large_history_cached_and_invalidated(tmp_path, monkeypatch):
+    from app.persistence import sqlite
+
+    path = tmp_path / "history.db"
+    db = SQLiteStore(path)
+    writer = SQLiteStore(path)
+    calls = 0
+    history = sqlite._Session.network_history
+
+    def counted(repo):
+        nonlocal calls
+        calls += 1
+        return history(repo)
+
+    monkeypatch.setattr(sqlite._Session, "network_history", counted)
+    await db.transact(
+        lambda r: [
+            r.append(sighting(f"2001:db8::{1 + i % 200:x}", hardware=None)) for i in range(2000)
+        ]
+    )
+    for _ in range(20):
+        assert len(await db.transact(project)) == 200
+    assert calls == 1
+    await writer.transact(lambda r: r.append(sighting()))
+    assert len(await db.transact(project)) == 201
+
+    def rollback(repo):
+        repo.append(sighting(dev="temp"))
+        assert len(project(repo)) == 202
+        raise ValueError
+
+    with pytest.raises(ValueError):
+        await db.transact(rollback)
+    assert len(await db.transact(project)) == 201
+    await db.close()
+    await writer.close()

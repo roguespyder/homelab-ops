@@ -56,8 +56,18 @@ def _decode[T: DomainModel](model: type[T], row: tuple[str, str]) -> T:
 
 
 class _Session:
-    def __init__(self, db: sqlite3.Connection):
+    def __init__(self, db: sqlite3.Connection, cache: dict):
         self.db = db
+        self.cache = cache
+
+    def cached[T](self, build: Callable[[Repositories], T]) -> T:
+        revision = (self.db.total_changes, self.db.execute("PRAGMA data_version").fetchone()[0])
+        if self.cache.get("revision") != revision:
+            self.cache.clear()
+            self.cache["revision"] = revision
+        if build not in self.cache:
+            self.cache[build] = build(self)
+        return self.cache[build]
 
     def save(self, asset: Asset) -> None:
         key = str(asset.id)
@@ -149,7 +159,7 @@ class _Session:
 
     def network_history(self) -> Iterator[AssetObservation]:
         rows = self.db.execute("""SELECT id,data FROM observations
-            WHERE json_extract(data,'$.provider_id') IN ('interfaces','neighbors')
+            WHERE json_extract(data,'$.provider_id') IN ('interfaces','neighbors','routes')
             ORDER BY stamp DESC,id""")
         for row in rows:
             yield _decode(AssetObservation, row)
@@ -202,6 +212,7 @@ class SQLiteStore:
         self._worker = ThreadPoolExecutor(max_workers=1)
         self._db: sqlite3.Connection | None = None
         self._closed = False
+        self._cache = {}
 
     def _run[T](self, operation: Callable[[Repositories], T]) -> T:
         new_demo = False
@@ -222,6 +233,7 @@ class SQLiteStore:
             self._db.execute("PRAGMA foreign_keys=ON")
         with self._db as db:
             db.execute("BEGIN IMMEDIATE")
+            before = db.total_changes
             version = db.execute("PRAGMA user_version").fetchone()[0]
             marker = db.execute("PRAGMA application_id").fetchone()[0]
             if self._demo and new_demo and not version and not marker:
@@ -235,7 +247,11 @@ class SQLiteStore:
                     db.execute(statement)
             elif version != 1:
                 raise ValueError("Unsupported inventory schema")
-            return operation(_Session(db))
+            try:
+                return operation(_Session(db, self._cache))
+            finally:
+                if db.total_changes != before:
+                    self._cache.clear()
 
     async def transact[T](self, operation: Callable[[Repositories], T]) -> T:
         if self._closed:

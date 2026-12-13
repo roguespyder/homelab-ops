@@ -65,7 +65,7 @@ def load_names(settings: Settings) -> dict[str, list[Name]]:
 
 def names(device: Device, records: dict[str, list[Name]]) -> list[Name]:
     evidence = {}
-    for event in device.history:
+    for event in device.named:
         for item in event.identifiers:
             if item.identifier_type in ("hostname", "fqdn") and item.scope in (None, device.scope):
                 if name := hostname(item.value):
