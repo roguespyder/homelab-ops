@@ -14,6 +14,8 @@ if [[ -s "$NVM_DIR/nvm.sh" ]]; then
 fi
 
 echo "===== VALIDATE SHELL SCRIPTS ====="
+bash -n run_backend.sh
+bash -n run_frontend.sh
 
 while IFS= read -r -d '' script; do
     echo "Checking: $script"
