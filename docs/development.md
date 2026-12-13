@@ -272,3 +272,30 @@ Only globally administered unicast MACs get longest-prefix hints. Private
 or conflicting assignments remain unknown. The assignee need not be the
 device manufacturer. Local administration says nothing about randomization.
 No download, external lookup, demo enrichment or identity match occurs.
+
+## Operator launchers
+
+Use the [development environment](#first-time-setup) and an existing
+private high-entropy token at `~/.local/state/roguespyder-demo/token`
+(mode 0600). Both scripts require that file. Keep state directories
+private. The scripts bind loopback only and disable scheduling.
+
+1. For historical inspection first confirm the expected nonempty file
+   `~/.local/state/roguespyder-passive/inventory.sqlite`. Stop if missing
+   or unexpected. Starting with a missing file can create a new database.
+2. From the repository root run `./run_backend.sh` (defaults to passive).
+   To simulate instead, stop the backend and use `./run_backend.sh demo`.
+   Demo uses `~/.local/state/roguespyder-demo/demo.sqlite`.
+3. Run `./run_frontend.sh` in another terminal. It checks backend health,
+   builds using the pinned Node version and starts the local proxy.
+4. Open [Network](http://127.0.0.1:5173/network). Check the mode and
+   database path in the backend terminal. Search or expand **Show evidence**
+   and compare **Run history**. Refresh only rereads storage. No new
+   discovery is necessary. Stop each script with Ctrl+C.
+
+Before starting passive mode optionally export absolute paths for
+[hostnames](#offline-hostname-evidence) and [IEEE data](#offline-vendor-hints).
+For [manual application checks](architecture/api.md#optional-endpoint-health)
+set `OPS_MONITORING_ENABLED=true` and `OPS_ENDPOINTS_FILE` to an absolute
+private JSON file path. Checks require separate authenticated backend
+requests. Leave monitoring disabled for historical inspection.
