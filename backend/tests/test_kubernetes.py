@@ -415,6 +415,8 @@ def test_application_evidence(tmp_path, monkeypatch):
     with TestClient(create_app(settings)) as client:
         assert discover(client)["status"] == "success"
         page = resources(client, "?view=applications")
+        apps = client.get("/api/v1/inventory/applications", headers=headers).json()["items"]
+        assert len(apps) == page["total"] and all(a["availability"] == "unknown" for a in apps)
         assert page["total"] == 3 and "private" not in str(resources(client))
         rows = {r["kind"]: r for r in page["items"]}
         assert rows["Ingress"]["links"][0]["reason"] == "explicit backend"

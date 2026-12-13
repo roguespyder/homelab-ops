@@ -7,6 +7,7 @@ import ssl
 from collections import deque
 from datetime import UTC, datetime
 from ipaddress import ip_address
+from pathlib import Path
 from time import perf_counter
 from typing import Literal
 from urllib.parse import urlsplit
@@ -23,7 +24,9 @@ from app.inventory.names import hostname
 
 class Endpoint(BaseModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True, strict=True)
-    url: str = Field(max_length=512, repr=False, exclude=True)
+    url: str | None = Field(default=None, max_length=512, repr=False, exclude=True)
+    health_get: bool = False
+    authorization_file: str | None = Field(default=None, repr=False, exclude=True, max_length=1024)
     expected_status: int | None = Field(default=None, ge=100, le=599)
     application: Alias | None = None
     product: Product = "http"
@@ -36,7 +39,7 @@ class Endpoint(BaseModel):
         return Application(
             instance=alias,
             application=self.application or alias,
-            **self.model_dump(exclude={"expected_status", "application"}),
+            **self.model_dump(exclude={"expected_status", "application", "health_get"}),
         )
 
 
@@ -132,11 +135,38 @@ def endpoints(settings: Settings) -> dict[str, Endpoint]:
                 targets = TypeAdapter(dict[Alias, Endpoint]).validate_python(
                     {k: {"url": v} if isinstance(v, str) else v for k, v in data.items()}
                 )
-                if all(valid_url(v.url) for v in targets.values()):
+                if all(
+                    (
+                        valid_url(v.url)
+                        if v.url
+                        else v.url is None
+                        and v.application
+                        and not v.health_get
+                        and v.expected_status is None
+                    )
+                    and (
+                        v.authorization_file is None
+                        or v.url
+                        and v.url.startswith("https://")
+                        and Path(v.authorization_file).is_absolute()
+                    )
+                    for v in targets.values()
+                ):
                     return targets
     except (OSError, ValueError, httpx2.InvalidURL, RecursionError):
         pass
     raise ValueError("Invalid monitoring configuration") from None
+
+
+def authorization(path):
+    with Path(path).open("rb") as stream:
+        header = stream.read(8193)
+    if len(header) > 8192:
+        raise OSError
+    value = header.decode("ascii").strip()
+    if not re.fullmatch(r"(Bearer|Basic) [A-Za-z0-9._~+/=-]{1,8000}", value):
+        raise OSError
+    return value
 
 
 class Busy(Exception):
@@ -148,8 +178,14 @@ class Monitor:
         self._targets = endpoints(settings)
         self.applications = {k: v.identity(k) for k, v in self._targets.items()}
         self.history: dict[str, deque[Sample]] = {k: deque(maxlen=64) for k in self._targets}
-        self.latest: dict[str, Sample | None] = dict.fromkeys(self._targets)
+        self.latest: dict[str, Sample | None] = dict.fromkeys(
+            k for k, v in self._targets.items() if v.url
+        )
+
         self._running: set[str] = set()
+
+    def health_resource(self, key: str) -> bool:
+        return self._targets[key].health_get
 
     def evidence(self, key: str):
         for sample in self.history[key]:
@@ -167,6 +203,8 @@ class Monitor:
     async def check(self, key: str) -> Sample:
         target = self._targets[key]
         url = target.url
+        if not url:
+            raise KeyError(key)
         if key in self._running or len(self._running) >= 4:
             raise Busy
         self._running.add(key)
@@ -176,7 +214,14 @@ class Monitor:
         error = None
         try:
             async with asyncio.timeout(5):
-                request = httpx2.Request("HEAD", url, headers={"Connection": "close"})
+                headers = {"Connection": "close"}
+                if target.authorization_file:
+                    headers["Authorization"] = await asyncio.to_thread(
+                        authorization, target.authorization_file
+                    )
+                request = httpx2.Request(
+                    "GET" if target.health_get else "HEAD", url, headers=headers
+                )
                 # Direct transport has no redirect, proxy, cookie or auth middleware.
                 async with httpx2.AsyncHTTPTransport(
                     verify=True, trust_env=False, retries=0
@@ -192,7 +237,7 @@ class Monitor:
                         await response.aclose()
         except (TimeoutError, httpx2.TimeoutException):
             error = "timeout"
-        except (OSError, httpx2.HTTPError):
+        except (OSError, UnicodeError, httpx2.HTTPError):
             error = "unavailable"
         finally:
             self._running.remove(key)

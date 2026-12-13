@@ -1376,3 +1376,71 @@ test('active targets by default and grouped probe timings', async ({
   await expect(row).toContainText('latency · 250 ms')
   await expect(row).toContainText('tls')
 })
+
+test('application inventory filters by instance evidence and preserves details', async ({
+  page,
+}) => {
+  const items = Array.from({ length: 2000 }, (_, i) => ({
+    key: 'configured/' + i,
+    name: 'Dashboard',
+    instance: 'instance-' + i,
+    source: 'configured',
+    environment: i === 1999 ? 'qa' : 'test',
+    product: 'grafana',
+    health: 'healthy',
+    availability: 'available',
+    observed: time,
+    success: time,
+    asset: null,
+    links: [{ name: 'storage', reason: 'depends on', basis: 'configured' }],
+    history: [
+      {
+        status: 200,
+        checked_at: time,
+        latency_ms: 13,
+        error: null,
+        tls_verified: true,
+        expires: time,
+      },
+    ],
+  }))
+  fixtures['inventory/applications'] = { items, partial: false }
+  fixtures['inventory/resources'] = {
+    items: [],
+    total: 0,
+    storage: {},
+    coverage: {},
+    kinds: [],
+    namespaces: [],
+  }
+  fixtures['telemetry/measurements'] = { units: {}, sources: [] }
+  fixtures['telemetry/alerts'] = { sources: [] }
+  const start = performance.now()
+  await page.goto(base + '/applications')
+  await expect(
+    page.getByText('Dashboard · instance-0', { exact: true }),
+  ).toBeVisible()
+  console.log(
+    'Application inventory 2000 rows through DOM ms',
+    performance.now() - start,
+  )
+  await page.getByLabel('Application environment').selectOption('qa')
+  await page.getByText('Dashboard · instance-1999', { exact: true }).click()
+  await expect(page.getByText(/TLS verified/)).toBeVisible()
+  await expect(page.getByText(/depends on/)).toBeVisible()
+  await page.getByLabel('Refresh Application inventory').click()
+  await expect(page.getByText(/TLS verified/)).toBeVisible()
+  if (process.env.OPS_CAPTURE_APPS) {
+    for (const width of [360, 390, 768, 1024, 1280, 1440, 1920, 2560]) {
+      await page.setViewportSize({ width, height: 900 })
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(width + 1)
+      await page.screenshot({
+        path: process.env.OPS_CAPTURE_APPS + '/' + width + '.png',
+        fullPage: true,
+      })
+    }
+  }
+  expect(posts).toEqual([])
+})
