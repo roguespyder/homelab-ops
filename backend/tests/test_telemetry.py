@@ -214,3 +214,24 @@ async def test_duplicates(clients, monkeypatch):
     monkeypatch.setattr(clients["a"], "query", query)
     rows, partial = await measure(clients["a"], "scrape", 0, lambda v: Match())
     assert partial and len(rows) == 1 and rows[0].points[0].value is None
+
+
+def test_compute_catalog():
+    from app.telemetry.catalog import expression, weighted
+    from app.telemetry.metrics import Match, Series, sample
+
+    assert "avg without(cpu,mode) (rate(node_cpu_seconds_total" in expression("cpu")
+    assert "MemAvailable" in expression("memory")
+    assert len(expression("compute")) < 4096
+    rows = [
+        Series(
+            source="one",
+            metric=k,
+            labels={},
+            match=Match(asset=node, cluster="cluster"),
+            points=[sample([500, v], 500)],
+        )
+        for node, cpu, cores in [("a", 0, 1), ("b", 100, 3)]
+        for k, v in (("cpu", cpu), ("logical", cores))
+    ]
+    assert list(weighted(rows))[0].points[0].value == 75

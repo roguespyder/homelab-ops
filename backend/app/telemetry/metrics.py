@@ -153,21 +153,31 @@ def reviewed(config, raw, dimensions=()):
 
 
 async def measure(client, key, duration, resolve):
-    definition = CATALOG[key]
+    from .catalog import GROUPS, expression
+
     now = int(time.time())
-    rows, partial = await client.query(definition.expression, now, duration)
+    rows, partial = await client.query(expression(key), now, duration)
     result = {}
     for row in rows:
+        metric = key
+        if key in GROUPS:
+            raw = row.get("metric")
+            metric = raw.get("ops_metric") if isinstance(raw, dict) else None
+            if metric not in GROUPS[key]:
+                partial = True
+                continue
+        definition = CATALOG[metric]
         values = reviewed(client.config, row.get("metric"), definition.dimensions)
         match = resolve(values)
         identity = (
+            metric,
             match.asset or values.get("instance"),
             *(
                 values.get(d)
                 for d in ("namespace", "pod", "container", "node", "uid", *definition.dimensions)
             ),
         )
-        if not any(identity):
+        if not any(identity[1:]):
             partial = True
             continue
         points = (
@@ -180,7 +190,7 @@ async def measure(client, key, duration, resolve):
         )
         series = Series(
             source=client.config.id,
-            metric=key,
+            metric=metric,
             labels=values,
             match=match,
             points=points or [Sample()],
