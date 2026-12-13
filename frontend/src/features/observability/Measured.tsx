@@ -31,6 +31,144 @@ const schema = z.object({
   sources: z.object({ name: text, state: text, items: series.array() }).array(),
 })
 type Row = z.infer<typeof series>
+const ranges = [
+  [900, '15 minutes'],
+  [3600, '1 hour'],
+  [21600, '6 hours'],
+  [86400, '24 hours'],
+  [604800, '7 days'],
+] as const
+function History({ row }: { row: Row }) {
+  const [duration, set] = useState(0)
+  const interval = useContext(IntervalContext)
+  const query = useQuery({
+    ...read(
+      schema,
+      '/telemetry/measurements?metric=' + row.metric + '&duration=' + duration,
+    ),
+    enabled: !!duration,
+    staleTime: 10000,
+    refetchInterval: (q) =>
+      duration && !q.state.error ? interval || false : false,
+  })
+  const points =
+    query.data?.sources
+      .flatMap((s) => s.items)
+      .find(
+        (r) =>
+          r.source === row.source &&
+          r.match.asset === row.match.asset &&
+          Object.keys({ ...r.labels, ...row.labels }).every(
+            (k) => r.labels[k] === row.labels[k],
+          ),
+      )?.points ?? []
+  const samples = points.filter(
+    (p) => p.timestamp !== null && p.value !== null && p.state === 'fresh',
+  )
+  const unit = query.data?.units[row.metric] ?? ''
+  const high = Math.max(unit === '%' ? 100 : 0, ...samples.map((p) => p.value!))
+  const low = Math.min(0, ...samples.map((p) => p.value!))
+  const step = Math.max(15, Math.ceil(duration / 300))
+  const end = query.dataUpdatedAt / 1000
+  const start = end - duration
+  const path = points
+    .map((p, i) => {
+      if (p.value === null || p.timestamp === null || p.state !== 'fresh') {
+        return ''
+      }
+      const x =
+        70 + 500 * Math.max(0, Math.min(1, (p.timestamp - start) / duration))
+      const y = 156 - (130 * (p.value - low)) / (high - low || 1)
+      const previous =
+        points[i - 1]?.state === 'fresh' ? points[i - 1].timestamp : null
+      const command =
+        previous && p.timestamp - previous <= step * 1.5 ? 'L' : 'M'
+      return command + x.toFixed(1) + ' ' + y.toFixed(1) + 'l0 0'
+    })
+    .join(' ')
+  const last = samples.at(-1)
+  const summary =
+    row.source +
+    ' · ' +
+    row.metric +
+    ' · ' +
+    samples.length +
+    ' samples · latest ' +
+    last?.value +
+    ' ' +
+    unit
+  return (
+    <div className="space-y-2">
+      <label>
+        History{' '}
+        <select value={duration} onChange={(e) => set(Number(e.target.value))}>
+          <option value={0}>Off</option>
+          {ranges.map(([n, label]) => (
+            <option key={n} value={n}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {!!duration && (
+        <>
+          {query.isError && <p role="alert">History unavailable</p>}
+          {query.isLoading ? (
+            'Loading history…'
+          ) : last ? (
+            <figure className="panel p-3">
+              <figcaption>
+                {summary} ·{' '}
+                <Time value={new Date(last.timestamp! * 1000).toISOString()} />
+              </figcaption>
+              <svg
+                role="img"
+                aria-label={summary}
+                viewBox="0 0 600 190"
+                className="w-full"
+                fill="currentColor"
+              >
+                <text x="4" y="15">
+                  {unit}
+                </text>
+                {[low, (high + low) / 2, high].map((v, i) => (
+                  <g key={i}>
+                    <text x="4" y={161 - i * 65}>
+                      {Number(v.toPrecision(3))}
+                    </text>
+                    <path
+                      stroke="currentColor"
+                      opacity=".2"
+                      d={'M70 ' + (156 - i * 65) + 'h500'}
+                    />
+                  </g>
+                ))}
+                <path
+                  d={path}
+                  fill="none"
+                  stroke="var(--color-ops-accent)"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                />
+                <text x="70" y="181">
+                  {ranges.find(([n]) => n === duration)?.[1]} ago
+                </text>
+                <text textAnchor="end" x="570" y="181">
+                  Now
+                </text>
+              </svg>
+            </figure>
+          ) : (
+            <p>No history available</p>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+function historic(r: Row) {
+  return !r.labels.scope && !/_(requests|limits)$/.test(r.metric)
+}
 function Reading({ row, unit }: { row: Row; unit: string }) {
   const p = row.points[0]
   const value = p?.value
@@ -46,7 +184,7 @@ function Reading({ row, unit }: { row: Row; unit: string }) {
     return <Time value={new Date(value * 1000).toISOString()} />
   if (unit === '%' && !row.metric.includes('_vs_'))
     return (
-      <Utilization metric={row.metric} percent={Number(value.toFixed(2))} />
+      <Utilization metric={row.metric+' utilization'} percent={Number(value.toFixed(2))} />
     )
   return (
     <span>
@@ -60,11 +198,13 @@ export function Measured({
   asset,
   device,
   only,
+  compact = false,
 }: {
   group?: string
   asset?: string | null
   device?: string
   only?: string
+  compact?: boolean
 }) {
   const interval = useContext(IntervalContext)
   const q = useQuery({
@@ -96,6 +236,54 @@ export function Measured({
         r.labels.instance ||
         r.match.asset ||
         'Unresolved'
+  if (compact) {
+    return (
+      <article className="panel p-3">
+        <h3>
+          <Link to={group === 'availability' ? '/applications' : '/compute'}>
+            {group} →
+          </Link>
+        </h3>
+        {data.sources.map((s) => {
+          const valid = s.items.filter((r) => r.points[0]?.value != null)
+          const probes = valid.filter((r) => r.metric === 'probe')
+          const selected =
+            group === 'compute'
+              ? valid.filter((r) => r.labels.scope === 'cluster')
+              : valid
+                  .filter((r) => ['filesystem', 'gpu_usage'].includes(r.metric))
+                  .sort((a, b) => b.points[0].value! - a.points[0].value!)
+                  .slice(0, 1)
+          return (
+            <div key={s.name}>
+              <small>
+                {s.name} · {s.state}
+              </small>
+              {group === 'availability' ? (
+                <p>
+                  {probes.length
+                    ? probes.filter((r) => r.points[0].value === 1).length +
+                      ' of ' +
+                      probes.length +
+                      ' successful'
+                    : 'No probes'}
+                </p>
+              ) : selected.length ? (
+                selected.map((r, i) => (
+                  <div key={i}>
+                    {group === 'compute' ? name(r) : 'Peak · ' + name(r)}
+                    {reading(r)}
+                  </div>
+                ))
+              ) : (
+                <p>No measurements available</p>
+              )}
+            </div>
+          )
+        })}
+      </article>
+    )
+  }
   if (asset || device)
     return (
       <div className="metadata">
@@ -111,6 +299,7 @@ export function Measured({
                 r.labels.index}{' '}
             </small>
             {reading(r)}
+            {!only && historic(r) && <History row={r} />}
           </div>
         ))}
       </div>
@@ -184,7 +373,10 @@ export function Measured({
                   </details>
                 </td>
                 <td data-column="Metric">{r.metric.replaceAll('_', ' ')}</td>
-                <td data-column="Value">{reading(r)}</td>
+                <td data-column="Value">
+                  {reading(r)}
+                  {historic(r) && <History row={r} />}
+                </td>
                 <td data-column="Sample">
                   {r.points[0]?.timestamp ? (
                     <Time

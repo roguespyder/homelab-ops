@@ -1,3 +1,4 @@
+import { RelatedAlerts, AlertPanel } from '../observability/Alerts'
 import { Measured } from '../observability/Measured'
 import { Readiness, Strip } from '../../components/ui/Indicators'
 import { useList } from './list'
@@ -298,6 +299,10 @@ function Evidence({
       )}
       <p className="my-2">{r.assessment?.reason}</p>
       <Measured group="workloads" asset={r.asset_id} />
+      <RelatedAlerts asset={r.asset_id} />
+      {r.kind === 'Service' && (
+        <Measured group="availability" asset={r.asset_id} />
+      )}
       <Facts facts={r.facts} />
       <div className="details-grid">
         {containers.success &&
@@ -705,6 +710,16 @@ export function Workloads({
           </div>
         )}
       </Panel>
+      {applications && (
+        <>
+          <p>
+            Probe results measure availability independently of Kubernetes
+            readiness.
+          </p>
+          <Measured group="availability" />
+          <AlertPanel compact />
+        </>
+      )}
       {!applications && <Measured group="workloads" />}
     </Refresh>
   )

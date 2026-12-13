@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query'
+import { read } from '../../lib/api/operations'
 import { z } from 'zod'
 import { Link } from 'react-router-dom'
 import { Panel, Table, Pager, Badge } from '../operations/Panels'
@@ -216,4 +218,20 @@ export function Alerts() {
       <Measured group="availability" />
     </Refresh>
   )
+}
+
+export function RelatedAlerts({ asset }: { asset: string | null }) {
+  const q = useQuery({ ...read(schema, '/telemetry/alerts'), staleTime: 10000 })
+  const rows =
+    q.data?.sources.flatMap((s) =>
+      s.items.filter((r) => asset && r.match.asset === asset),
+    ) ?? []
+  return rows.length ? (
+    <p>
+      <Link to="/alerts">
+        Related alerts ·{' '}
+        {rows.map((r) => [r.severity, r.name, r.state].join(' ')).join(', ')}
+      </Link>
+    </p>
+  ) : null
 }

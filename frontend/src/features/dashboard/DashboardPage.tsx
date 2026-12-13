@@ -1,3 +1,4 @@
+import { OverviewSignals } from '../observability/Metrics'
 import { Strip, Distribution } from '../../components/ui/Indicators'
 import { Composition } from '../operations/Composition'
 import { Network, Boxes, Radar, Power, Activity } from 'lucide-react'
@@ -156,6 +157,7 @@ export function DashboardPage() {
           </>
         )}
       </Panel>
+      <OverviewSignals />
     </Refresh>
   )
 }
