@@ -17,6 +17,7 @@ from app.discovery.registry import DiscoveryProviderRegistry
 from app.discovery.service import DiscoveryService, Policy
 from app.inventory.names import load_names
 from app.inventory.vendors import allocations
+from app.monitoring import Monitor
 from app.persistence.sqlite import SQLiteStore
 
 
@@ -61,6 +62,7 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
+        application.state.monitor = Monitor(settings)
         service = service_factory() if service_factory else configured_service(settings)
         application.state.discovery = service
         application.state.names = load_names(settings)

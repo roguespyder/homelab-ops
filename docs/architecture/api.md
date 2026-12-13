@@ -66,3 +66,21 @@ Errors use a detail string, for example HTTP 409 with
 404 unknown resource, 409 busy/pending/too late, 422 invalid input,
 500 internal failure and 503 unavailable storage. Never parse diagnostics
 for control flow.
+
+### Optional endpoint health
+
+Set `OPS_MONITORING_ENABLED=true` and `OPS_ENDPOINTS_FILE` to a private
+JSON object outside Git mapping up to 32 short aliases to individual
+canonical HTTP(S) health URLs. Use lowercase alias letters, digits,
+underscore and hyphen starting with a letter. Use trusted operator-managed
+hosts, DNS and simple paths. Omit credentials, secrets, query strings,
+fragments, templates and ranges. Restart after changes. Demo ignores it.
+
+Use authenticated GET /monitoring/endpoints for aliases and latest samples
+(null before first check). Send an empty authenticated POST to
+/monitoring/endpoints/{alias}/check directly on the backend. Checks are
+manual only, independent of discovery, with one outstanding per alias and
+four total. HEAD has a five-second deadline, verified TLS, no redirects,
+no retries and zero body consumption. Reject headers over 16 KiB after
+transport parsing. Only 2xx counts as available. Null status includes
+timeouts and transport failures. Latest samples reset on restart.
