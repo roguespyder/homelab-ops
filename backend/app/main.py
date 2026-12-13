@@ -15,6 +15,7 @@ from app.discovery.providers.neighbors import Neighbors
 from app.discovery.providers.routes import Routes
 from app.discovery.registry import DiscoveryProviderRegistry
 from app.discovery.service import DiscoveryService, Policy
+from app.inventory.names import load_names
 from app.persistence.sqlite import SQLiteStore
 
 
@@ -61,6 +62,7 @@ def create_app(
     async def lifespan(application: FastAPI):
         service = service_factory() if service_factory else configured_service(settings)
         application.state.discovery = service
+        application.state.names = load_names(settings)
         try:
             await service.start(scheduled=settings.scheduling_enabled)
             yield

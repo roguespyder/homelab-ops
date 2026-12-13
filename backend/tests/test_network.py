@@ -58,3 +58,33 @@ async def test_missing_link_is_separate():
     devices = await db.transact(project)
     assert len(devices) == 2 and all(d.ambiguous for d in devices)
     await db.close()
+
+
+@pytest.mark.asyncio
+async def test_names(tmp_path):
+    from app.core.config import Settings
+    from app.inventory.names import load_names, names
+
+    hosts = tmp_path / "hosts"
+    hosts.write_text("192.0.2.1 A.test. <unsafe> # comment\nfe80::1 wrong\n")
+    mappings = tmp_path / "names"
+    mappings.write_text("local/test0 192.0.2.1 b.test\nlocal/test1 192.0.2.1 other\n")
+    settings = Settings(_env_file=None, hosts_file=hosts, hostname_mappings=mappings)
+    records = load_names(settings)
+    db = SQLiteStore()
+    event = sighting("192.0.2.1")
+    event.identifiers.append(identifier(IdentifierType.HOSTNAME, "C.test", "test0"))
+    await db.transact(lambda r: r.append(event))
+    device = (await db.transact(project))[0]
+    result = names(device, records)
+    assert [(n.value, n.source) for n in result] == [
+        ("c.test", "neighbors"),
+        ("a.test", "hosts"),
+        ("b.test", "operator"),
+    ]
+    assert result[0].observation == event.id
+    assert result[-1].confidence > result[1].confidence
+    assert "fe80::1" not in records
+    settings.demo_enabled = True
+    assert load_names(settings) == {}
+    await db.close()
