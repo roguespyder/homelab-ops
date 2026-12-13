@@ -31,7 +31,7 @@ export function Composition() {
             <span className="mr-auto">
               {s.latest ? (
                 <>
-                  Latest passive evidence <Time relative value={s.latest} />
+                  Latest passive evidence <Time value={s.latest} />
                 </>
               ) : (
                 'No passive evidence yet'

@@ -34,7 +34,7 @@ export function Evidence({
               <strong>
                 {e.provider} · {visible(e.instance)}
               </strong>{' '}
-              · <Time value={e.observed_at} seconds />
+              · <Time value={e.observed_at} />
               <p>
                 {e.addresses.join(' · ')} {e.states.map(visible).join(', ')} ·
                 Confidence {e.confidence ?? 'unspecified'}
@@ -83,11 +83,10 @@ export function NetworkPage() {
   )
   const [selected, select] = useState('')
   return (
-    <Refresh title="Network">
-      <p>
-        Passive interface and neighbor history. Cached addresses and states do
-        not indicate current availability.
-      </p>
+    <Refresh
+      title="Network"
+      description="Passive interface and neighbor history. Cached addresses and states do not indicate current availability."
+    >
       <Composition />
       <form
         key={filters.toString()}
@@ -271,9 +270,7 @@ export function NetworkPage() {
                         </td>
                         <td data-column="Observed">
                           <div>
-                            Last <Time relative value={d.last_seen} />
-                            <br />
-                            <Time value={d.last_seen} />
+                            Last <Time value={d.last_seen} />
                             <br />
                             First <Time value={d.first_seen} />
                           </div>

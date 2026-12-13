@@ -1,4 +1,6 @@
-import { useState, useEffect, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { RouteSlot } from '../../components/layout/routeSlot'
+import { useState, useContext, type ReactNode } from 'react'
 import {
   Boxes,
   Router,
@@ -41,16 +43,26 @@ export function DeviceIcon({ kind }: { kind: string }) {
 }
 export function Heading({
   title,
+  description,
   children,
 }: {
   title: ReactNode
+  description?: string
   children?: ReactNode
 }) {
+  const target = useContext(RouteSlot)
   return (
-    <div className="bar">
-      <h1 className="mr-auto">{title}</h1>
-      {children}
-    </div>
+    target &&
+    createPortal(
+      <>
+        <div className="route-title">
+          <h1>{title}</h1>
+          {description && <small>{description}</small>}
+        </div>
+        {children}
+      </>,
+      target,
+    )
   )
 }
 export function Empty({ children }: { children: ReactNode }) {
@@ -61,27 +73,8 @@ export function Empty({ children }: { children: ReactNode }) {
     </div>
   )
 }
-export function Time({
-  value,
-  relative = false,
-  seconds = false,
-}: {
-  value: string
-  relative?: boolean
-  seconds?: boolean
-}) {
-  const [now, set] = useState(() => new Date())
-  useEffect(() => {
-    const timer = setInterval(() => set(new Date()), relative ? 10000 : 60000)
-    return () => clearInterval(timer)
-  }, [relative])
-  const display = timestamp(value, now, relative, seconds)
-  return (
-    <time tabIndex={0} dateTime={value} aria-label={display + ' · ' + value}>
-      {display}
-      <span className="precision">{value}</span>
-    </time>
-  )
+export function Time({ value }: { value: string }) {
+  return <time dateTime={value}>{timestamp(value)}</time>
 }
 export function Technical({ children }: { children: ReactNode }) {
   return (

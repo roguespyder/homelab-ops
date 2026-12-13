@@ -2,13 +2,13 @@ import { Link } from 'react-router-dom'
 import { label } from '../../lib/display'
 
 const colors: Record<string, string> = {
-  healthy: '#34d399',
-  online: '#34d399',
-  degraded: '#fbbf24',
-  unhealthy: '#fb7185',
-  offline: '#fb7185',
-  stale: '#c4b5fd',
-  unknown: '#94a3b8',
+  healthy: 'var(--positive)',
+  online: 'var(--positive)',
+  degraded: 'var(--warning)',
+  unhealthy: 'var(--critical)',
+  offline: 'var(--critical)',
+  stale: 'var(--secondary)',
+  unknown: 'var(--color-ops-muted)',
 }
 
 export function Distribution({
@@ -28,7 +28,12 @@ export function Distribution({
     const offset = states
       .slice(0, i)
       .reduce((sum, k) => sum + (values[k] ?? 0), 0)
-    return { key, count, offset, color: colors[key] ?? '#22d3ee' }
+    return {
+      key,
+      count,
+      offset,
+      color: colors[key] ?? 'var(--color-ops-accent)',
+    }
   })
   return (
     <div className="distribution">
@@ -37,7 +42,7 @@ export function Distribution({
           cx="42"
           cy="42"
           r="35"
-          stroke="#263550"
+          stroke="var(--track)"
           strokeWidth="8"
           fill="none"
         />
@@ -124,7 +129,7 @@ export function Strip({
       width="100%"
       height="6"
     >
-      <rect width="100%" height="6" rx="3" fill="#2b3c57" />
+      <rect width="100%" height="6" rx="3" fill="var(--track)" />
       <rect
         width={(value / total) * 100 + '%'}
         height="6"

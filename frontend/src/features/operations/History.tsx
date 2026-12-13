@@ -3,16 +3,14 @@ import { Reconciliation } from './Reconciliation'
 import { Link } from 'react-router-dom'
 import { z } from 'zod'
 import { Run } from '../../lib/api/contracts'
-import { source, duration } from '../../lib/display'
+import { source, duration, timestamp } from '../../lib/display'
 import { Badge, Panel, Table, Pager, type Ordering } from './Panels'
 import { Heading, Time } from './Presentation'
 export function Results({
   rows,
-  recent = false,
   ordering,
 }: {
   rows: z.infer<typeof Run>[]
-  recent?: boolean
   ordering?: Ordering
 }) {
   return (
@@ -46,7 +44,7 @@ export function Results({
               {source(r)} →
               <span className="sr-only">
                 {' '}
-                {new Date(r.started_at).toLocaleString()}
+                {timestamp(r.started_at)}
               </span>
             </Link>
           </td>
@@ -54,10 +52,10 @@ export function Results({
             <Badge value={r.status} />
           </td>
           <td data-column="Started">
-            <Time seconds value={r.started_at} relative={recent} />
+            <Time value={r.started_at} />
           </td>
           <td data-column="Finished">
-            <Time seconds value={r.completed_at} />
+            <Time value={r.completed_at} />
           </td>
           <td data-column="Duration">
             {duration(Date.parse(r.completed_at) - Date.parse(r.started_at))}
@@ -93,7 +91,10 @@ export function History() {
   params.set('paged', 'true')
   return (
     <div className="ops">
-      <Heading title="Run history" />
+      <Heading
+        title="Run history"
+        description="Discovery outcomes and reconciliation counts"
+      />
       <form
         className="bar"
         key={filters.toString()}

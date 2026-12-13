@@ -1,5 +1,12 @@
+import { useLocation } from 'react-router-dom'
 import { sizes } from './list'
-import { useContext, useState, type ReactNode } from 'react'
+import {
+  useLayoutEffect,
+  useRef,
+  useContext,
+  useState,
+  type ReactNode,
+} from 'react'
 import { IntervalContext } from './interval'
 import { label } from '../../lib/display'
 import { Empty, Time } from './Presentation'
@@ -38,32 +45,32 @@ export function Panel<T>({
         <h2 className="mr-auto">{title}</h2>
         {q.dataUpdatedAt > 0 && (
           <small>
-            Updated{' '}
-            <Time seconds value={new Date(q.dataUpdatedAt).toISOString()} />
+            Updated <Time value={new Date(q.dataUpdatedAt).toISOString()} />
           </small>
         )}
         <button
           aria-label={'Refresh ' + title}
           disabled={q.isFetching}
+          aria-busy={q.isFetching}
           onClick={() => q.refetch()}
         >
-          <RefreshCw size={15} /> {q.isFetching ? 'Refreshing…' : 'Refresh'}
+          <RefreshCw size={15} /> Refresh
         </button>
       </div>
-      {q.isError ? (
+      {q.isError && (
         <>
           <p role="alert">{q.error.message}</p>
           {interval > 0 && (
             <small>Auto refresh paused. Refresh manually to resume.</small>
           )}
         </>
-      ) : q.isPending ? (
+      )}
+      {q.isPending && (
         <p role="status" className="skeleton">
           Loading…
         </p>
-      ) : (
-        children(q.data)
       )}
+      {q.data !== undefined && children(q.data)}
     </section>
   )
 }
@@ -149,8 +156,28 @@ export function Table({
   columns: string[]
   children: ReactNode
 }) {
+  const frame = useRef<HTMLDivElement>(null)
+  const { search } = useLocation()
+  useLayoutEffect(() => {
+    const element = frame.current!
+    const table = element.querySelector('table')!
+    const filters = element.closest('.ops')?.querySelector('form.bar')
+    // Horizontal overflow changes the sticky containing block. Only make
+    // a local scroll area when the table actually needs both axes.
+    const observer = new ResizeObserver(() => {
+      element.classList.toggle('wide', table.offsetWidth > element.clientWidth)
+      element.style.setProperty(
+        '--filters',
+        (filters?.clientHeight ?? 0) + 'px',
+      )
+    })
+    observer.observe(element)
+    observer.observe(table)
+    if (filters) observer.observe(filters)
+    return () => observer.disconnect()
+  }, [search])
   return (
-    <div className="overflow-x-auto" tabIndex={0}>
+    <div className="table-frame" ref={frame} tabIndex={0}>
       <table>
         <thead>
           <tr>

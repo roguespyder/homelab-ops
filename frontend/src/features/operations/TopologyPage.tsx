@@ -43,7 +43,7 @@ function Inspection({ edge }: { edge: Edge }) {
           <strong>
             {visible(source.provider)} · {visible(source.instance)}
           </strong>{' '}
-          · <Time seconds value={source.observed_at} /> · Confidence{' '}
+          · <Time value={source.observed_at} /> · Confidence{' '}
           {source.confidence ?? 'unspecified'}
           {source.route_type && ' · ' + visible(source.route_type)}{' '}
           {source.metric != null && ' · metric ' + source.metric}
@@ -112,11 +112,10 @@ export function TopologyPage() {
   params.set('limit', String(limit))
   params.set('offset', String(index * limit))
   return (
-    <Refresh title="Topology">
-      <p>
-        Historical logical relationships. Physical links, complete paths and
-        current reachability are unknown.
-      </p>
+    <Refresh
+      title="Topology"
+      description="Historical logical relationships. Physical links, complete paths and current reachability are unknown."
+    >
       <form
         key={filters.toString()}
         className="bar"
