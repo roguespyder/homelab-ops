@@ -1,0 +1,17 @@
+{{- if not .Values.storage.existingClaim }}
+{{- if not (has .Values.storage.accessMode (list "ReadWriteOnce" "ReadWriteOncePod")) }}{{ fail "single writer storage required" }}{{ end }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "ops.name" . }}-data
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [{{ .Values.storage.accessMode }}]
+  {{- with .Values.storage.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.storage.size | quote }}
+{{- end }}

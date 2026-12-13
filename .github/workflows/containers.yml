@@ -32,6 +32,10 @@ jobs:
           mkdir "$RUNNER_TEMP/reports"
           docker build --check backend
           docker build --check frontend
+      - name: Lint and validate deployment profiles offline
+        run: |
+          backend/.venv/bin/python -m pip install --only-binary=:all: "$(grep '^PyYAML==' backend/requirements-dev.lock)"
+          backend/.venv/bin/python scripts/ci/chart.py
       - name: Build and exercise disposable containers
         run: backend/.venv/bin/python scripts/validation/containers.py
       - name: Validate OCI structure and BuildKit provenance

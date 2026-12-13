@@ -1,0 +1,145 @@
+{{- $v := .Values -}}
+{{- $base := include "ops.name" . -}}
+{{- range $part := list "backend" "frontend" }}
+{{- $backend := eq $part "backend" }}
+{{- $name := printf "%s-%s" $base $part }}
+{{- $component := index $v $part }}
+{{- $port := ternary 8000 8080 $backend }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/instance: {{ $.Release.Name | quote }}
+    app.kubernetes.io/component: {{ $part }}
+  ports:
+    - name: http
+      port: {{ $port }}
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+spec:
+  replicas: 1
+  strategy:
+    type: {{ ternary "Recreate" "RollingUpdate" $backend }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ $.Release.Name | quote }}
+      app.kubernetes.io/component: {{ $part }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: {{ $.Release.Name | quote }}
+        app.kubernetes.io/component: {{ $part }}
+      annotations:
+        checksum/settings: {{ include (print $.Template.BasePath "/config.yaml") $ | sha256sum }}
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 35
+      {{- with $v.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ ternary 10001 10002 $backend }}
+        runAsGroup: {{ ternary 10001 10002 $backend }}
+        fsGroup: {{ ternary 10001 10002 $backend }}
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: {{ $part }}
+          image: {{ include "ops.image" $component.image | quote }}
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          resources:
+            {{- toYaml $component.resources | nindent 12 }}
+          ports:
+            - {name: http, containerPort: {{ $port }}}
+          startupProbe:
+            httpGet: {path: /ready, port: http}
+            failureThreshold: 30
+            periodSeconds: 5
+          readinessProbe:
+            httpGet: {path: /ready, port: http}
+            timeoutSeconds: 3
+          livenessProbe:
+            {{- if $backend }}
+            httpGet: {path: /api/v1/health, port: http}
+            {{- else }}
+            tcpSocket: {port: http}
+            {{- end }}
+            timeoutSeconds: 3
+          {{- if $backend }}
+          envFrom:
+            - configMapRef: {name: {{ $base }}}
+          {{- else }}
+          env:
+            - name: BACKEND_SERVICE
+              value: {{ $base }}-backend
+            - name: PUBLIC_ORIGIN
+              value: {{ if $v.ingress.enabled }}{{ printf "https://%s" $v.ingress.host | quote }}{{ else }}{{ printf "http://127.0.0.1:%d" (int $v.loopbackPort) | quote }}{{ end }}
+          {{- end }}
+          volumeMounts:
+            - {name: scratch, mountPath: /tmp}
+            - {name: credentials, mountPath: /run/secrets, readOnly: true}
+            {{- if $backend }}
+            - {name: data, mountPath: /data}
+            {{- if or $v.telemetry $v.applications $v.management }}
+            - {name: integrations, mountPath: /config, readOnly: true}
+            {{- end }}
+            {{- if $v.discovery.enabled }}
+            - {name: settings, mountPath: /settings, readOnly: true}
+            - {name: identity, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
+            {{- end }}
+            {{- end }}
+      volumes:
+        - name: scratch
+          emptyDir: {sizeLimit: 64Mi}
+        - name: credentials
+          secret:
+            defaultMode: 288
+            secretName: {{ required "credentialsSecret required" $v.credentialsSecret | quote }}
+            items:
+              - {key: api_token, path: api_token}
+              {{- if not $backend }}
+              - {key: browser_password, path: browser_password}
+              {{- end }}
+        {{- if $backend }}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ default (printf "%s-data" $base) $v.storage.existingClaim | quote }}
+        {{- if or $v.telemetry $v.applications $v.management }}
+        - name: integrations
+          secret:
+            defaultMode: 288
+            secretName: {{ $v.configurationSecret | quote }}
+        {{- end }}
+        {{- if $v.discovery.enabled }}
+        - name: settings
+          configMap: {name: {{ $base }}-discovery}
+        - name: identity
+          projected:
+            sources:
+              - serviceAccountToken: {path: token, expirationSeconds: 3600}
+              - configMap:
+                  name: kube-root-ca.crt
+                  items: [{key: ca.crt, path: ca.crt}]
+        {{- end }}
+        {{- end }}
+{{- end }}

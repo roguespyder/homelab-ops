@@ -1,0 +1,7 @@
+apiVersion: v2
+name: roguespyder-ops
+description: Private single-writer inventory and observability evaluation
+type: application
+version: 0.1.0-alpha.1
+appVersion: "v0.1.0-alpha.1"
+kubeVersion: ">=1.30.0-0"
