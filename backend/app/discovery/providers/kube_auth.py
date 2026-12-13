@@ -156,6 +156,10 @@ def session(config):
                 timeout=urllib3.Timeout(connect=config.connect, read=config.read),
             )
             try:
+                if response.status in (401, 403):
+                    raise PermissionError
+                if response.status == 404:
+                    raise FileNotFoundError
                 if response.status != 200 or response.headers.get("Content-Encoding"):
                     raise ValueError
                 body = response.read(4194305)

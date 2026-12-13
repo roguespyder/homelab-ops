@@ -83,7 +83,7 @@ and a fresh bundle. Expiry can make that provider unavailable.
 
 ## Verify and launch
 
-Use the generated identity. Expect four yes answers followed by only no
+Use the generated identity. Expect yes through the list loop followed by only no
 answers. Investigate errors or unexpected grants before launch. Permissions
 are additive, including group grants and default API discovery access.
 Token issuance alone proves no permission boundary.
@@ -94,6 +94,9 @@ check=(kubectl --kubeconfig="${out:?}/kubeconfig" --context="${ns:?}/${sa:?}" au
 "${check[@]}" get /api/v1
 "${check[@]}" get namespaces/kube-system
 "${check[@]}" list nodes
+for r in namespaces deployments.apps statefulsets.apps daemonsets.apps replicasets.apps jobs.batch cronjobs.batch; do
+  "${check[@]}" list "$r" --all-namespaces
+done
 "${check[@]}" get namespaces/default
 "${check[@]}" get nodes
 "${check[@]}" list secrets -n "$ns"
@@ -155,3 +158,33 @@ Renewing or deleting files does not revoke copied tokens. Removing the
 binding withdraws its grants. Deleting the account invalidates its tokens
 for Kubernetes API authentication after propagation. Allow for caches,
 other grants and independent offline verifiers until actual expiry.
+
+## Upgrade discovery rules in place
+
+Restore the original provisioning variables and k array above, including the
+exact context, prefix and receipt directory. Verify the cluster, binding,
+subject and exclusive role ownership. Stop on drift or concurrent changes.
+Review current rules and the proposed replacement. Use the repository root
+and existing backend environment. Never rerun create or bootstrap for this change.
+
+```bash
+role=$("${k[@]}" get clusterrole "${sa:?}" -o json) &&
+uid=$(jq -er '.metadata.uid' <<<"$role") &&
+grep -Fxq "ClusterRole $sa $uid" "${work:?}/created" &&
+rules=$(backend/.venv/bin/python -c 'import json,yaml
+with open("deployment/kubernetes/rbac/access.yaml") as f:
+    print(json.dumps(next(d["rules"] for d in yaml.safe_load_all(f) if d["kind"]=="ClusterRole")))') &&
+patch=$(jq -ce --argjson rules "$rules" '
+  select(.aggregationRule == null) |
+  [{op:"test",path:"/metadata/uid",value:.metadata.uid},
+   {op:"test",path:"/metadata/resourceVersion",value:.metadata.resourceVersion},
+   {op:"replace",path:"/rules",value:$rules}]' <<<"$role") &&
+jq '.rules' <<<"$role" && jq . <<<"$patch"
+```
+
+After successful review in the same shell, apply only this guarded change.
+Repeat the permission checks above. Keep the original receipt and credentials.
+
+```bash
+"${k[@]}" patch clusterrole "${sa:?}" --type=json -p "${patch:?}"
+```

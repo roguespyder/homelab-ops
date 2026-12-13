@@ -17,6 +17,7 @@ from app.discovery.execution import (
 from app.discovery.models import DiscoveryCapability, DiscoveryMode, ProviderHealthStatus
 from app.discovery.providers.demo import DemoProvider
 from app.discovery.providers.interfaces import Interfaces
+from app.discovery.providers.kubernetes import Kubernetes
 from app.discovery.providers.neighbors import Neighbors
 from app.discovery.providers.routes import Routes
 from app.discovery.service import Busy, DiscoveryService, Key
@@ -264,6 +265,7 @@ async def observations(
 
 
 _DESCRIPTIONS = {
+    Kubernetes: "Reads cluster, node and workload evidence via the selected Kubernetes API.",
     DemoProvider: DemoProvider.metadata.description,
     Interfaces: "Reads local Linux interfaces and their assigned addresses.",
     Routes: "Reads IPv4 and IPv6 routes from local Linux routing tables.",

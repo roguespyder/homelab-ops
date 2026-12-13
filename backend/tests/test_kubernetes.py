@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 from app.core.config import Settings
 from app.discovery.providers import kube_auth
+from app.discovery.providers.kube_resources import PATHS
 from app.main import create_app
 
 
@@ -13,6 +14,7 @@ def fixture(tmp_path, monkeypatch):
     path = tmp_path / "instances"
     path.write_text(json.dumps([dict(id="first", name="First", mode="in-cluster")]))
     data = {
+        **{path + "?limit=50": {"items": []} for path in PATHS.values()},
         "/api/v1/nodes?limit=50": {"items": []},
         "/version": dict(gitVersion="v1.34.2+k3s1", platform="linux/amd64"),
         "/api/v1": dict(resources=[dict(name="nodes", verbs=["list"])]),
@@ -228,3 +230,94 @@ def test_independent_instances(tmp_path, monkeypatch):
         results = client.get("/api/v1/discovery/runs", headers=headers).json()
         assert {r["status"] for r in results} == {"failed", "success"}
         assert "private" not in str(results)
+
+
+resource_url = "/api/v1/inventory/resources"
+
+
+def add(data, kind, name, ns="team", **fields):
+    item = dict(
+        metadata=dict(name=name, namespace=ns, uid=str(uuid4()), annotations={"x": "private"}),
+        **fields,
+    )
+    data[PATHS[kind] + "?limit=50"]["items"].append(item)
+    return item
+
+
+def resources(client, query=""):
+    result = client.get(resource_url + query, headers=headers)
+    assert result.status_code == 200
+    return result.json()
+
+
+def test_workloads(tmp_path, monkeypatch):
+    settings, data = fixture(tmp_path, monkeypatch)
+    add(data, "Namespace", "team")
+    deployment = add(
+        data,
+        "Deployment",
+        "web",
+        spec=dict(replicas=4, template=dict(password="private")),
+        status=dict(replicas=3, readyReplicas=2, availableReplicas=1),
+    )
+    for ns in ("team", "other"):
+        rs = add(data, "ReplicaSet", "web-rs", ns)
+        rs["metadata"]["ownerReferences"] = [
+            dict(kind="Deployment", name="web", uid=deployment["metadata"]["uid"])
+        ]
+    with TestClient(create_app(settings)) as client:
+        assert client.get(resource_url).status_code == 401
+        discover(client)
+        page = resources(client)
+        assert page["total"] == 4 and "private" not in str(page)
+        row = resources(client, "?kind=Deployment")["items"][0]
+        assert [row["facts"][k] for k in ("desired", "current", "ready", "available")] == [
+            4,
+            3,
+            2,
+            1,
+        ]
+        assert resources(client, "?namespace=other")["items"][0]["links"] == []
+        assert (
+            resources(client, "?kind=ReplicaSet&namespace=team")["items"][0]["links"][-1][
+                "asset_id"
+            ]
+            == row["asset_id"]
+        )
+    with TestClient(create_app(settings)) as client:
+        assert resources(client) == page
+        discover(client)
+        assert resources(client, "?kind=Deployment")["items"][0]["asset_id"] == row["asset_id"]
+        deployment["metadata"]["uid"] = str(uuid4())
+        discover(client)
+        assert resources(client, "?kind=Deployment")["items"][0]["asset_id"] != row["asset_id"]
+        assert len(resources(client, "?kind=ReplicaSet&namespace=team")["items"][0]["links"]) == 1
+
+
+def test_resource_bounds(tmp_path, monkeypatch):
+    settings, data = fixture(tmp_path, monkeypatch)
+    add(data, "Job", "backup")
+    calls = []
+
+    def get(path):
+        calls.append(path)
+        if "cronjobs" in path:
+            raise FileNotFoundError
+        if "deployments" in path:
+            raise PermissionError
+        if "daemonsets" in path:
+            return {"items": [], "metadata": {"continue": "a/b"}}
+        return data[path]
+
+    monkeypatch.setattr(kube_auth, "session", lambda _: nullcontext(get))
+    with TestClient(create_app(settings)) as client:
+        assert discover(client)["status"] == "partial"
+        page = resources(client)
+        assert page["total"] == 1
+        c = page["coverage"]["first"]
+        assert (c["CronJob"], c["Deployment"], c["DaemonSet"]) == (
+            "unsupported",
+            "forbidden",
+            "truncated",
+        )
+        assert sum("continue=a%2Fb" in p for p in calls) == 9

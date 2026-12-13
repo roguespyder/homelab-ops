@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from app.api.v1.operations import Limit, Offset, Service, authorize, read
 from app.discovery.providers.kubernetes import Kubernetes
 from app.inventory.compute import Node, latest
+from app.inventory.resources import snapshots
 
 router = APIRouter(dependencies=[Depends(authorize)])
 
@@ -115,5 +116,53 @@ async def nodes(
             reverse=direction == "desc",
         )
         return NodePage(items=matches[offset : offset + limit], total=len(matches))
+
+    return await read(service, select)
+
+
+@router.get("/inventory/resources")
+async def resources(
+    service: Service,
+    limit: Limit = 10,
+    offset: Offset = 0,
+    search: Annotated[str, Query(max_length=128)] = "",
+    instance: str = "",
+    namespace: str = "",
+    kind: str = "",
+    sort: Literal["name", "kind", "namespace", "health", "cluster", "observed_at"] = "name",
+    direction: Literal["asc", "desc"] = "asc",
+):
+    def select(repo):
+        rows, coverage = repo.cached(snapshots)
+        scope = [r for r in rows if not instance or r["instance"] == instance]
+        matches = [
+            r
+            for r in scope
+            if (
+                not namespace
+                or r["namespace"] == namespace
+                or (r["kind"] == "Namespace" and r["name"] == namespace)
+            )
+            and (not kind or r["kind"] == kind)
+            and search.casefold()
+            in f"{r['name']} {r['kind']} {r['namespace']} {r['facts']}".casefold()
+        ]
+        matches.sort(
+            key=lambda r: (r[sort] or "", r["name"], r["instance"], r["observation"]),
+            reverse=direction == "desc",
+        )
+        return dict(
+            items=matches[offset : offset + limit],
+            total=len(matches),
+            coverage=coverage,
+            kinds=sorted({r["kind"] for r in scope}),
+            namespaces=sorted(
+                {
+                    r["namespace"] or r["name"]
+                    for r in scope
+                    if r["namespace"] or r["kind"] == "Namespace"
+                }
+            ),
+        )
 
     return await read(service, select)

@@ -41,7 +41,13 @@ def test_render(tmp_path, prefix, namespace):
         dict(
             apiGroups=[""], resources=["namespaces"], resourceNames=["kube-system"], verbs=["get"]
         ),
-        dict(apiGroups=[""], resources=["nodes"], verbs=["list"]),
+        dict(apiGroups=[""], resources=["nodes", "namespaces"], verbs=["list"]),
+        dict(
+            apiGroups=["apps"],
+            resources=["deployments", "statefulsets", "daemonsets", "replicasets"],
+            verbs=["list"],
+        ),
+        dict(apiGroups=["batch"], resources=["jobs", "cronjobs"], verbs=["list"]),
     ]
     binding = resources["ClusterRoleBinding"]
     assert binding["metadata"] == {"name": name}
