@@ -72,6 +72,7 @@ export const IdentifierType = z.enum([
   'ipv4',
   'ipv6',
   'mac_address',
+  'interface',
   'hostname',
   'fqdn',
   'serial_number',

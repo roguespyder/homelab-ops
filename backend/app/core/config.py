@@ -4,6 +4,8 @@ from pathlib import Path
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.discovery.execution import IPNetwork
+
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -17,6 +19,8 @@ class Settings(BaseSettings):
 
     database_path: Path | None = None
     demo_enabled: bool = False
+    interfaces_enabled: bool = False
+    passive_excluded_networks: tuple[IPNetwork, ...] = ()
     demo_database_path: Path | None = None
     api_token: SecretStr | None = None
     scheduling_enabled: bool = False

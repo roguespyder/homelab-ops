@@ -45,6 +45,7 @@ class IdentifierType(StrEnum):
     IPV4 = "ipv4"
     IPV6 = "ipv6"
     MAC_ADDRESS = "mac_address"
+    INTERFACE = "interface"
     HOSTNAME = "hostname"
     FQDN = "fqdn"
     SERIAL_NUMBER = "serial_number"

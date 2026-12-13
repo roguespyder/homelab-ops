@@ -8,7 +8,9 @@ from fastapi.responses import JSONResponse
 
 from app.api.v1.router import router as api_v1_router
 from app.core.config import Settings, get_settings
+from app.discovery.execution import DiscoveryScope
 from app.discovery.providers.demo import DemoProvider
+from app.discovery.providers.interfaces import Interfaces
 from app.discovery.registry import DiscoveryProviderRegistry
 from app.discovery.service import DiscoveryService, Policy
 from app.persistence.sqlite import SQLiteStore
@@ -27,6 +29,17 @@ def configured_service(settings: Settings) -> DiscoveryService:
         path = settings.demo_database_path
         if path and settings.database_path and path.resolve() == settings.database_path.resolve():
             raise ValueError("Use separate demonstration storage")
+    else:
+        scope = DiscoveryScope(excluded_networks=settings.passive_excluded_networks)
+        for enabled, factory in [
+            (settings.interfaces_enabled, Interfaces),
+        ]:
+            if enabled:
+                passive = factory()
+                registry.register(passive)
+                policies[(passive.metadata.provider_id, passive.provider_instance_id)] = Policy(
+                    enabled=True, scope=scope
+                )
     return DiscoveryService(
         registry,
         SQLiteStore(path, demo=settings.demo_enabled),
