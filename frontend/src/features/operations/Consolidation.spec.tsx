@@ -9,6 +9,7 @@ import { AddressPreview } from './AddressPreview'
 import { Interfaces, Associations, Unassociated } from './Interfaces'
 import { Alerts } from '../observability/Alerts'
 import { Metrics } from '../observability/Metrics'
+import { Reading } from '../observability/Measured'
 
 test('capacity never implies usage or displays an impossible allocatable bar', () => {
   const html = render(
@@ -91,6 +92,20 @@ test('closed panel retains title, count and accessible control', () => {
   expect(html).toContain('aria-expanded="false"')
   expect(html).toContain('12 results')
   expect(html).toContain('hidden=""')
+})
+
+test('invalid percentages are unavailable while a measured zero stays zero', () => {
+  const row = {
+    source: 'synthetic', metric: 'filesystem', labels: {},
+    match: { asset: null, cluster: null, device: null, evidence: 'unresolved' },
+    points: [{ timestamp: 1, value: -3, state: 'fresh' }],
+  }
+  const invalid = render(<Reading row={row} unit="%" />)
+  expect(invalid).toContain('invalid measurement')
+  const zero = render(
+    <Reading row={{ ...row, points: [{ timestamp: 1, value: 0, state: 'fresh' }] }} unit="%" />,
+  )
+  expect(zero).toContain('0%')
 })
 
 test('disabled, unreachable, partial and empty sources have distinct outcomes', () => {

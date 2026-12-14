@@ -45,4 +45,24 @@ def test_slots():
     runtime = dict(state="terminated", exit_code=0)
     assert container(dict(role="init", runtime=runtime), "Running")[0] == "healthy"
     runtime.update(state="running", ready=True, restarts=4)
-    assert container(dict(role="regular", runtime=runtime), "Running")[0] == "degraded"
+    assert container(dict(role="regular", runtime=runtime), "Running") == (
+        "healthy",
+        "Running",
+    )
+
+
+def test_ready_pod_remains_healthy_with_restart_history():
+    facts = dict(
+        kind="Pod",
+        health="Running",
+        readiness="True",
+        conditions={},
+        containers=[
+            dict(
+                name="app",
+                role="regular",
+                runtime=dict(state="running", ready=True, restarts=4),
+            )
+        ],
+    )
+    assert resource(facts, [], {}) == ("healthy", "Running and ready")

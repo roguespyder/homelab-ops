@@ -74,8 +74,6 @@ def container(slot, phase):
         return "unknown", "Runtime state unknown"
     if runtime["ready"] is False and slot["role"] == "regular":
         return "degraded", "Running but not ready"
-    if runtime["restarts"]:
-        return "degraded", f"{runtime['restarts']} recorded restarts"
     if runtime["ready"] is None and slot["role"] == "regular":
         return "unknown", "Readiness unavailable"
     return "healthy", "Running"
@@ -127,13 +125,6 @@ def resource(a, slices, coverage):
         if phase == "Pending" or "False" in conditions.values():
             return "degraded", f"{phase}, Ready {a['readiness']}"
         if phase == "Running" and a["readiness"] == "True":
-            restarts = sum(
-                (c["runtime"] or {}).get("restarts") or 0
-                for c in a["containers"]
-                if c["role"] != "ephemeral"
-            )
-            if restarts:
-                return "degraded", f"Ready with {restarts} recorded restarts"
             return "healthy", "Running and ready"
     elif "desired" in a:
         desired, ready = a["desired"], a["ready"]

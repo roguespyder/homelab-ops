@@ -53,19 +53,26 @@ function History({ row }: { row: Row }) {
     refetchInterval: (q) =>
       duration && !q.state.error ? interval || false : false,
   })
-  const points =
+  const candidates =
     query.data?.sources
       .flatMap((s) => s.items)
-      .find(
+      .filter(
         (r) =>
           r.source === row.source &&
+          r.metric === row.metric &&
           r.match.asset === row.match.asset &&
           Object.keys({ ...r.labels, ...row.labels }).every(
             (k) => k === 'coverage' || r.labels[k] === row.labels[k],
           ),
-      )?.points ?? []
+      ) ?? []
+  const points = candidates.length === 1 ? candidates[0].points : []
+  const source = query.data?.sources.find((s) => s.name === row.source)
   const samples = points.filter(
-    (p) => p.timestamp !== null && p.value !== null && p.state === 'fresh',
+    (p) =>
+      p.timestamp !== null &&
+      p.value !== null &&
+      Number.isFinite(p.value) &&
+      p.state === 'fresh',
   )
   const unit = query.data?.units[row.metric] ?? ''
   const high = Math.max(
@@ -74,7 +81,7 @@ function History({ row }: { row: Row }) {
   )
   const low = Math.min(0, ...samples.map((p) => p.value!))
   const step = Math.max(15, Math.ceil(duration / 300))
-  const end = query.dataUpdatedAt / 1000
+  const end = samples.at(-1)?.timestamp ?? 0
   const start = end - duration
   const path = points
     .map((p, i) => {
@@ -120,11 +127,14 @@ function History({ row }: { row: Row }) {
           {query.isError && <p role="alert">History unavailable</p>}
           {query.isLoading ? (
             'Loading history…'
+          ) : candidates.length > 1 ? (
+            <p>Historical series are ambiguous; no series was selected.</p>
           ) : last ? (
             <figure className="panel p-3">
               <figcaption>
                 {summary} ·{' '}
                 <Time value={new Date(last.timestamp! * 1000).toISOString()} />
+                {source?.state === 'partial' && ' · Partial source coverage'}
               </figcaption>
               <svg
                 role="img"
@@ -164,7 +174,11 @@ function History({ row }: { row: Row }) {
               </svg>
             </figure>
           ) : (
-            <p>No history available</p>
+            <p>
+              {source?.state === 'unavailable'
+                ? 'Historical telemetry unavailable from this source.'
+                : 'No historical samples available; missing measurements are not zero.'}
+            </p>
           )}
         </>
       )}
@@ -194,7 +208,7 @@ function probeKey(r: Row) {
 function historic(r: Row) {
   return !/_(requests|limits)$/.test(r.metric)
 }
-function Reading({
+export function Reading({
   row,
   unit,
   thresholds,
@@ -205,7 +219,7 @@ function Reading({
 }) {
   const p = row.points[0]
   const value = p?.value
-  if (value == null)
+  if (value == null || !Number.isFinite(value))
     return (
       <small>
         {row.metric} · {p?.state ?? 'missing'}
@@ -237,6 +251,8 @@ function Reading({
     return <span>{value === 1 ? 'Available' : 'Failed'}</span>
   if (unit === 'timestamp' && value > 0 && value < 253402300800)
     return <Time value={new Date(value * 1000).toISOString()} />
+  if (unit === '%' && !row.metric.includes('_vs_') && (value < 0 || value > 100))
+    return <small>{row.metric} · invalid measurement</small>
   if (unit === '%' && !row.metric.includes('_vs_'))
     return (
       <Utilization

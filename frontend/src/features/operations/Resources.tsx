@@ -90,7 +90,8 @@ function textValue(
   return String(value)
 }
 function bytes(value: z.infer<typeof row>['facts'][string] | undefined) {
-  if (value == null || !Number.isFinite(Number(value))) return '—'
+  if (value == null || !Number.isFinite(Number(value)) || Number(value) < 0)
+    return '—'
   const n = Number(value)
   const i = Math.max(0, Math.min(5, Math.floor(Math.log2(n || 1) / 10)))
   return (
@@ -130,6 +131,12 @@ function Facts({ facts: f }: { facts: z.infer<typeof row>['facts'] }) {
   ].filter((k) => f[k] != null && (!Array.isArray(f[k]) || f[k].length > 0))
   return (
     <>
+      {f.capacity_bytes != null && Number(f.capacity_bytes) < 0 && (
+        <p>Capacity measurement unavailable: invalid value.</p>
+      )}
+      {f.requested_bytes != null && Number(f.requested_bytes) < 0 && (
+        <p>Requested measurement unavailable: invalid value.</p>
+      )}
       {keys.length > 0 && (
         <dl className="metadata">
           {keys.map((k) => (

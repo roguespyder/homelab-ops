@@ -255,6 +255,10 @@ network discovery and responsive UI acceptance have not been performed here.
 - **Phase 17** runs final local acceptance and one production release to
   Kubernetes. No intermediate Kubernetes deployments.
 
+See the [Phase 16A checkpoint and Phase 16B handoff](phase-16.md) for the
+verified issue dispositions and documentation work reserved for the next
+package.
+
 ## Planned sprint for architecture and source documentation
 
 Review all first-party application source, operational scripts, infrastructure

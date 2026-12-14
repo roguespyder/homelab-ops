@@ -119,6 +119,11 @@ def _credentials(config):
         return entry
 
     context = select("context", config.context)
+    # Context namespaces are optional in kubeconfig; absent namespace means
+    # the Kubernetes default namespace and must not invalidate the context.
+    namespace = context.get("namespace")
+    if namespace is not None and (not isinstance(namespace, str) or not namespace.strip()):
+        raise ValueError
     cluster = select("cluster", context["cluster"])
     user = select("user", context["user"])
     if set(cluster) - {"server", "certificate-authority-data", "insecure-skip-tls-verify"} or (

@@ -1944,6 +1944,26 @@ test('expanded table content keeps width classification stable at desktop widths
     .toBe(true)
 })
 
+test('degraded workloads contain long evidence at responsive viewport widths', async ({ page }) => {
+  const longName = 'workload-' + 'x'.repeat(180)
+  fixtures['inventory/resources'] = {
+    storage: { PersistentVolume: 0, PersistentVolumeClaim: 0, StorageClass: 0, bound: 0 },
+    items: [{ kind: 'Pod', name: longName, instance: 'one', namespace: 'degraded-' + 'n'.repeat(80), health: 'Pending', assessment: { status: 'degraded', reason: 'synthetic' }, observed_at: time, observation: id, run: id, cluster_asset: id, cluster: 'Fixture', asset_id: id, facts: { uid: id, conditions: { PodScheduled: 'False' } }, links: [], incoming: [], unresolved: [] }],
+    total: 1, counts: { degraded: 1 }, clusters: { one: 'Fixture' }, coverage: { one: {} }, kinds: ['Pod'], namespaces: ['team'],
+  }
+  for (const width of [1600, 1280, 1024, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto(base + '/workloads?status=degraded')
+    await expect(page.getByText(/No matching resources/)).toHaveCount(0)
+    const dimensions = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      document: document.documentElement.scrollWidth,
+    }))
+    expect(dimensions.viewport).toBe(width)
+    expect(dimensions.document, `document overflow at ${width}px`).toBeLessThanOrEqual(dimensions.viewport)
+  }
+})
+
 test('conversation evidence, decisions and cancellation stay scoped at narrow widths', async ({ page }) => {
   const conversation = randomUUID()
   const other = randomUUID()
