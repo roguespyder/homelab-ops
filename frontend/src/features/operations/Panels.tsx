@@ -209,21 +209,58 @@ export function Table({
     const element = frame.current!
     const table = element.querySelector('table')!
     const filters = element.closest('.ops')?.querySelector('form.bar')
-    // Horizontal overflow changes the sticky containing block. Only make
-    // a local scroll area when the table actually needs both axes.
-    const observer = new ResizeObserver(() => {
+    let frameWidth = 0
+    let tableWidth = 0
+    let filterHeight = 0
+    let scheduled = false
+    const measure = () => {
+      scheduled = false
+      // Measure table demand while it is unconstrained by its own scrolling
+      // mode. Otherwise a scroll container can shrink the table and report a
+      // false fit, causing ResizeObserver to oscillate between both modes.
+      const wasWide = element.classList.contains('wide')
+      if (wasWide) element.classList.remove('wide')
       const wide = table.scrollWidth > element.clientWidth
+      if (wasWide) element.classList.add('wide')
       element.classList.toggle('wide', wide)
       element.classList.toggle('fits', !wide && element.clientWidth > 0)
       element.style.setProperty(
         '--filters',
         (filters?.clientHeight ?? 0) + 'px',
       )
+    }
+    const schedule = () => {
+      if (scheduled) return
+      scheduled = true
+      requestAnimationFrame(measure)
+    }
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.target === element && entry.contentRect.width !== frameWidth) {
+          frameWidth = entry.contentRect.width
+          schedule()
+        } else if (entry.target === table && entry.contentRect.width !== tableWidth) {
+          tableWidth = entry.contentRect.width
+          schedule()
+        } else if (entry.target === filters && filters && entry.contentRect.height !== filterHeight) {
+          filterHeight = entry.contentRect.height
+          schedule()
+        }
+      }
     })
     observer.observe(element)
     observer.observe(table)
     if (filters) observer.observe(filters)
-    return () => observer.disconnect()
+    const mutationObserver = new MutationObserver(schedule)
+    mutationObserver.observe(table, { childList: true, subtree: true, characterData: true })
+    const fonts = document.fonts
+    fonts.addEventListener('loadingdone', schedule)
+    schedule()
+    return () => {
+      observer.disconnect()
+      mutationObserver.disconnect()
+      fonts.removeEventListener('loadingdone', schedule)
+    }
   }, [search])
   return (
     <div className="table-frame" ref={frame} tabIndex={0}>

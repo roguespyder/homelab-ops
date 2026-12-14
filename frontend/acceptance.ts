@@ -196,28 +196,7 @@ test('manual discovery, restart and synthetic Kubernetes inventory', async (t) =
             }
 
             console.log(
-              'IMMEDIATE OVERFLOW:',
-              JSON.stringify(await page.evaluate(inspectLayout), null, 2),
-            )
-
-            await page.evaluate(
-              () =>
-                new Promise<void>((resolve) =>
-                  requestAnimationFrame(() =>
-                    requestAnimationFrame(() => resolve()),
-                  ),
-                ),
-            )
-
-            console.log(
-              'AFTER TWO ANIMATION FRAMES:',
-              JSON.stringify(await page.evaluate(inspectLayout), null, 2),
-            )
-
-            await delay(250)
-
-            console.log(
-              'AFTER 250MS:',
+              'Responsive layout overflow:',
               JSON.stringify(await page.evaluate(inspectLayout), null, 2),
             )
           }

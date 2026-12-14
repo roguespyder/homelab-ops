@@ -1883,3 +1883,41 @@ test('effective zoom widths keep filters, pagination and refresh controls inside
   await expect(page.getByText('Page 2', { exact: true })).toBeVisible()
   await page.getByLabel('Refresh Assets', { exact: true }).click()
 })
+
+test('expanded table content keeps width classification stable at desktop widths', async ({ page }) => {
+  fixtures['inventory/resources'] = {
+    storage: { PersistentVolume: 0, PersistentVolumeClaim: 0, StorageClass: 0, bound: 0 },
+    items: [{ kind: 'Pod', name: 'example', instance: 'one', namespace: 'team', health: 'Running', observed_at: time, observation: id, run: id, cluster_asset: id, cluster: 'Sample', asset_id: id, facts: { uid: id }, links: [] }],
+    total: 1,
+    coverage: {},
+    kinds: ['Pod'],
+    namespaces: ['team'],
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto(base + '/workloads')
+  const frame = page.locator('.table-frame').first()
+  await expect(frame).toHaveClass(/fits/)
+  await page.locator('.table-frame table').evaluate((table) => {
+    const row = document.createElement('tr')
+    const cell = document.createElement('td')
+    cell.textContent = 'expanded asynchronous evidence'
+    cell.style.minWidth = '1200px'
+    row.append(cell)
+    table.querySelector('tbody')?.append(row)
+  })
+  await page.getByText('▸ example').click()
+  await expect(frame).toHaveClass(/wide/)
+  await expect(frame).toHaveCSS('overflow-x', 'auto')
+  await expect
+    .poll(() => frame.evaluate((element) => element.scrollWidth > element.clientWidth))
+    .toBe(true)
+  await page.setViewportSize({ width: 1600, height: 800 })
+  await expect
+    .poll(() =>
+      frame.evaluate((element) =>
+        element.classList.contains('wide') ===
+        (element.querySelector('table')!.scrollWidth > element.clientWidth),
+      ),
+    )
+    .toBe(true)
+})
