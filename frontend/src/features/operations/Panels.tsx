@@ -222,7 +222,7 @@ export function Table({
         // reading scrollWidth; otherwise it can still describe the old mode.
         table.getBoundingClientRect()
       }
-      const wide = table.getBoundingClientRect().width > element.clientWidth
+      const wide = element.scrollWidth > element.clientWidth
       if (wasWide) element.classList.add('wide')
       element.classList.toggle('wide', wide)
       element.classList.toggle('fits', !wide && element.clientWidth > 0)
@@ -254,7 +254,7 @@ export function Table({
       mutationObserver.disconnect()
       fonts.removeEventListener('loadingdone', schedule)
     }
-  }, [search])
+  }, [search, children])
   return (
     <div className="table-frame" ref={frame} tabIndex={0}>
       <table>
