@@ -594,8 +594,10 @@ html { scroll-padding-top: var(--header-height); }
 }
 .table-frame { overflow: auto; }
 @media (min-width: 901px) {
-  /* Keep intrinsically wide inventory columns inside their scroll frame. */
-  .ops .table-frame { overflow-x: auto; }
+  /* Contain wide tables without changing the scroll container for tables
+     that fit. Sticky headers depend on this distinction. */
+  .ops .table-frame:not(.fits) { overflow-x: auto; }
+  .ops .table-frame.fits { overflow: visible; }
 }
 @media (min-width: 901px) {
   .ops table { min-width: 48rem; }

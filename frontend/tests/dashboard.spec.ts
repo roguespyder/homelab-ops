@@ -999,7 +999,9 @@ test('automatic refresh keeps scroll, expanded resource and cached data on failu
   expect(await page.evaluate(() => scrollY)).toBe(y)
   fixtures['inventory/resources'] = 503
   await page.clock.fastForward(16000)
-  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Service unavailable' }),
+  ).toBeVisible()
   await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   expect(posts).toEqual([])
 })
