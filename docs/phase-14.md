@@ -161,6 +161,17 @@ The existing Backend Validation job now runs the validator regression suite.
 
 ## Inventory and UI consolidation
 
+### Acceptance testing architecture
+
+Frontend Playwright responsive regressions remain blocking and use deterministic
+fixtures. Full-stack acceptance preserves its viewport matrix, but document-width
+overflow is reported as a non-blocking diagnostic with route, viewport width and
+measured document width. Its runtime data and environment can affect geometry;
+the diagnostic does not resolve or waive the known Workloads layout defect.
+Functional, security, authentication, discovery, persistence, navigation,
+accessibility and browser interaction assertions remain blocking. See the
+[validation guide](development.md#validation).
+
 The operator reported a later native baseline of 384 backend tests, 44
 Playwright tests, one simulated full-stack test, nine validator regressions
 and 15 stages with zero failures or skips. These results predate consolidation.

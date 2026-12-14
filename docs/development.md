@@ -82,6 +82,15 @@ virtual environment, curl and network access to fetch digest-checked Linux
 amd64 Helm and kubeconform tools and pinned schemas. No global Helm install,
 cluster access, live inference or deployment is required.
 
+Frontend Playwright tests own blocking responsive regressions using fixed
+fixtures and explicit viewport checks. Full-stack acceptance keeps its viewport
+matrix and reports document-width overflow with the route, viewport width and
+measured document width as a non-blocking layout diagnostic. The integrated
+backend, authentication, discovery, persistence and browser interaction checks
+remain blocking. Full-stack geometry depends on runtime data and environment,
+so its diagnostic cannot replace deterministic layout regressions or establish
+that the known Workloads overflow is fixed.
+
 Shell checks parse tracked and non-ignored untracked Bash scripts. ShellCheck
 also checks the two launchers and validator scripts when installed. Git checks
 cover staged and unstaged diffs. Missing required tools fail the run. Optional
