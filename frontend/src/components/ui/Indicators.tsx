@@ -88,7 +88,13 @@ export function Distribution({
             <Link
               aria-label={count + ' ' + key}
               key={key}
-              to={path + '?' + filter + '=' + encodeURIComponent(key)}
+              to={
+                path +
+                (path.includes('?') ? '&' : '?') +
+                filter +
+                '=' +
+                encodeURIComponent(key)
+              }
             >
               {text}
             </Link>

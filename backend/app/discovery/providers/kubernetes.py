@@ -109,6 +109,17 @@ class Kubernetes:
                 *inventory(get, root, provenance, errors),
                 *collect(get, root, provenance, errors),
             ]
+            # Keep operator testimony distinct from Node status and from
+            # identifiers used by durable reconciliation. Removal takes effect
+            # on the next snapshot, including an explicitly empty list.
+            for event in observations:
+                if event.asset_type == "compute_node":
+                    event.attributes["operator_links"] = [
+                        {"scope": link.scope, "mac": link.mac.lower()}
+                        for link in self.config.node_links
+                        if str(link.cluster_uid) == event.attributes["cluster_uid"]
+                        and str(link.node_uid) == event.attributes["node_uid"]
+                    ]
             root.attributes["partial"] = bool(errors)
             return observations, errors
 

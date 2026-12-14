@@ -42,7 +42,15 @@ administrator credential or an entire workstation credentials store.
   --from-file=browser_password="$PRIVATE/browser_password"
 "${K[@]}" create secret generic ops-registry --type=kubernetes.io/dockerconfigjson \
   --from-file=.dockerconfigjson="$PRIVATE/registry.json"
-cp deploy/fleet/evaluation.yaml "$VALUES"
+```
+
+For a **new** values file only, run `cp deploy/fleet/evaluation.yaml "$VALUES"`.
+Before continuing, review both image pins. For
+[Phase 14](phase-14.md#deployment-sequence), replace
+both example digests with the verified release index digests. Preserve the
+existing private values and storage settings on upgrade.
+
+```sh
 helm lint --strict "$CHART" -f "$VALUES"
 helm template "$RELEASE" "$CHART" --namespace "$NS" -f "$VALUES"
 "${H[@]}" upgrade --install "$RELEASE" "$CHART" -f "$VALUES" --wait --timeout 5m
@@ -119,7 +127,7 @@ networkPolicy.frontendFrom. DNS uses TCP and UDP 53 only to pods matching
 networkPolicy.dnsPodLabels (default `k8s-app: kube-dns`) in
 networkPolicy.dnsNamespace (default `kube-system`). Override both for
 other resolvers. Use external policies for node-local DNS if needed.
-Backend egress defaults denied. Supply
+When the chart's policies are enabled, backend egress defaults denied. Supply
 networkPolicy.backendEgress rules scoped to approved DNS, API and
 monitoring destinations. Validate connectivity and enforcement independently.
 
@@ -203,8 +211,30 @@ data. No Fleet registration or cluster deployment was tested.
 Run `backend/.venv/bin/python scripts/ci/chart.py` from the repository
 root on Linux amd64 with the project environment. This downloads
 checksum-verified tools and pinned schemas, renders synthetic profiles
-with no kubeconfig, and checks security invariants. Default and Fleet
-profiles each rendered eight objects, upgrade seven, and integrated
-fourteen. Eight invalid configurations were rejected. Static checks
+with no kubeconfig, and checks security invariants. The synthetic inference
+profiles verify backend-only configuration and Secret references. Static checks
 cannot verify a storage driver, CNI, controller, registry pull or live
 backup and restore.
+
+## Assistant
+
+Use images built from the Phase 14 tree and pin their reviewed digests.
+The chart's existing release digests predate this feature. Defaults run
+deterministic assessment. For optional inference set `demo=false` and
+`intelligence.enabled=true`, select `intelligence.provider` and
+`intelligence.model`, then configure the selected provider.
+
+- Ollama requires `intelligence.ollamaBaseUrl` and a preloaded model with
+  schema support. Supply the approved origin in private values. The chart
+  renders it in a ConfigMap. Keep credentials, paths and queries out of it.
+- OpenAI requires `intelligence.openaiSecret`, the name of an existing
+  Secret containing `openai_api_key`. Only the backend receives this
+  optional key through `OPS_OPENAI_API_KEY`. The reference name is required at
+  render time. A missing Secret or key leaves inference unavailable at runtime.
+  Restart the backend after provisioning or rotating the key.
+
+Review [limits and data sharing](configuration.md#assistant) first.
+Permit only required backend DNS and provider egress if enabling inference.
+With chart policies enabled, review `networkPolicy.backendEgress`. The
+frontend DNS rule doesn't cover the backend. Inference adds no egress
+grants or RBAC. Keep the dashboard private.

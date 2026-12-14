@@ -2,6 +2,25 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
   "properties": {
+    "intelligence": {
+      "description": "Backend inference settings. Only a Secret name can be supplied for OpenAI authentication.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "provider", "model", "timeoutSeconds", "maxQuestionLength", "maxEvidenceItems", "maxContextSize", "maxOutputSize", "concurrency", "ollamaBaseUrl", "openaiSecret"],
+      "properties": {
+        "enabled": {"type":"boolean"},
+        "provider": {"enum":["disabled","ollama","openai"]},
+        "model": {"type":"string","maxLength":128,"pattern":"^([a-zA-Z0-9][a-zA-Z0-9._:/-]*)?$"},
+        "timeoutSeconds": {"type":"number","exclusiveMinimum":0,"maximum":60},
+        "maxQuestionLength": {"type":"integer","minimum":1,"maximum":1000},
+        "maxEvidenceItems": {"type":"integer","minimum":1,"maximum":500},
+        "maxContextSize": {"type":"integer","minimum":512,"maximum":256000},
+        "maxOutputSize": {"type":"integer","minimum":256,"maximum":16384},
+        "concurrency": {"type":"integer","minimum":1,"maximum":8},
+        "ollamaBaseUrl": {"type":"string","maxLength":512,"pattern":"^(https?://[a-zA-Z0-9.\\[\\]:-]+/?)?$"},
+        "openaiSecret": {"type":"string","maxLength":253,"pattern":"^([a-z0-9]([-a-z0-9.]*[a-z0-9])?)?$"}
+      }
+    },
     "demo":{"type":"boolean"},
     "scheduling":{"type":"boolean"},
     "telemetry":{"type":"boolean"},

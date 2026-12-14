@@ -70,6 +70,32 @@ class _Session:
             self.cache[build] = build(self)
         return self.cache[build]
 
+    def inventory(self) -> Iterator[tuple[Asset, str | None]]:
+        # One indexed history lookup per asset. Never expose arbitrary attributes.
+        rows = self.db.execute("""SELECT a.id,a.data,
+            (SELECT json_extract(o.data,'$.provider_id') FROM observations o
+             WHERE o.asset=a.id ORDER BY o.stamp DESC,o.id LIMIT 1)
+            FROM assets a ORDER BY a.id""")
+        for key, data, provider in rows:
+            yield _decode(Asset, (key, data)), provider
+
+    def display_names(self) -> dict[str, tuple[str | None, int]]:
+        return {
+            key: (name, revision)
+            for key, name, revision in self.db.execute(
+                "SELECT subject,name,revision FROM display_names"
+            )
+        }
+
+    def set_display_name(self, key: str, value: str | None, revision: int) -> None:
+        # The caller compares the revision under BEGIN IMMEDIATE. Retain the
+        # counter on reset so a stale editor cannot overwrite a later change.
+        self.db.execute(
+            """INSERT INTO display_names VALUES(?,?,?)
+            ON CONFLICT(subject) DO UPDATE SET name=excluded.name, revision=excluded.revision""",
+            (key, value, revision + 1),
+        )
+
     def save(self, asset: Asset) -> None:
         key = str(asset.id)
         self.db.execute(
@@ -168,12 +194,28 @@ class _Session:
         row = self.db.execute("SELECT id,data FROM observations WHERE id=?", (str(key),)).fetchone()
         return _decode(AssetObservation, row) if row else None
 
-    def compute_history(self) -> Iterator[AssetObservation]:
-        rows = self.db.execute("""SELECT id,data FROM observations
+    def compute_history(self, *, network_only: bool = False) -> Iterator[AssetObservation]:
+        rows = self.db.execute(
+            """SELECT id,data FROM observations
             WHERE json_extract(data,'$.provider_id')='kubernetes'
-            ORDER BY stamp DESC,id""")
+              AND (?=0 OR json_extract(data,'$.asset_type') IN ('cluster','compute_node')
+                   OR json_extract(data,'$.attributes.kind') IN ('Service','Ingress'))
+            ORDER BY stamp DESC,id""",
+            (network_only,),
+        )
         for row in rows:
             yield _decode(AssetObservation, row)
+
+    def snapshot_heads(self) -> dict[tuple[str, str], UUID]:
+        """Include empty reads so withdrawn routes and neighbors stay historical."""
+        heads = {}
+        for provider, instance, key in self.db.execute("""
+            SELECT provider,json_extract(data,'$.provider_instance_id'),id FROM runs
+            WHERE provider IN ('interfaces','neighbors','routes','kubernetes')
+              AND json_extract(data,'$.status') IN ('success','partial')
+            ORDER BY stamp DESC,id"""):
+            heads.setdefault((provider, instance), UUID(key))
+        return heads
 
     def network_history(self) -> Iterator[AssetObservation]:
         rows = self.db.execute("""SELECT id,data FROM observations
@@ -185,11 +227,13 @@ class _Session:
     def observations(
         self, asset_id: UUID | None = None, *, limit: int = 50, offset: int = 0
     ) -> list[AssetObservation]:
-        key = str(asset_id) if asset_id else None
+        """Keep per-asset reads on the history index when assessing a page of assets."""
+        # The optional filter is fixed SQL. Bind every caller-supplied value.
+        where = " WHERE asset=?" if asset_id else ""
+        params = (str(asset_id),) if asset_id else ()
         rows = self.db.execute(
-            """SELECT id,data FROM observations WHERE ? IS NULL OR asset=?
-          ORDER BY stamp DESC,id LIMIT ? OFFSET ?""",
-            (key, key, *_page(limit, offset)),
+            "SELECT id,data FROM observations" + where + " ORDER BY stamp DESC,id LIMIT ? OFFSET ?",
+            (*params, *_page(limit, offset)),
         )
         return [_decode(AssetObservation, row) for row in rows]
 
@@ -276,6 +320,11 @@ class SQLiteStore:
                     db.execute(statement)
             elif version != 1:
                 raise ValueError("Unsupported inventory schema")
+            # Additive v1 extension. Old binaries ignore this table and no
+            # asset, identity, observation or simulation marker is rewritten.
+            db.execute("""CREATE TABLE IF NOT EXISTS display_names(
+                subject TEXT PRIMARY KEY NOT NULL, name TEXT,
+                revision INTEGER NOT NULL CHECK(revision > 0)) WITHOUT ROWID""")
             try:
                 return operation(_Session(db, self._cache))
             finally:

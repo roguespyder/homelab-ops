@@ -1,3 +1,4 @@
+import { AddressPreview } from './AddressPreview'
 import { Measured } from '../observability/Measured'
 import { Strip } from '../../components/ui/Indicators'
 import { useList } from './list'
@@ -16,7 +17,7 @@ import { z } from 'zod'
 import { Pager, Panel, Badge, Table } from './Panels'
 import { Empty, Time, Technical } from './Presentation'
 import { Refresh } from './Refresh'
-import { label } from '../../lib/display'
+import { label, grouped } from '../../lib/display'
 
 const optional = z.string().nullable()
 const count = z.int().nonnegative()
@@ -38,6 +39,11 @@ const cluster = z.object({
   run: z.guid().nullable(),
 })
 const amounts = z.record(z.string(), z.string())
+const reference = z.object({
+  asset_id: z.guid(),
+  kind: z.string(),
+  name: z.string(),
+})
 const node = z.object({
   name: z.string(),
   assessment: assessment.optional(),
@@ -65,7 +71,24 @@ const node = z.object({
   membership: z.object({ target_asset_id: z.guid() }).nullable(),
   machine_status: z.string(),
   machine: z.guid().nullable(),
+  display_name: z.string().optional(),
+  representative: z.string().array().optional(),
+  confirmed_links: z
+    .array(
+      z.object({ key: z.string(), scope: z.string(), address: z.string() }),
+    )
+    .default([]),
   passive_candidates: z.array(z.string()),
+  candidate_links: z
+    .array(
+      z.object({
+        asset_id: z.guid(),
+        scope: z.string(),
+        identity: z.string(),
+        addresses: z.string().array(),
+      }),
+    )
+    .default([]),
   pods: z
     .array(
       z.object({
@@ -73,6 +96,18 @@ const node = z.object({
         namespace: z.string(),
         asset_id: z.guid().nullable(),
         containers: z.string().array(),
+        owners: reference.array().default([]),
+        related: reference.array().default([]),
+        slots: z
+          .array(
+            z.object({
+              name: z.string(),
+              role: z.string(),
+              requests: amounts,
+              limits: amounts,
+            }),
+          )
+          .default([]),
         gpu_resources: z
           .array(
             z.object({
@@ -97,69 +132,184 @@ type RecordNode = z.infer<typeof node>
 function amount(key: string, value?: string) {
   if (value === undefined) return '—'
   const number = Number(value)
-  if (key === 'memory' || key === 'ephemeral-storage') {
-    const unit = number >= 2 ** 30 ? 30 : 20
-    return (
-      Number((number / 2 ** unit).toFixed(2)) + (unit === 30 ? ' GiB' : ' MiB')
-    )
-  }
-  return String(number)
+  if (key !== 'memory' && key !== 'ephemeral-storage') return String(number)
+  const unit = Math.max(0, Math.min(5, Math.floor(Math.log2(number || 1) / 10)))
+  return (
+    Number((number / 1024 ** unit).toFixed(2)) +
+    ' ' +
+    ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'][unit]
+  )
 }
 
-function Resources({ row }: { row: RecordNode }) {
+/** Capacity is the whole. A scheduler budget can be smaller without any load. */
+export function Capacity({
+  capacity,
+  allocatable,
+}: Pick<RecordNode, 'capacity' | 'allocatable'>) {
   const keys = new Set([
     'cpu',
     'memory',
     'ephemeral-storage',
-    ...Object.keys(row.capacity),
-    ...Object.keys(row.allocatable),
+    ...Object.keys(capacity),
+    ...Object.keys(allocatable),
   ])
   return (
-    <div className="grid gap-2 grid-cols-2">
-      {[...keys].map((key) => (
-        <div className="rounded-lg bg-ops-surface p-2" key={key}>
-          <small>
-            {key === 'cpu'
-              ? 'CPU cores'
-              : key === 'memory'
-                ? 'Memory'
-                : key === 'ephemeral-storage'
-                  ? 'Ephemeral storage'
-                  : key}
-          </small>
-          <div className="font-medium tabular-nums">
-            {amount(key, row.capacity[key])}{' '}
-            <span className="text-ops-muted">/</span>{' '}
-            {amount(key, row.allocatable[key])}
-            <Strip
-              value={Number(row.allocatable[key])}
-              total={Number(row.capacity[key])}
-              name={key + ' allocatable'}
-            />
+    <div className="capacity" aria-label="Node capacity">
+      <div>
+        <small>Resource</small>
+        <small>Total capacity</small>
+        <small>Allocatable</small>
+      </div>
+      {[...keys].map((key) => {
+        const total = Number(capacity[key]),
+          budget = Number(allocatable[key])
+        return (
+          <div key={key}>
+            <span>
+              {key === 'cpu'
+                ? 'CPU cores'
+                : key === 'memory'
+                  ? 'Memory'
+                  : label(key)}
+            </span>
+            <span>{amount(key, capacity[key])}</span>
+            <span>
+              {amount(key, allocatable[key])}
+              {budget > total ? (
+                <small className="text-amber-300">
+                  Above reported capacity
+                </small>
+              ) : (
+                <Strip
+                  value={budget}
+                  total={total}
+                  name={key + ' allocatable'}
+                />
+              )}
+            </span>
           </div>
-        </div>
-      ))}
+        )
+      })}
       {![...keys].some((k) => k.endsWith('/gpu')) && (
-        <div className="rounded-lg bg-ops-surface p-2">
-          <small>GPU</small>Unavailable
-        </div>
+        <small>GPU capacity unavailable</small>
       )}
     </div>
   )
 }
 
-function Member({ row }: { row: RecordNode }) {
+type Pod = RecordNode['pods'][number]
+function allocations(values: Record<string, string>) {
+  return (
+    Object.entries(values)
+      .map(([k, v]) => k + ' ' + amount(k, v))
+      .join(' · ') || 'Not reported'
+  )
+}
+
+/** Never infer a workload from a generated pod name. Missing owners stay explicit. */
+export function PodTree({ pods }: { pods: Pod[] }) {
+  const namespaces = grouped(pods, (p) => p.namespace)
+  return (
+    <details className="resource-tree">
+      <summary>
+        Scheduled pods · {pods.length} across {namespaces.size}{' '}
+        {namespaces.size === 1 ? 'namespace' : 'namespaces'}
+      </summary>
+      {[...namespaces].map(([ns, items]) => {
+        const namespace = items[0].related.find((r) => r.kind === 'Namespace')
+        const groups = grouped(items, (p) => p.owners.at(-1)?.asset_id)
+        return (
+          <details key={ns}>
+            <summary>
+              {ns} · {items.length} {items.length === 1 ? 'pod' : 'pods'}
+            </summary>
+            {namespace && (
+              <Link to={'/assets/' + namespace.asset_id}>
+                Namespace details
+              </Link>
+            )}
+            {[...groups].map(([id, group]) => {
+              const owner = group[0].owners.at(-1)
+              return (
+                <details key={id ?? 'unknown'}>
+                  <summary>
+                    {owner
+                      ? owner.kind + ' · ' + owner.name
+                      : 'No verified controller'}{' '}
+                    · {group.length}
+                  </summary>
+                  {owner && <Link to={'/assets/' + id}>Open {owner.name}</Link>}
+                  {group.map((p) => (
+                    <details key={p.asset_id ?? p.name}>
+                      <summary>
+                        {p.name} · {p.containers.length}{' '}
+                        {p.containers.length === 1 ? 'container' : 'containers'}
+                      </summary>
+                      <div className="bar">
+                        {p.asset_id ? (
+                          <Link to={'/assets/' + p.asset_id}>Pod details</Link>
+                        ) : (
+                          'Unresolved pod'
+                        )}
+                        {[
+                          ...p.owners.slice(0, -1),
+                          ...p.related.filter((r) => r.kind !== 'Namespace'),
+                        ].map((r) => (
+                          <Link key={r.asset_id} to={'/assets/' + r.asset_id}>
+                            {r.kind} · {r.name}
+                          </Link>
+                        ))}
+                      </div>
+                      {p.slots.length
+                        ? p.slots.map((c) => (
+                            <div className="slot" key={c.role + c.name}>
+                              <strong>
+                                {c.name} · {c.role}
+                              </strong>
+                              <span>Requests · {allocations(c.requests)}</span>
+                              <span>Limits · {allocations(c.limits)}</span>
+                            </div>
+                          ))
+                        : p.containers.join(', ')}
+                    </details>
+                  ))}
+                </details>
+              )
+            })}
+          </details>
+        )
+      })}
+      <Link to="/workloads">View Workloads</Link>
+    </details>
+  )
+}
+
+function Member({
+  row,
+  preview = false,
+}: {
+  row: RecordNode
+  preview?: boolean
+}) {
   return (
     <article className="panel space-y-3 p-4">
       <div className="bar">
         <Server size={18} />
         <strong>
           {row.asset_id ? (
-            <Link to={'/assets/' + row.asset_id}>{row.name}</Link>
+            <Link to={'/assets/' + row.asset_id}>
+              {row.display_name || row.name}
+            </Link>
           ) : (
             row.name
           )}
         </strong>
+        {preview && (
+          <AddressPreview
+            addresses={row.representative}
+            name={row.display_name || row.name}
+          />
+        )}
         <Badge value={row.readiness} />
         <span>
           {row.cluster} · {row.roles.join(', ') || 'Role unspecified'}
@@ -169,31 +319,23 @@ function Member({ row }: { row: RecordNode }) {
         </small>
       </div>
       <Health value={row.assessment} />
-      <Resources row={row} />
-      <Measured asset={row.asset_id} />
-      <Measured group="gpu" asset={row.asset_id} />
-      {row.pods.map((p) =>
-        p.gpu_resources?.map((g) => (
-          <p
-            key={[p.namespace, p.name, g.container, g.resource, g.field].join(
-              ':',
-            )}
-          >
-            {p.namespace}/{p.name} · {g.container} · {g.resource} {g.field}{' '}
-            {g.value}
-          </p>
-        )),
+      <Capacity capacity={row.capacity} allocatable={row.allocatable} />
+      <div>
+        <strong>Measured utilization</strong>
+        <Measured asset={row.asset_id} explain />
+        <Measured group="gpu" asset={row.asset_id} />
+        <Measured group="filesystems" asset={row.asset_id} only="filesystem" />
+      </div>
+      {row.pods.length ? (
+        <PodTree pods={row.pods} />
+      ) : (
+        <small>No pod assignments recorded</small>
       )}
-      <Measured group="filesystems" asset={row.asset_id} only="filesystem" />
       <details>
         <summary>Disk activity and network interfaces</summary>
-        <Measured group="disks" asset={row.asset_id} />
-        <Measured group="network" asset={row.asset_id} />
+        <Measured group="disks" asset={row.asset_id} explain />
+        <Measured group="network" asset={row.asset_id} explain />
       </details>
-      <small>
-        {row.pods.length} observed pod{' '}
-        {row.pods.length === 1 ? 'assignment' : 'assignments'}
-      </small>
       <details className="space-y-2">
         <summary>Node details and evidence</summary>{' '}
         <div>
@@ -201,24 +343,6 @@ function Member({ row }: { row: RecordNode }) {
           {row.architecture || 'Architecture unknown'} ·{' '}
           {row.runtime || 'Runtime unknown'}
         </div>
-        {row.pods.length > 0 && (
-          <div>
-            <strong>Scheduled pods · {row.pods.length}</strong>
-            {row.pods.map((p, i) => (
-              <p key={i}>
-                {p.asset_id ? (
-                  <Link to={'/assets/' + p.asset_id}>
-                    {p.namespace}/{p.name}
-                  </Link>
-                ) : (
-                  p.name
-                )}{' '}
-                · Containers · {p.containers.join(', ')}
-              </p>
-            ))}
-            <Link to="/workloads">View Workloads</Link>
-          </div>
-        )}
         <p>
           Kubelet {row.kubelet || 'unknown'} · Kernel {row.kernel || 'unknown'}{' '}
           · {row.cordoned ? 'Cordoned' : 'Uncordoned'}
@@ -245,9 +369,24 @@ function Member({ row }: { row: RecordNode }) {
           )}
         </div>
         <p>
-          {row.passive_candidates.length} possible passive address matches ·{' '}
-          <Link to="/network">Inspect Network</Link>
+          {row.passive_candidates.length} possible passive address matches (up
+          to 20) · <Link to="/network">Inspect Network</Link>
         </p>
+        {row.confirmed_links.map((link) => (
+          <p key={link.key}>
+            <Link to={'/network?device_key=' + link.key}>
+              {link.scope} · Confirmed scoped MAC and InternalIP
+            </Link>
+          </p>
+        ))}
+        {row.candidate_links.map((link) => (
+          <p key={link.asset_id + link.scope}>
+            <Link to={'/assets/' + link.asset_id}>
+              {link.scope} · {link.addresses.join(', ')}
+            </Link>{' '}
+            · {link.identity} · address overlap only
+          </p>
+        ))}
         <Technical>
           <p>Instance · {row.instance}</p>
           <p>Node UID · {row.node_uid || 'Unavailable'}</p>
@@ -276,8 +415,12 @@ function NodeRow({ row: r }: { row: RecordNode }) {
             aria-expanded={expanded}
             onClick={() => toggle(!expanded)}
           >
-            ▸ {r.name}
+            ▸ {r.display_name || r.name}
           </button>
+          <AddressPreview
+            addresses={r.representative}
+            name={r.display_name || r.name}
+          />
         </td>
         <td data-column="Cluster">{r.cluster}</td>
         <td data-column="Health">
@@ -296,7 +439,12 @@ function NodeRow({ row: r }: { row: RecordNode }) {
         </td>
         <td data-column="Storage">
           <Measured group="filesystems" asset={r.asset_id} only="filesystem" />
+          Capacity{' '}
           {amount('ephemeral-storage', r.capacity['ephemeral-storage'])}
+          <small>
+            Allocatable{' '}
+            {amount('ephemeral-storage', r.allocatable['ephemeral-storage'])}
+          </small>
         </td>
         <td data-column="GPU">
           <Measured group="gpu" asset={r.asset_id} only="gpu_usage" />
@@ -529,8 +677,7 @@ export function Compute() {
                     </small>
                     <div className="bar">
                       <p className="mr-auto">
-                        {table ? 'Capacity' : 'Capacity / allocatable'} ·
-                        Measured utilization depends on fresh exporter evidence
+                        Measured utilization requires exporter samples.
                       </p>
                       {['Grid', 'Table'].map((mode) => (
                         <button
@@ -591,6 +738,7 @@ export function Compute() {
                         <div className="console-grid">
                           {data.items.map((row) => (
                             <Member
+                              preview
                               key={JSON.stringify([
                                 row.instance,
                                 row.node_uid ?? row.asset_id ?? row.name,

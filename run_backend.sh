@@ -29,6 +29,7 @@ case "$MODE" in
         export OPS_DEMO_ENABLED=false
         export OPS_DATABASE_PATH="$PASSIVE_STATE/inventory.sqlite"
         export OPS_INTERFACES_ENABLED=true
+        export OPS_LOCAL_HOST_ENABLED="${OPS_LOCAL_HOST_ENABLED:-true}"
         export OPS_ROUTES_ENABLED=true
         export OPS_NEIGHBORS_ENABLED=true
         DATABASE="$OPS_DATABASE_PATH"

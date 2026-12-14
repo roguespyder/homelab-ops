@@ -44,7 +44,7 @@ export function AppShell() {
       onKeyDown={(e) => {
         if (e.key === 'Escape') setMobileOpen(false)
       }}
-      className="flex min-h-screen bg-ops-background"
+      className="grid min-h-screen grid-cols-[minmax(0,1fr)] bg-ops-background lg:grid-cols-[auto_minmax(0,1fr)]"
     >
       <Sidebar
         collapsed={collapsed}
@@ -53,7 +53,7 @@ export function AppShell() {
         onCloseMobile={() => setMobileOpen(false)}
       />
 
-      <div inert={mobileOpen} className="flex min-w-0 flex-1 flex-col">
+      <div inert={mobileOpen} className="flex min-w-0 flex-col">
         <Header
           slotRef={setSlot}
           onOpenMobile={() => setMobileOpen(true)}
@@ -64,7 +64,7 @@ export function AppShell() {
           }}
         />
 
-        <main className="flex-1 p-3 md:px-5">
+        <main className="min-w-0 flex-1 p-3 md:px-5">
           <RouteSlot.Provider value={slot}>
             <Outlet />
           </RouteSlot.Provider>

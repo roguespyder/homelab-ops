@@ -1,4 +1,12 @@
-# React + TypeScript + Vite
+# RogueSpyder Ops dashboard
+
+Use the [integrated dashboard](../docs/development.md#integrated-dashboard)
+for authenticated operations. The [Assistant](../docs/architecture/frontend.md#assistant)
+shows recorded health and cited findings at `/assistant`. Configure any
+inference credentials on the backend only. Run `npm run build`, `npm test`
+and `npm run acceptance` to check the UI and the real API together.
+
+## React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 

@@ -138,6 +138,12 @@ class LinuxProvider(ABC):
     async def read(self, scope: DiscoveryScope) -> list[tuple[list[AssetIdentifier], dict]]:
         """Return weak identifiers and normalized attributes per observation."""
 
+    def observations(self, source, evidence):
+        """Allow a provider to attach snapshot-wide facts after exclusion filtering."""
+        return [
+            AssetObservation(**source, identifiers=ids, attributes=attrs) for ids, attrs in evidence
+        ]
+
     async def discover(self, context: DiscoveryContext) -> DiscoveryResult:
         started = utc_now()
         source = context.model_dump(
@@ -146,10 +152,7 @@ class LinuxProvider(ABC):
         try:
             async with asyncio.timeout(context.timeout_seconds):
                 evidence = await self.read(context.scope)
-                observations = [
-                    AssetObservation(**source, identifiers=ids, attributes=attrs)
-                    for ids, attrs in evidence
-                ]
+                observations = self.observations(source, evidence)
         except TimeoutError:
             code = DiscoveryErrorCode.TIMEOUT
         except PermissionError:

@@ -26,6 +26,7 @@ interface SidebarProps {
   onCloseMobile: () => void
 }
 
+// Assistant is usable with recorded evidence even when inference is disabled.
 const live = new Set([
   '/',
   '/assets',
@@ -38,6 +39,7 @@ const live = new Set([
   '/topology',
   '/metrics',
   '/alerts',
+  '/assistant',
 ])
 const navigation = [
   {

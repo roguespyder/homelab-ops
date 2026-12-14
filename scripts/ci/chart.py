@@ -106,8 +106,28 @@ def check_credentials(container, volumes, live, alternate):
 
 
 def check(folder):
+    """Validate every reviewed render against pinned Kubernetes schemas."""
     helm = folder / "linux-amd64/helm"
     env = {"HOME": str(folder), "KUBECONFIG": "/dev/null", "PATH": os.environ["PATH"]}
+    for data in render(helm, env):
+        subprocess.run(
+            [
+                folder / "kubeconform",
+                "-strict",
+                "-summary",
+                "-kubernetes-version",
+                "1.34.0",
+                "-schema-location",
+                schema,
+            ],
+            input=data,
+            env=env,
+            check=True,
+        )
+
+
+def render(helm, env):
+    """Check chart invariants offline before validating against remote schemas."""
     subprocess.run([helm, "lint", "--strict", chart], env=env, check=True)
     template = [
         helm,
@@ -119,8 +139,18 @@ def check(folder):
         "--kube-version",
         "1.34.0",
     ]
+    # Keep each rejection independent. A disabled provider alone would
+    # otherwise hide a regression in the demo isolation or model check.
     for bad in [
         "networkPolicy.enabled=true,networkPolicy.dnsNamespace=",
+        "intelligence.enabled=true",
+        "intelligence.enabled=true,intelligence.provider=openai,intelligence.model=fixture,intelligence.openaiSecret=external",
+        "demo=false,intelligence.enabled=true,intelligence.provider=openai,intelligence.openaiSecret=external",
+        "intelligence.maxContextSize=0",
+        "demo=false,intelligence.enabled=true,intelligence.provider=openai,intelligence.model=fixture",
+        "demo=false,intelligence.enabled=true,intelligence.provider=ollama,intelligence.model=fixture",
+        "intelligence.ollamaBaseUrl=http://user:pass@example.invalid",
+        "intelligence.openaiApiKey=forbidden",
         "backend.replicas=2",
         "storage.accessMode=ReadWriteMany",
         "demo=false,telemetry=true",
@@ -138,6 +168,14 @@ def check(folder):
         ), bad
     for profile, args in {
         "default": [],
+        "ollama": [
+            "--set",
+            "demo=false,intelligence.enabled=true,intelligence.provider=ollama,intelligence.model=fixture,intelligence.ollamaBaseUrl=https://example.invalid",
+        ],
+        "openai": [
+            "--set",
+            "demo=false,intelligence.enabled=true,intelligence.provider=openai,intelligence.model=fixture,intelligence.openaiSecret=external",
+        ],
         "isolated": [
             "--set",
             "networkPolicy.enabled=true,networkPolicy.dnsNamespace=resolver,networkPolicy.dnsPodLabels.k8s-app=custom",
@@ -158,20 +196,6 @@ def check(folder):
         ],
     }.items():
         data = subprocess.check_output([*template, *args], env=env)
-        subprocess.run(
-            [
-                folder / "kubeconform",
-                "-strict",
-                "-summary",
-                "-kubernetes-version",
-                "1.34.0",
-                "-schema-location",
-                schema,
-            ],
-            input=data,
-            env=env,
-            check=True,
-        )
         docs = list(yaml.safe_load_all(data))
         kinds = [r["kind"] for r in docs]
         integrated = profile == "integrated"
@@ -241,10 +265,24 @@ def check(folder):
                         (53, "UDP"),
                     }
             if kind == "ConfigMap" and not live:
-                assert obj["data"] == {
-                    "OPS_DEMO_ENABLED": "true",
+                inference = profile in ("ollama", "openai")
+                expected = {
+                    "OPS_INTELLIGENCE_ENABLED": str(inference).lower(),
+                    "OPS_INTELLIGENCE_PROVIDER": profile if inference else "disabled",
+                    "OPS_INTELLIGENCE_TIMEOUT_SECONDS": "15",
+                    "OPS_INTELLIGENCE_MAX_QUESTION_LENGTH": "500",
+                    "OPS_INTELLIGENCE_MAX_EVIDENCE_ITEMS": "100",
+                    "OPS_INTELLIGENCE_MAX_CONTEXT_SIZE": "24000",
+                    "OPS_INTELLIGENCE_MAX_OUTPUT_SIZE": "4096",
+                    "OPS_INTELLIGENCE_CONCURRENCY": "2",
+                    "OPS_DEMO_ENABLED": str(not inference).lower(),
                     "OPS_SCHEDULING_ENABLED": "false",
                 }
+                if inference:
+                    expected["OPS_INTELLIGENCE_MODEL"] = "fixture"
+                if profile == "ollama":
+                    expected["OPS_OLLAMA_BASE_URL"] = "https://example.invalid"
+                assert obj["data"] == expected
             if kind == "PersistentVolumeClaim":
                 assert obj["spec"]["accessModes"] == ["ReadWriteOnce"]
                 assert (
@@ -267,6 +305,26 @@ def check(folder):
             if backend and integrated:
                 assert volumes["integrations"]["secret"]["secretName"] == "external"
             check_credentials(container, volumes, live, profile == "live")
+            # A ConfigMap must never deliver a provider key to the browser
+            # proxy. Only the opted-in backend may reference the external key.
+            if backend:
+                assert container["envFrom"] == [
+                    {"configMapRef": {"name": "ops-fixture"}}
+                ]
+            else:
+                assert "envFrom" not in container
+            keys = [
+                e for e in container.get("env", []) if e["name"] == "OPS_OPENAI_API_KEY"
+            ]
+            if backend and profile == "openai":
+                assert len(keys) == 1
+                assert keys[0]["valueFrom"]["secretKeyRef"] == {
+                    "name": "external",
+                    "key": "openai_api_key",
+                    "optional": True,
+                }
+            else:
+                assert not keys
             if backend:
                 assert (
                     pod["securityContext"]["runAsUser"]
@@ -297,6 +355,7 @@ def check(folder):
             else:
                 assert "integrations" not in volumes and "data" not in volumes
         print(profile, len(docs), "resources verified")
+        yield data
 
 
 if __name__ == "__main__":

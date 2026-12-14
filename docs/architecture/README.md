@@ -7,11 +7,19 @@ No detected network grants permission for active discovery.
 ```mermaid
 flowchart TD
   B[Browser] --> F[React dashboard]
-  F --> N[Loopback Node server and authorization boundary]
+  F --> N[Same-origin Node dashboard proxy]
   N --> A[FastAPI REST API]
   A --> S[Application services]
   S --> D[Discovery service and optional scheduler]
-  S --> R[Inventory and history repositories]
+  S --> H[Read-only Assistant]
+  H --> R
+  H --> M[Recorded monitoring and telemetry]
+  H -->|Opt-in topic and selected signals| PAI[Inference provider]
+  PAI -->|Structured priority and citations| V[Response validation]
+  V --> H
+  S --> CATALOG[Asset catalog and operator names]
+  CATALOG --> R[Inventory and history repositories]
+  CATALOG --> T
   S --> T[Logical topology and passive device projection]
   T --> R
   D --> G[Provider registry]
@@ -37,4 +45,4 @@ flowchart TD
 [Kubernetes inventory](../kubernetes.md), [observability](../phase-08.md),
 [applications](../phase-09.md) and [management reads](../phase-10.md)
 are optional. [Packaged evaluation](../installation.md) preserves the
-single-writer design. [AI intelligence](intelligence.md) remains future work.
+single-writer design. The [Assistant](intelligence.md) assesses recorded evidence locally. Inference is opt-in.

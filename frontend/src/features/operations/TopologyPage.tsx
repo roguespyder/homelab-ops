@@ -1,3 +1,4 @@
+import { AddressPreview } from './AddressPreview'
 import { Infrastructure } from './Infrastructure'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -71,16 +72,28 @@ function Inspection({ edge }: { edge: Edge }) {
               <div className="bar">
                 <Badge value={device.identity} />
                 <strong>
-                  {device.names.map(visible).join(' · ') ||
+                  {device.display_name ||
+                    device.names.map(visible).join(' · ') ||
                     device.addresses[0] ||
                     device.hardware}
                 </strong>
                 {device.hardware} · {visible(device.vendor ?? 'Unknown vendor')}
-                {device.asset_id && (
-                  <Link to={'/assets/' + device.asset_id}>View asset</Link>
+                {(device.inventory_id || device.asset_id) && (
+                  <Link
+                    to={'/assets/' + (device.inventory_id || device.asset_id)}
+                  >
+                    View asset
+                  </Link>
                 )}
               </div>
-              <p>{device.addresses.join(' · ')}</p>
+              <AddressPreview
+                addresses={device.addresses}
+                count={device.address_count}
+                name={
+                  device.display_name || device.names[0] || device.addresses[0]
+                }
+                secondary={edge.target}
+              />
               <Evidence
                 key={device.id}
                 device={device.id}

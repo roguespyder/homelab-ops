@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app import monitoring
 from app.discovery.execution import (
@@ -22,6 +22,8 @@ from app.discovery.providers.neighbors import Neighbors
 from app.discovery.providers.routes import Routes
 from app.discovery.service import Busy, DiscoveryService, Key
 from app.domain.assets import AssetIdentifier, AssetStatus, AssetType
+from app.inventory.addresses import Claim, Interface
+from app.inventory.catalog import reported, search_term
 from app.inventory.network import project
 from app.inventory.resources import health_counts
 from app.ordering import order
@@ -76,6 +78,9 @@ class View(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+type IdentityState = Literal["verified", "ambiguous", "provisional"]
+
+
 class AssetView(View):
     id: UUID
     name: str
@@ -86,10 +91,44 @@ class AssetView(View):
     manufacturer: str | None
     model: str | None
     operating_system: str | None
+    display_name: str
+    discovered_name: str
+    alias: str | None
+    revision: int
+    editable: bool
+    local_host: bool
+    identity: IdentityState
+    network_key: str | None
+    addresses: list[str]
+    address_count: int
+    address_context: str | None
+    possible_match: bool
+    hardware: str | None
+    vendor: str | None
+
+    @classmethod
+    def of(cls, entry, **extra):
+        fields = {k: getattr(entry.asset, k) for k in cls.model_fields if hasattr(entry.asset, k)}
+        return cls(**fields, **entry.preview, **extra)
+
+
+class Association(BaseModel):
+    key: str
+    scope: str
+    alias: str | None
+    confirmed_address: str | None
+    binding_source: str | None
+    possible: list[UUID]
+    claims: list[Claim]
 
 
 class AssetDetail(AssetView):
     kubernetes: bool
+    interfaces: list[Interface]
+    unassociated: list[AssetIdentifier]
+    associations: list[Association]
+    held_alias: str | None
+    alias_conflict: bool
 
 
 class InventoryItem(AssetView):
@@ -102,6 +141,7 @@ class AssetPage(BaseModel):
 
 
 class ObservationView(View):
+    reported_addresses: list[AssetIdentifier] = []
     provider_name: str | None = None
     id: UUID
     provider_id: str
@@ -192,7 +232,11 @@ async def read(service: DiscoveryService, operation):
 
 @router.get("/inventory/assets", response_model_exclude_unset=True)
 async def assets(
+    request: Request,
     service: Service,
+    view: Literal["infrastructure", "all"] = "all",
+    identity: IdentityState | None = None,
+    ids: Annotated[list[UUID] | None, Query(max_length=100)] = None,
     asset_type: AssetType | None = None,
     status: AssetStatus | None = None,
     search: Annotated[str, Query(max_length=128)] = "",
@@ -207,26 +251,38 @@ async def assets(
         assessments = {}
         if include_health or sort == "health":
             health_counts(r, assessments)
-        items = r.assets(
-            assessments=assessments,
-            kind=asset_type,
-            status=status,
-            search=search,
-            sort=sort,
-            descending=direction == "desc",
-            limit=limit,
-            offset=offset,
-        )
+        selected = set(ids or [])
+        query = search_term(search)
+        entries = [
+            entry
+            for key, entry in r.cached(request.app.state.catalog).items()
+            if (not selected or key in selected)
+            and (view == "all" or entry.infrastructure)
+            and (not identity or identity == entry.preview["identity"])
+            and (not asset_type or entry.asset.asset_type == asset_type)
+            and (not status or entry.asset.status == status)
+            and entry.matches(query)
+        ]
+
+        def value(entry):
+            if sort == "health":
+                return assessments.get(str(entry.asset.id))
+            if sort == "name":
+                return entry.preview["display_name"]
+            return getattr(entry.asset, "asset_type" if sort == "type" else sort)
+
+        order(entries, value, lambda e: e.asset.id, direction)
+        items = entries[offset : offset + limit]
         if not paged:
-            return items
+            return [AssetView.of(e) for e in items]
         return AssetPage(
             items=[
-                InventoryItem.model_validate(a).model_copy(
-                    update={"health": assessments.get(str(a.id))} if include_health else {}
+                InventoryItem.of(
+                    e, **({"health": assessments.get(str(e.asset.id))} if include_health else {})
                 )
-                for a in items
+                for e in items
             ],
-            total=r.asset_count(asset_type, status, search),
+            total=len(entries),
         )
 
     return await read(service, select)
@@ -262,38 +318,76 @@ def named(service: DiscoveryService, view: RunView | ObservationView):
 
 
 @router.get("/inventory/assets/{asset_id}")
-async def asset(service: Service, asset_id: UUID) -> AssetDetail:
-    def select(repo):
-        item = repo.asset(asset_id)
-        if item is None:
-            return None
-        observations = repo.observations(asset_id, limit=1)
-        return AssetDetail(
-            **AssetView.model_validate(item).model_dump(),
-            kubernetes=bool(observations and observations[0].provider_id == "kubernetes"),
-        )
+async def asset(request: Request, service: Service, asset_id: UUID) -> AssetDetail:
+    entry = await read(service, lambda r: r.cached(request.app.state.catalog).get(asset_id))
+    return AssetDetail.of(entry, kubernetes=entry.kubernetes, **entry.detail)
 
-    return await read(service, select)
+
+class DisplayName(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    alias: str | None = Field(max_length=80)
+    revision: int = Field(ge=0, lt=2**53)
+
+    @field_validator("alias")
+    @classmethod
+    def printable(cls, value):
+        if value is None:
+            return None
+        if not value.strip() or not value.isprintable():
+            raise ValueError("Invalid display name")
+        return value.strip()
+
+
+@router.post("/inventory/assets/{asset_id}/display-name")
+async def rename(
+    request: Request, service: Service, asset_id: UUID, body: DisplayName
+) -> DisplayName:
+    """Compare and write together. Never redirect a retired candidate to another identity."""
+    if request.query_params:
+        raise HTTPException(422, "Invalid request")
+
+    def save(repo):
+        entry = repo.cached(request.app.state.catalog).get(asset_id)
+        if not entry:
+            return None
+        if not entry.preview["editable"] or body.revision != entry.preview["revision"]:
+            return False
+        repo.set_display_name(entry.subject, body.alias, body.revision)
+        return True
+
+    if not await read(service, save):
+        raise HTTPException(409, "Identity or display name changed")
+    return DisplayName(alias=body.alias, revision=body.revision + 1)
 
 
 @router.get("/inventory/assets/{asset_id}/identifiers")
 async def identifiers(
-    service: Service, asset_id: UUID, limit: Limit = 50, offset: Offset = 0
+    request: Request, service: Service, asset_id: UUID, limit: Limit = 50, offset: Offset = 0
 ) -> list[AssetIdentifier]:
-    return (await read(service, lambda r: r.asset(asset_id))).identifiers[offset : offset + limit]
+    entry = await read(service, lambda r: r.cached(request.app.state.catalog).get(asset_id))
+    return entry.identifiers[offset : offset + limit]
 
 
 @router.get("/inventory/assets/{asset_id}/observations")
 async def observations(
-    service: Service, asset_id: UUID, limit: Limit = 50, offset: Offset = 0
+    request: Request, service: Service, asset_id: UUID, limit: Limit = 50, offset: Offset = 0
 ) -> list[ObservationView]:
-    rows = await read(
-        service,
-        lambda r: (
-            r.observations(asset_id, limit=limit, offset=offset) if r.asset(asset_id) else None
-        ),
-    )
-    return [named(service, ObservationView.model_validate(o)) for o in rows]
+    def select(repo):
+        entry = repo.cached(request.app.state.catalog).get(asset_id)
+        if entry is None:
+            return None
+        if entry.passive:
+            return entry.passive.history[offset : offset + limit]
+        return repo.observations(asset_id, limit=limit, offset=offset)
+
+    rows = await read(service, select)
+    result = []
+    for event in rows:
+        view = named(service, ObservationView.model_validate(event))
+        if event.provider_id == "kubernetes":
+            view.reported_addresses = list(reported(event))
+        result.append(view)
+    return result
 
 
 _DESCRIPTIONS = {
@@ -316,7 +410,11 @@ def describe(service: DiscoveryService, key: Key) -> ProviderView:
         provider_instance_id=key[1],
         name=meta.name,
         # Publish only reviewed static copy. Third-party metadata can include secrets.
-        description=_DESCRIPTIONS.get(type(instance)),
+        description=(
+            "Reads cached neighbors and requests system reverse lookups within authorized ranges."
+            if type(instance) is Neighbors and instance.resolver
+            else _DESCRIPTIONS.get(type(instance))
+        ),
         version=meta.version,
         capabilities=sorted(meta.capabilities),
         discovery_modes=sorted(meta.discovery_modes),

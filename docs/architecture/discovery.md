@@ -305,7 +305,22 @@ whose addresses are all excluded. Active grants never control these local
 reads. Observed networks never grant active permission. Scope is relative
 to this backend namespace. Keep separate databases per collector.
 Weak observations persist unassigned without changing a successful run
-or creating inventory. See [operator steps](../development.md).
+or creating a verified asset. The [catalog](persistence.md#operator-inventory)
+can still show provisional devices. See [operator steps](../development.md).
+
+With `OPS_LOCAL_HOST_ENABLED=true`, an explicit Interfaces run also reads
+uname and derives an application-specific HMAC from the Linux machine ID.
+Only the derived provider key is recorded. One aggregate observation per run
+carries the hostname, OS and permitted non-loopback interface identifiers.
+A missing or invalid installation key leaves only weak link and name evidence.
+The installation can be virtual or containerized, so its type stays unknown.
+Reinstalling can change the key and cloned installations can share one.
+Keep a separate database per collector.
+
+A reconciled installation can account for several Network rows. Matching uses
+the local interface event in that same provider instance and run, with an
+unambiguous scoped MAC. Conflicting historical claims remain visible.
+Neither this association nor a neighbor cache state proves reachability.
 
 ### Routes
 
@@ -350,4 +365,7 @@ and observation provenance. The passive topology remains independent.
 A system UUID can associate an existing verified host, VM or hypervisor.
 Conflicting UUID histories and duplicate claims suppress the association.
 An address overlap yields up to 20 passive candidates across scopes. Neither
-names nor addresses merge machines. All observations remain in history.
+names nor addresses merge machines. The catalog reads InternalIP and
+ExternalIP directly from recorded node facts, including older snapshots.
+New snapshots retain valid reported Hostname, InternalDNS and ExternalDNS
+as weak scoped identifiers. No resolver runs. All observations remain in history.

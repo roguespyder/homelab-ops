@@ -14,7 +14,7 @@ export function MetricCard({
   description,
 }: MetricCardProps) {
   return (
-    <article className="metric rounded-xl border border-ops-border bg-ops-surface p-5">
+    <div className="metric rounded-xl border border-ops-border bg-ops-surface p-5">
       <div className="flex items-center justify-between gap-3">
         <span className="text-sm font-medium text-ops-muted">{label}</span>
         <div className="rounded-lg bg-cyan-500/10 p-2 text-ops-accent">
@@ -27,6 +27,6 @@ export function MetricCard({
       </div>
 
       <div className="mt-2 text-xs text-ops-muted">{description}</div>
-    </article>
+    </div>
   )
 }

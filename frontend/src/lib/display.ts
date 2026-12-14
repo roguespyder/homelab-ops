@@ -23,8 +23,14 @@ export function label(key: string) {
     : key.charAt(0).toUpperCase() + key.slice(1).replaceAll('_', ' ')
 }
 const guid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i
-export function device(a: { id: string; name: string }) {
-  const name = a.name.trim()
+export function device(a: {
+  id: string
+  name: string
+  display_name?: string
+  alias?: string | null
+}) {
+  if (a.alias) return a.alias
+  const name = (a.display_name ?? a.name).trim()
   return name && !guid.test(name)
     ? name
     : 'Unnamed device · ' + a.id.slice(0, 8)
@@ -65,4 +71,16 @@ export function timestamp(value: string | null | undefined, now = new Date()) {
       timeStyle: 'medium',
     })
   )
+}
+
+/** Preserve server ranking within groups without relying on ES2024 Map.groupBy. */
+export function grouped<T, K>(rows: T[], key: (row: T) => K) {
+  const groups = new Map<K, T[]>()
+  for (const row of rows) {
+    const value = key(row)
+    const group = groups.get(value)
+    if (group) group.push(row)
+    else groups.set(value, [row])
+  }
+  return groups
 }

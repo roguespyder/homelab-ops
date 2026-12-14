@@ -1,3 +1,6 @@
+import { Claims } from './Interfaces'
+import { z } from 'zod'
+import { AddressPreview } from './AddressPreview'
 import { Infrastructure } from './Infrastructure'
 import { Measured } from '../observability/Measured'
 import { useList } from './list'
@@ -35,6 +38,7 @@ export function Evidence({
           rows.map((e) => (
             <article className="py-2" key={e.id}>
               <strong>
+                {e.historical && 'Historical · '}
                 {e.provider} · {visible(e.instance)}
               </strong>{' '}
               · <Time value={e.observed_at} />
@@ -84,12 +88,18 @@ export function NetworkPage() {
     'last_seen',
     'desc',
   )
-  const [selected, select] = useState('')
+  const [selected, select] = useState(filters.get('device_key') ?? '')
   return (
     <Refresh
       title="Network"
       description="Passive interface and neighbor history. Cached addresses and states do not indicate current availability."
     >
+      {filters.has('device_key') && (
+        <div className="bar">
+          Showing the selected device{' '}
+          <Link to="/network">View all devices</Link>
+        </div>
+      )}
       <Composition />
       <Infrastructure />
       <form
@@ -205,32 +215,38 @@ export function NetworkPage() {
                         <td data-column="Device">
                           <div className="min-w-0">
                             <strong>
-                              {d.names.map(visible).join(' · ') ||
-                                d.addresses[0] ||
-                                d.hardware ||
-                                visible(d.scope)}
+                              {visible(
+                                d.display_name ||
+                                  d.names[0] ||
+                                  d.addresses[0] ||
+                                  d.hardware ||
+                                  d.scope,
+                              )}
                             </strong>
-                            {!d.names.length && d.addresses.length > 0 && (
+                            <AddressPreview
+                              addresses={d.addresses}
+                              count={d.address_count}
+                              name={
+                                d.display_name || d.names[0] || d.addresses[0]
+                              }
+                            />
+                            {d.historical?.includes(d.addresses[0]) && (
+                              <small>Historical association</small>
+                            )}
+                            {d.interface_category && (
                               <small>
-                                {d.addresses[0].includes(':') ? 'IPv6' : 'IPv4'}{' '}
-                                · address only
+                                Local interface · {d.interface_category}
                               </small>
                             )}
-                            {d.name_count > 1 && (
-                              <small> · Multiple names</small>
+                            {d.neighbor && (
+                              <small>
+                                {d.confirmed_address
+                                  ? 'Confirmed node link · other addresses unresolved'
+                                  : 'Neighbor · ownership unresolved'}
+                              </small>
                             )}
-                            {d.addresses
-                              .slice(d.names.length ? 0 : 1)
-                              .map((ip) => (
-                                <div key={ip}>
-                                  <small>
-                                    {ip.includes(':') ? 'IPv6' : 'IPv4'}
-                                  </small>
-                                  {ip}
-                                </div>
-                              ))}
-                            {d.address_count > d.addresses.length && (
-                              <small>More addresses in history</small>
+                            {!!d.possible?.length && (
+                              <small>Possible node match</small>
                             )}
                             <button
                               className="mt-2"
@@ -258,10 +274,10 @@ export function NetworkPage() {
                         <td data-column="Identity">
                           <div>
                             <Badge value={d.identity} />
-                            {d.asset_id && (
+                            {(d.inventory_id || d.asset_id) && (
                               <Link
                                 className="block"
-                                to={'/assets/' + d.asset_id}
+                                to={'/assets/' + (d.inventory_id || d.asset_id)}
                               >
                                 View asset
                               </Link>
@@ -276,16 +292,15 @@ export function NetworkPage() {
                           <div>
                             Last <Time value={d.last_seen} />
                             <br />
-                            First <Time value={d.first_seen} />
+                            <small>
+                              First <Time value={d.first_seen} />
+                            </small>
                           </div>
                         </td>
                       </tr>
                       {current?.id === d.id && (
                         <tr>
-                          <td
-                            colSpan={5}
-                            className="block! max-w-none! md:table-cell!"
-                          >
+                          <td colSpan={5} className="detail-cell">
                             <div className="min-w-0 w-full">
                               {current && (
                                 <div className="mt-3">
@@ -297,6 +312,58 @@ export function NetworkPage() {
                                     {current.scope} · {current.vendor} ·{' '}
                                     {current.asset_id}
                                   </Technical>
+                                  {current.address_count > 0 &&
+                                    (current.address_count >
+                                    current.addresses.length ? (
+                                      <Pages
+                                        title="All addresses"
+                                        schema={z.string().array()}
+                                        path={
+                                          '/network/devices/' +
+                                          current.id +
+                                          '/addresses'
+                                        }
+                                      >
+                                        {(ips) => <p>{ips.join(' · ')}</p>}
+                                      </Pages>
+                                    ) : (
+                                      <p>
+                                        {current.addresses
+                                          .filter(
+                                            (ip, i, all) =>
+                                              i !==
+                                                all.findIndex(
+                                                  (v) =>
+                                                    v.includes(':') ===
+                                                    ip.includes(':'),
+                                                ) &&
+                                              !current.historical?.includes(
+                                                ip,
+                                              ) &&
+                                              !current.claims?.some(
+                                                (c) => c.address === ip,
+                                              ),
+                                          )
+                                          .join(' · ')}
+                                      </p>
+                                    ))}
+                                  {!!current.historical?.length && (
+                                    <small>
+                                      Historical ·{' '}
+                                      {current.historical.join(' · ')}
+                                    </small>
+                                  )}
+                                  <Claims claims={current.claims ?? []} />
+                                  {current.possible?.map((key, index) => (
+                                    <Link
+                                      className="block"
+                                      key={key}
+                                      to={'/assets/' + key}
+                                    >
+                                      Possible node match {index + 1} · address
+                                      overlap only
+                                    </Link>
+                                  ))}
                                   <Evidence
                                     key={current.id}
                                     device={current.id}

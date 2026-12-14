@@ -65,7 +65,18 @@ function Targets({ sources }: z.infer<typeof inventory>) {
         (ordering.direction === 'asc' ? 1 : -1),
     )
   const page = Math.min(index, Math.max(0, Math.ceil(rows.length / limit) - 1))
-  if (!sources.length) return <p>Prometheus disabled</p>
+  if (!sources.length)
+    return (
+      <p>No scrape inventory. Target status requires a Prometheus source.</p>
+    )
+  if (!all.length)
+    return (
+      <p>
+        {sources.every((s) => s.state === 'available')
+          ? 'No targets returned by Prometheus. Check the configured scrape jobs.'
+          : 'Target coverage unavailable or partial. Check the source and target API permissions.'}
+      </p>
+    )
   return (
     <>
       {sources.map((s) => (
@@ -190,12 +201,31 @@ export function Metrics() {
     >
       <Panel path="/telemetry/status" title="Connections" schema={status}>
         {({ sources }) =>
-          sources.map((s) => (
-            <p key={s.id}>
-              {s.name} · {s.connected ? 'Connected' : 'Unavailable'} ·{' '}
-              {s.version ?? 'Version unknown'} · {s.capabilities.join(', ')}
-            </p>
-          ))
+          !sources.length ? (
+            <div className="integration-notice">
+              <strong>Prometheus not configured</strong>
+              <p>
+                To see CPU, memory and scrape health, add a read-only Prometheus
+                source to the private JSON file referenced by OPS_TELEMETRY_FILE
+                and restart the backend. Demo mode ignores external sources.
+              </p>
+              <Link to="/compute">Inspect recorded compute capacity</Link>
+            </div>
+          ) : (
+            sources.map((s) => (
+              <p key={s.id}>
+                {s.name} ·{' '}
+                {s.connected
+                  ? 'Connected'
+                  : 'Configured but unreachable or access denied. Check the endpoint, TLS and read permissions.'}{' '}
+                · {s.version ?? 'Version unknown'} · {s.capabilities.join(', ')}
+                {s.connected &&
+                  (!s.capabilities.includes('range') ||
+                    !s.capabilities.includes('instant')) &&
+                  ' · Partial query support'}
+              </p>
+            ))
+          )
         }
       </Panel>
       <Panel
@@ -232,7 +262,7 @@ function Explorer() {
           </select>
         </label>
       </section>
-      <Measured key={group} group={group} />
+      <Measured key={group} group={group} standalone />
     </>
   )
 }

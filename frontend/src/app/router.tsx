@@ -2,7 +2,6 @@ import { History } from '../features/operations/History'
 import { createBrowserRouter } from 'react-router-dom'
 import { AppShell } from '../components/layout/AppShell'
 import { PendingPage } from '../components/ui/PendingPage'
-import { AssistantPage } from '../features/assistant/AssistantPage'
 import { DashboardPage } from '../features/dashboard/DashboardPage'
 
 const pendingRoutes = [
@@ -97,7 +96,10 @@ export const router = createBrowserRouter([
       },
       {
         path: 'assistant',
-        element: <AssistantPage />,
+        lazy: async () => ({
+          Component: (await import('../features/assistant/AssistantPage'))
+            .AssistantPage,
+        }),
       },
       ...pendingRoutes.map(({ path, title }) => ({
         path,

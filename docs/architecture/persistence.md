@@ -12,8 +12,9 @@ perform external I/O or await inside it. Inventory saves replace one UUID
 and its exact type/value/scope index. Different assets can share evidence.
 History appends immutable observations (optional asset foreign key) and
 provider results under unique UUIDs. Validated JSON preserves domain values.
-UTC sort keys order history newest first with UUID ties. Asset pages use
-UUID order and literal name substrings (ASCII case folding), limit 1–100.
+UTC sort keys order history newest first with UUID ties. Repository asset pages use
+UUID order and literal name substrings, limit 1–100. The dashboard uses the
+[operator catalog](#operator-inventory) instead.
 
 One worker owns each connection. BEGIN IMMEDIATE serializes even reads
 across stores to protect read-modify-write operations. Contention beyond
@@ -44,7 +45,7 @@ Network and topology share a read-only projection of interface, route and
 neighbor rows. The first read after startup or writes rebuilds it inside
 one transaction. Connection change counts and SQLite data_version detect
 local and external writes. Discard results after writes including rollback.
-Offline hints load separately on restart. Schema v1 is unchanged.
+Offline hints load separately on restart. The original v1 history remains intact.
 One candidate represents a collector instance,
 interface scope and MAC, or a separate IP set when MAC is absent.
 Different links stay separate even on one host. Shared historical IPs
@@ -60,3 +61,26 @@ can outlive reconfiguration. Directed broadcasts use scoped IPv4 prefixes
 shorter than /31 or explicit broadcast routes. Loopback, unspecified,
 multicast and broadcast evidence remains visible without device promotion.
 No physical link, end-to-end path or present reachability is established.
+
+## Operator inventory
+
+[Catalog](../../backend/app/inventory/catalog.py) combines verified assets
+with remaining passive candidates. A deterministic UUID derived from the
+existing scoped device key routes to a candidate. It never becomes a stored
+asset UUID or a matching identifier. IP-only rows represent sightings and
+can span different occupants of the same address. A verified association
+uses the existing asset row. An ambiguous device stays separate.
+
+The first transaction checks the simulation marker and schema version,
+then creates the optional display_names table if missing. This additive
+v1 upgrade needs no data rewrite. Older readers ignore it. Back up the
+stopped database before switching versions. Names use separate subject
+keys for asset UUIDs and scoped MAC candidates. BEGIN IMMEDIATE protects
+revision comparison and update together. Clearing a name preserves its
+revision. Conflicting links suppress their alias. Retired candidate names
+never transfer to another subject, even after verification.
+
+The cached catalog is per application and database revision. Cold reads
+scale with retained assets and passive history. Warm searches scan the
+normalized fields and sort matches before paging. No operator names are
+written to observations, the identity index or run history.

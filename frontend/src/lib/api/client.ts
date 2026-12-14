@@ -11,16 +11,24 @@ export class ApiError extends Error {
   }
 }
 
+/** Callers can shorten the route budget and still cancel an obsolete read. */
 interface ApiRequestOptions extends RequestInit {
   timeoutMs?: number
 }
 
+/** Send same-origin JSON and surface stable errors without echoing server bodies. */
 export async function apiRequest<T>(
   path: string,
   options: ApiRequestOptions = {},
 ): Promise<T> {
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`
+  const asking = normalizedPath === '/intelligence/ask'
   const {
-    timeoutMs = path.startsWith('/telemetry/') ? 35000 : DEFAULT_TIMEOUT_MS,
+    timeoutMs = asking
+      ? 70000
+      : normalizedPath.startsWith('/telemetry/')
+        ? 35000
+        : DEFAULT_TIMEOUT_MS,
     signal,
     headers,
     ...requestOptions
@@ -31,8 +39,6 @@ export async function apiRequest<T>(
   const requestSignal = signal
     ? AbortSignal.any([signal, timeoutSignal])
     : timeoutSignal
-
-  const normalizedPath = path.startsWith('/') ? path : `/${path}`
 
   const requestHeaders = new Headers(headers)
 
@@ -54,7 +60,9 @@ export async function apiRequest<T>(
       401: 'Authentication required',
       403: 'Operations or provider disabled',
       404: 'Resource not found',
-      409: 'Instance busy or run state changed. Refresh to check.',
+      409: normalizedPath.endsWith('/display-name')
+        ? 'Name or identity changed. Refresh the device overview before editing.'
+        : 'Instance busy or run state changed. Refresh to check.',
       422: 'Invalid request',
       502: 'Backend unavailable',
       503: 'Service unavailable',
@@ -64,7 +72,13 @@ export async function apiRequest<T>(
         messages[response.status] ?? 'HTTP ' + response.status,
         response.status,
       )
-    if (options.method === 'POST' && response.status !== 202)
+    // Questions return an answer immediately in this response. Discovery
+    // still has to acknowledge a background job before the UI polls for it.
+    if (
+      options.method === 'POST' &&
+      response.status !==
+        (asking || normalizedPath.endsWith('/display-name') ? 200 : 202)
+    )
       throw new ApiError('Unexpected acceptance response', response.status)
     return await response.json()
   } catch (error) {

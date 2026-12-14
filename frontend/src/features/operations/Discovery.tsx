@@ -1,3 +1,4 @@
+import { Section } from './Section'
 import { useList } from './list'
 import { Reconciliation } from './Reconciliation'
 import { page, size } from '../../lib/api/operations'
@@ -283,13 +284,15 @@ export function Discovery() {
       >
         <Link to="/history">View run history →</Link>
       </Heading>
-      <section>
-        <div className="bar">
-          <h2 className="mr-auto">Configured providers</h2>
+      <Section
+        title="Configured providers"
+        summary={q.data && q.data.length + ' providers'}
+        actions={
           <button disabled={q.isFetching} onClick={() => q.refetch()}>
             Refresh Configured providers
           </button>
-        </div>
+        }
+      >
         {q.isError ? (
           <p role="alert">{q.error.message}</p>
         ) : q.isPending ? (
@@ -297,7 +300,7 @@ export function Discovery() {
         ) : (
           <ProviderList rows={q.data} />
         )}
-      </section>
+      </Section>
     </div>
   )
 }

@@ -18,18 +18,22 @@ key when metadata is unavailable. Technical details retain copyable full
 IDs and scopes. Only full IDs belong in routes, keys and requests.
 
 Overview shows global [API](api.md) counts and up to five recent outcomes.
-Apply filters submits a name substring, type, status and global order.
+Assets defaults to infrastructure. All Assets, a type selection or a search
+spans the complete catalog, subject to applied filters. Operator names
+are edited in Device overview. Successful changes invalidate catalog and
+network queries. See [naming rules](../configuration.md#local-inventory).
 Primary lists show filtered totals and 10, 25, 50 or 100 rows. Assets
 defaults to 25 and other lists to ten. Topology caps relationships at eight.
 Evidence lists request five rows plus one lookahead. Concurrent changes
 can shift pages. Return to the first page if a refresh empties a later page.
 
 React Query keys reads by path and filters. Zod checks responses. The
-fetch client cancels obsolete reads and times out after five seconds.
+fetch client cancels obsolete reads. Most requests time out after five seconds.
+Telemetry allows 35 seconds and [Assistant questions](#assistant) allow 70.
 Overview and inventory share a read interval (off by default, 15, 30
 or 60 seconds). Each panel shows its last successful refresh. Hidden
 tabs pause intervals and errors require manual refresh. Only theme, density,
-node and topology layouts, interval, row count and sidebar preferences use local storage. API connectivity
+node and topology layouts, interval, row count, panels and sidebar preferences use local storage. API connectivity
 retains its separate ten-second check. Provider health remains manual.
 Schedules and in-flight timing are unavailable through the API.
 
@@ -108,6 +112,28 @@ in memory. Row counts are local per view. Provider sorting uses registered
 instances and manual health results only. Workloads includes dedicated
 controller, pod and storage groups. See [API ordering](api.md).
 
+### Panel preferences
+
+[Section](../../frontend/src/features/operations/Section.tsx) uses a native
+button with aria-expanded and aria-controls. A fixed route family and panel
+title identify preferences across reloads. Avoid using discovered values for
+titles or storage keys. Refresh actions stay outside the toggle. A hidden
+body keeps its form state and queries mounted. Header controls change all
+mounted panels. Per-record disclosures remain independent and closed by
+default. The asset history panel also starts closed.
+
+### Compact identity and resource views
+
+Network and Assets preview one address per family plus the remaining count.
+Open evidence to page through all addresses and scoped identifiers. A node
+tree groups observed pod assignments by namespace and up to two unique
+controller links resolved by UID in the same snapshot. Unresolved ownership
+stays separate. Container slots retain requests and limits. Capacity columns
+give total and allocatable separately. An inconsistent budget gets a warning
+and no bar. Only exporter measurements can indicate consumption.
+Metrics and Alerts separate missing configuration, inaccessible sources,
+partial results and empty successful reads.
+
 ## Visual evidence
 
 Use Distribution for counts with linked text legends, Strip for a labelled
@@ -121,3 +147,21 @@ red boundaries at 60, 80 and 90 percent. Telemetry views supply measured percent
 Requests, limits, claim sizes and provisioned capacity retain their units.
 Keep technical fields in disclosures and relationship links next to the
 supporting health and configuration evidence.
+
+## Assistant
+
+The [Assistant](intelligence.md) at `/assistant` reads authenticated provider
+status and recorded health. Choose a starter question or type one and submit
+once. The proxy accepts only the question field on this route. The backend
+classifies the text locally. The model can only suggest a priority for
+the selected topic. The browser
+allows 70 seconds for an answer and never retries a POST automatically.
+Review the dated evidence, severity, recommendations and coverage warnings.
+The summary counts displayed signals by severity and freshness. Groups
+share recommendations and open to individual findings. Resource names
+come from separate authenticated catalog reads of up to 100 IDs each.
+Citations open the matching disclosure and focus the supporting record. Resource and run links open existing
+detail views for inventory assets and discovery runs. Other resource UUIDs
+can represent synthetic series or source identities. Refresh clears the
+previous answer and rereads status and health without sending another question.
+Questions are not persisted in browser storage.

@@ -59,15 +59,46 @@ Interactive backend docs are at http://127.0.0.1:8000/docs.
 
 ## Validation
 
-Run the complete validation suite:
+Run `./rs_validate_app.sh` from the root or call it by path from another
+directory. Use one mode per run. `--help` lists the choices.
 
-    ./scripts/validation/validate.sh
+| Mode | Checks |
+| --- | --- |
+| Default or `--full` | asyncio and loopback preflight, shell checks, backend, frontend, simulated full-stack acceptance, Helm and Git whitespace |
+| `--quick` | Shell checks, pip check, Ruff lint and formatting, ESLint, standalone TypeScript and Git whitespace. No builds, tests or chart downloads |
+| `--backend` | pip check, Ruff lint and formatting, pytest with a 60-second timeout |
+| `--frontend` | ESLint, TypeScript and production build, then Playwright against that build |
+| `--helm` | Strict lint, negative cases, profile rendering, chart assertions and Kubernetes schema validation |
 
-Individual validation commands:
+The [shared pipeline](../scripts/validation/validate.sh) still runs the
+application checks for bootstrap. The production build already runs TypeScript.
+Full mode runs each suite once, including intelligence tests within pytest.
+Use `make test`, `make lint` or `make build` for individual tasks.
 
-    make test
-    make lint
-    make build
+Run full acceptance on a host with loopback sockets and the development
+dependencies above. Frontend checks use Node and npm, loading NVM when
+available. [Chart validation](../scripts/ci/chart.py) uses the backend
+virtual environment, curl and network access to fetch digest-checked Linux
+amd64 Helm and kubeconform tools and pinned schemas. No global Helm install,
+cluster access, live inference or deployment is required.
+
+Shell checks parse tracked and non-ignored untracked Bash scripts. ShellCheck
+also checks the two launchers and validator scripts when installed. Git checks
+cover staged and unstaged diffs. Missing required tools fail the run. Optional
+ShellCheck can skip, as can checks blocked by a failed prerequisite. Independent
+checks continue and the first failure sets the exit code.
+
+The launcher streams output and saves a private, timestamped log under
+`$HOME/logs/roguespyder-ops`. Set `RS_VALIDATION_LOG_DIR` to a writable
+directory outside Git to override it. Each run removes its own temporary
+directory on exit. Review logs for sensitive details before sharing.
+
+[Backend Validation](../.github/workflows/backend-validation.yml) checks the
+launcher with isolated stand-ins for application and Helm commands. Run
+`backend/.venv/bin/python -m unittest -v scripts.validation.test_validator`
+from the root to reproduce that step. The regression tests exercise execution
+outside the checkout, failures, logging and interruption without rerunning
+application suites. Use full mode separately to exercise real subprocesses.
 
 ### Backend Validation
 
@@ -95,9 +126,9 @@ and treat warnings as errors.
 
 For failures, open the PR's **Checks** tab or the run under **Actions**,
 select **Backend checks** and expand the failed step to inspect its log.
-If branch protection is enabled later, require **Backend checks** on `main`
-and keep the trigger free of path filters so documentation-only PRs report
-a result.
+Follow the [release checks](releases.md#checks-and-trust-boundaries) for
+the latest PR revision. Keep triggers free of path filters so documentation
+PRs also report a result.
 
 ## Dependency management
 
@@ -118,8 +149,8 @@ the development lock file from the project virtual environment:
 Frontend dependency changes must include the updated npm
 lock file.
 
-Production dependency locking will be introduced with the
-container build implementation.
+The backend image filters test and lint tools from the locked Python set.
+The frontend build uses `npm ci`. See [container evaluation](containers.md).
 
 ## Configuration
 
@@ -134,22 +165,44 @@ environment. The dashboard server uses its process environment only.
 Do not commit API keys, passwords, private certificates,
 Kubernetes credentials, or environment-specific secrets.
 
-## Deployment roadmap
+## Deployment
 
-- Standalone Docker image
-- Docker Compose
-- GitHub Container Registry
-- Kubernetes Helm chart
-- Rancher Fleet GitOps
-- Optional systemd service
-- Versioned releases
-- Automated installation
-- Upgrade and rollback
-- Uninstallation
+See [installation status](installation.md), [private releases](releases.md)
+and the [Helm and Fleet guide](helm.md) for prerequisites, acceptance and
+rollback. Publishing and deployment are separate operator actions.
 
-These deployment methods are under development.
+## Remaining roadmap
+
+- **Phase 15** adds conversational AI with persistent conversations,
+  provider selection and configuration workflows for Ollama, OpenAI,
+  Prometheus, Alertmanager and Kubernetes.
+- **Phase 16** completes remaining functionality, Settings, Events, UX
+  polish, security, performance and comprehensive source documentation.
+- **Phase 17** runs final local acceptance and one production release to
+  Kubernetes. No intermediate Kubernetes deployments.
+
+## Planned sprint for architecture and source documentation
+
+Review all first-party application source, operational scripts, infrastructure
+configuration, tests and CI/CD workflows. Use a direct engineering voice.
+Explain why a constraint matters and what breaks if we change it.
+
+Acceptance criteria
+
+- Account for every area in a review checklist. Explain module and component
+  responsibilities, public functions, interfaces, decisions and tradeoffs.
+- Trace security boundaries, non-obvious algorithms and data transformations.
+  Describe failure handling, fallbacks, concurrency, startup and shutdown.
+- Document configuration and prerequisites. Check updated architecture diagrams
+  against code and walk through runbooks using safe fixtures.
+- Remove misleading or obsolete comments. Review examples for secrets and
+  machine-specific assumptions. Verify links and record remaining gaps.
 
 ## Engineering requirements
+
+Track deliverables with issues in **RogueSpyder Engineering** (owner
+`roguespyder`, project #1). Use a feature branch and link the issue in
+the PR. Check applicable branch rules before merging.
 
 All new application dependencies must be recorded in
 version-controlled dependency manifests.
@@ -161,6 +214,31 @@ modifying application source code.
 
 Kubernetes, Prometheus, Ollama, OpenAI, and other external
 services must remain optional integrations.
+
+### Operational scripts
+
+Keep frequent commands at the repository root. Prefer `rs_` for new entry
+points and keep implementation details in the existing script directories.
+Track reusable scripts in Git. Exclude credentials, logs, generated artifacts
+and machine-specific configuration. Discover or configure infrastructure
+topology externally.
+
+Group related steps in a single command block with live output. Proceed
+autonomously within the authorized scope and reserve prompts for decisions
+or permissions that are actually needed. Follow the [security model](architecture/security.md).
+
+### Phase closeout
+
+1. Finish the functional implementation against the linked issue.
+2. Run automated validation and applicable acceptance. Record what ran.
+3. Review architecture, security and maintainability.
+4. Check comments and docstrings for clear explanations of intent.
+5. Update architecture and operational guides.
+6. Review staged, unstaged and untracked files, ignore rules and whitespace.
+7. Review the changes and obtain explicit authorization before committing
+   and pushing. Respect branch protection and the issue-linked PR workflow.
+8. Verify applicable CI/CD runs for the reviewed revision.
+9. Record the Git checkpoint, acceptance evidence and remaining limitations.
 
 ## Integrated dashboard
 
@@ -236,7 +314,10 @@ Open http://127.0.0.1:5173 and use Discovery to check health and start
 each enabled provider once. Compare Run history with the API after stopping
 the UI with Ctrl+C. Compare timestamps with the initial history. Healthy
 snapshots should succeed with zero errors and as many unresolved observations
-as collected, including zero for empty snapshots. Expect no new assets.
+as collected, including zero for empty snapshots. Expect no new verified assets in this configuration. Network and Assets
+can still show provisional candidates. Enable `OPS_LOCAL_HOST_ENABLED=true`
+for a local installation record. In that case expect one additional
+reconciled observation on a successful Interfaces run with a machine ID.
 Older partial runs retain their recorded errors and show unavailable counts.
 Review [scope](architecture/discovery.md)
 before collection. Protect the database as sensitive.
@@ -295,6 +376,25 @@ private. The scripts bind loopback only and disable scheduling.
    database path in the backend terminal. Search or expand **Show evidence**
    and compare **Run history**. Refresh only rereads storage. No new
    discovery is necessary. Stop each script with Ctrl+C.
+
+### Restart after the Phase 14 update
+
+Use Ctrl+C in the foreground frontend terminal, then in the backend terminal.
+Wait for each to exit. Back up the stopped private inventory, including any
+SQLite sidecar files, and preserve the existing token. From the repository
+root check that the passive database exists and start the backend.
+
+```bash
+test -s "$HOME/.local/state/roguespyder-passive/inventory.sqlite" && ./run_backend.sh passive
+```
+
+Wait for startup. In a second terminal at the repository root run
+`./run_frontend.sh`. It rebuilds the browser bundle and checks the backend.
+Open [Assets](http://127.0.0.1:5173/assets). Historical candidates should
+appear immediately. Run **Discovery → Local interfaces** once to collect
+[execution host evidence](configuration.md#local-inventory). Repeat to check
+identity stability. Neither launcher contacts the cluster on startup for
+discovery. The operator retains process ownership in both terminals.
 
 Before starting passive mode optionally export absolute paths for
 [hostnames](#offline-hostname-evidence) and [IEEE data](#offline-vendor-hints).

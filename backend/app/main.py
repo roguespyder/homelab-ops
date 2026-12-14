@@ -15,9 +15,12 @@ from app.discovery.providers.kube_auth import connections
 from app.discovery.providers.kubernetes import Kubernetes
 from app.discovery.providers.management import Management
 from app.discovery.providers.neighbors import Neighbors
+from app.discovery.providers.reverse_dns import Resolver
 from app.discovery.providers.routes import Routes
 from app.discovery.registry import DiscoveryProviderRegistry
 from app.discovery.service import DiscoveryService, Policy
+from app.intelligence.service import Intelligence
+from app.inventory.catalog import Catalog
 from app.inventory.names import load_names
 from app.inventory.vendors import allocations
 from app.monitoring import Monitor
@@ -45,16 +48,28 @@ def configured_service(settings: Settings) -> DiscoveryService:
             policies[("kubernetes", config.id)] = Policy(enabled=True)
         scope = DiscoveryScope(excluded_networks=settings.passive_excluded_networks)
         for enabled, factory in [
-            (settings.interfaces_enabled, Interfaces),
+            (
+                settings.interfaces_enabled,
+                lambda: Interfaces(local_host=settings.local_host_enabled),
+            ),
             (settings.routes_enabled, Routes),
-            (settings.neighbors_enabled, Neighbors),
+            (
+                settings.neighbors_enabled,
+                lambda: Neighbors(Resolver(settings) if settings.reverse_dns_networks else None),
+            ),
         ]:
             if enabled:
                 passive = factory()
                 registry.register(passive)
-                policies[(passive.metadata.provider_id, passive.provider_instance_id)] = Policy(
-                    enabled=True, scope=scope
-                )
+                policy = Policy(enabled=True, scope=scope)
+                if isinstance(passive, Neighbors) and passive.resolver:
+                    policy.scope = DiscoveryScope(
+                        active_discovery_enabled=True,
+                        authorized_networks=settings.reverse_dns_networks,
+                        excluded_networks=settings.passive_excluded_networks,
+                    )
+                    policy.max_concurrency = settings.reverse_dns_concurrency
+                policies[(passive.metadata.provider_id, passive.provider_instance_id)] = policy
     return DiscoveryService(
         registry,
         SQLiteStore(path, demo=settings.demo_enabled),
@@ -66,6 +81,7 @@ def configured_service(settings: Settings) -> DiscoveryService:
 def create_app(
     settings: Settings | None = None, service_factory: Callable[[], DiscoveryService] | None = None
 ) -> FastAPI:
+    """Build one application with shared process-local services and a single discovery store."""
     settings = settings or get_settings()
 
     @asynccontextmanager
@@ -79,8 +95,12 @@ def create_app(
         application.state.telemetry_cache = Cache()
         service = service_factory() if service_factory else configured_service(settings)
         application.state.discovery = service
+        # The Assistant borrows these sources. It starts no pollers and
+        # leaves database shutdown to the discovery service that owns it.
+        application.state.intelligence = Intelligence(application.state)
         application.state.names = load_names(settings)
         application.state.vendors = allocations(settings)
+        application.state.catalog = Catalog(application.state.names, application.state.vendors)
         try:
             await service.start(scheduled=settings.scheduling_enabled)
             yield

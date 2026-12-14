@@ -11,15 +11,16 @@ Keep the service local. For production require TLS, authentication,
 per-user authorization, auditing, request size and rate limits. The
 [local server](frontend.md) adds credentials only after browser checks.
 GET /health includes a boolean simulated flag for the dashboard.
-and CSRF before adding credentials. Never ship a token in frontend code.
+Require CSRF protection on browser writes. Never ship a token in frontend code.
 CORS still permits GET only. Render untrusted strings as text.
 See [storage](persistence.md) and [provider policies](discovery.md).
 
 | Method and path | Response |
 | --- | --- |
 | GET /inventory/summary | total, by_status, by_type and provider instance counts registered and enabled |
-| GET /inventory/assets | Asset array ordered by UUID, filters asset_type, status, search |
+| GET /inventory/assets | Asset array ordered by UUID, filters view, identity, asset_type, status, search and ids |
 | GET /inventory/assets/{id} | UUID, name, type, status, first/last seen, manufacturer, model and OS |
+| POST /inventory/assets/{id}/display-name | Set or clear a display name with the current revision |
 | GET /inventory/assets/{id}/identifiers | Type, value and nullable scope in evidence order |
 | GET /inventory/assets/{id}/observations | Newest first, observation ID, source IDs, run and asset IDs, timestamp, confidence, status and identifiers |
 | GET /discovery/providers | Registered instances sorted by provider and instance ID |
@@ -42,8 +43,33 @@ order uses natural, case-insensitive comparison. Add include_health=true for sna
 total from one transaction. List responses otherwise remain arrays. Use limit (1–100, default 50) and offset
 (0–1000000, default 0). Stop on a short page. Result detail applies the
 same page independently to both arrays, with observation_count and
-error_count totals. Concurrent updates can shift offsets. Search matches
-literal name substrings up to 128 characters with ASCII case folding.
+error_count totals. Concurrent updates can shift offsets. Search accepts up to 128 characters. The [catalog](persistence.md#operator-inventory)
+matches case-folded substrings in display and discovered names, aliases,
+network identifiers and scopes, manufacturer, MAC assignee, model, resource
+kind, namespace, container names, ingress hosts and provider identifiers.
+Asset UUID fragments require at least four characters. Full IPs normalize
+before matching. MACs support colon, hyphen and unseparated forms.
+
+The API defaults to `view=all`. The dashboard sends `view=infrastructure`
+unless searching, selecting a type or using All Assets. Filter by `identity`
+(verified, provisional or ambiguous) in either view. Overview counts link to
+verified rows. Repeated `ids`
+parameters select up to 100 UUIDs. Filtering and display-name ordering
+precede pagination. Summary totals still count reconciled assets only.
+Rows keep `name` and add `display_name`, `discovered_name`, nullable `alias`,
+`editable`, `revision`, `identity`, `network_key`, `local_host`, representative
+addresses, address count, MAC and optional vendor hint. Kubernetes-derived
+identifiers have explicit reporting scopes. Original observations retain
+their actual assignment, including null for unresolved sightings.
+
+POST a JSON object such as `{"alias":"Lab printer","revision":0}` using
+the asset's current revision. Send null for alias to clear it. A successful
+200 response returns the trimmed name or null and the next revision.
+Names must be printable and nonblank, up to 80 characters. The bearer and
+same-origin proxy protections apply. Extra fields and query overrides fail
+with 422. A stale revision or disputed or address-only identity returns
+409. Refresh before editing again. A retired key returns 404.
+
 Use URL-safe provider IDs up to 128 characters.
 
 For example, GET /inventory/assets?search=fictional&limit=10 returns
@@ -90,11 +116,14 @@ timeouts and transport failures. See [application evidence](../phase-09.md) for 
 GET /network/devices returns discovered and filtered total counts plus
 items. Use search (128 characters), identity, sort (last_seen, first_seen,
 scope, identity, hostname, ip, vendor or status), direction (asc or desc), limit (1–100) and offset.
-Each row previews 16 addresses and eight names. Use GET
+Use `device_key` for an exact link from Assets.
+Each row previews up to 16 addresses and eight names. The first address of
+each family precedes the rest. `inventory_id` links to Assets even when
+the verified `asset_id` is null. Use GET /network/devices/{key}/addresses,
 /network/devices/{key}/observations and /network/devices/{key}/names
 for paged evidence. Observation previews include up to 64 addresses.
 Inventory summary adds discovered separately from verified total.
-All three reads use the same bearer boundary as inventory.
+All device reads use the same bearer boundary as inventory.
 
 ### Logical topology
 
@@ -128,7 +157,10 @@ search (128 characters), sort (name, cluster, readiness, health, role, cpu, memo
 direction (asc or desc). Capacity and allocatable values are decimal strings
 in cores, bytes or advertised resource units. Membership and machine matches
 can be null. Cluster ready and node counts cover the same snapshot. Inspect
-nodes_complete before treating counts as exhaustive.
+nodes_complete before treating counts as exhaustive. Node candidate links
+identify possible passive address overlaps with scope and inventory key.
+Pods carry resolved controller ancestors, namespace and claim links, and
+per-container requests and limits when recorded.
 
 GET /api/v1/inventory/resources accepts the same pagination, search and direction,
 plus instance, namespace, kind, view (all, workloads, controllers, pods, storage or applications) and sort
@@ -160,3 +192,25 @@ matching snapshot IDs. Historical or unrelated records have no assessment.
 See [Phase 08](../phase-08.md) for the authenticated telemetry GET routes,
 query catalog, freshness rules and source configuration. No discovery or
 monitoring operation is triggered by telemetry reads.
+
+### Intelligence
+
+All three routes require the operations bearer token. Successful responses
+use HTTP 200 and JSON with `Cache-Control: no-store`.
+
+| Route under /api/v1 | Response |
+| --- | --- |
+| GET /intelligence/status | Provider, availability, deterministic capability and maximum question length. No provider probe. |
+| GET /intelligence/health | Collection time, status, summary, partial flag, gaps, total and omitted signal counts, evidence and findings. No inference. |
+| POST /intelligence/ask | Submit `{"question":"What evidence supports each identified concern?"}`. Returns a request UUID, intent, assessment, provider status, nullable interpretation, context_omitted, fallback and fallback_reason. |
+
+Missing or invalid credentials yield 401, disabled operations yield 403 and
+invalid questions or extra body fields yield 422. The trimmed question must
+be nonempty and within the configured limit. Provider availability is
+`disabled`, `unverified` before first use, or `available` / `unavailable`
+based on configuration and the last attempt in this process. When inference
+is enabled, fallback reasons are `configuration`, `evidence` or `provider`.
+Deterministic-only mode returns no interpretation and no fallback.
+When a provider is configured and enabled, `context_omitted` includes assessment
+truncation, topic filtering and the model byte budget. Otherwise it is zero.
+See [evidence and interpretation](intelligence.md).

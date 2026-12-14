@@ -1,11 +1,13 @@
 """Fixed expressions only. Each query spans the source, never a browser selector."""
 
 import asyncio
+import json
 import math
 import time
 from collections import OrderedDict, defaultdict
 from datetime import datetime
-from typing import Literal
+from typing import Literal, NamedTuple
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from pydantic import BaseModel, Field
 
@@ -413,10 +415,51 @@ async def measure(client, key, duration, resolve, end=None):
     return list(result.values()), partial
 
 
+# Only the latest instant readings. Discard names, labels and raw metadata.
+PRESSURE = ("cpu", "memory", "filesystem", "inode_usage")
+
+
+class Reading(NamedTuple):
+    """Keep an opaque series identity even when we can't resolve an inventory asset."""
+
+    series: UUID
+    asset: str | None
+    point: Sample
+
+
 class Cache:
+    """Short-lived query results and the latest instant evidence for this process."""
+
     def __init__(self):
         self.values = OrderedDict()
+        self.status = {}
+        self.readings: dict[tuple[str, str], tuple[bool, list[Reading]]] = {}
+        self._started: dict[tuple[str, str], int] = {}
         self.locks = [asyncio.Lock() for _ in range(32)]
+
+    def remember(self, source, metrics, rows, complete, *, started: int):
+        """Replace each requested metric, including empty or failed reads that leave gaps."""
+        # Group and single-metric requests use different query locks. A slow
+        # compute response mustn't overwrite a more recent CPU-only request.
+        selected = {
+            key: []
+            for key in metrics
+            if key in PRESSURE and started >= self._started.get((source, key), 0)
+        }
+        if not selected:
+            return
+        for row in rows:
+            # Weighted cluster rows summarize these same node samples.
+            if row.metric in selected and row.match.evidence != "weighted measured nodes":
+                identity = json.dumps(
+                    [source, row.metric, row.match.asset, row.labels], sort_keys=True
+                )
+                selected[row.metric].append(
+                    Reading(uuid5(NAMESPACE_URL, identity), row.match.asset, row.points[0])
+                )
+        for key, values in selected.items():
+            self._started[source, key] = started
+            self.readings[source, key] = complete, values
 
     async def get(self, key, load):
         async with self.locks[hash(key) % len(self.locks)]:

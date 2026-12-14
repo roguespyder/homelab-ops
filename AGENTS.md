@@ -35,6 +35,22 @@ cd backend
 - Track meaningful deliverables with GitHub Issues in **RogueSpyder Engineering**
   (owner `roguespyder`, project #1). Prefer feature branches and issue-linked pull requests.
 - Do not commit or push without explicit authorization.
+- Work autonomously within the approved scope. Group related commands into
+  one block and keep live output visible. Ask only when a decision or
+  permission is actually needed. Keep infrastructure topology configurable.
+- Track reusable scripts in Git. Put frequent operator entry points at the
+  root, preferably with an `rs_` prefix for new ones. Keep their internals
+  under the established script directories. Keep credentials, execution
+  logs, generated artifacts and machine-specific settings out of Git.
 - Keep documentation brief. Update the relevant architecture or operational guide
   when decisions or behavior change. Link to existing guidance, including the
   [development guide](docs/development.md), to avoid duplication.
+
+## Phase closeout
+
+Follow the [closeout checklist](docs/development.md#phase-closeout) in order.
+Implement the feature, validate it and run applicable acceptance, then review
+architecture, security and maintainability. Polish comments and docstrings,
+update guides and clean up the working tree. After review and explicit
+authorization, commit and push through the protected branch and PR workflow.
+Verify CI/CD, then record the checkpoint and outstanding limitations.

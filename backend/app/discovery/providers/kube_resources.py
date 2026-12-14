@@ -322,6 +322,18 @@ def address(ip):
 
 def application(kind, item):
     spec = item.get("spec", {})
+    # Only status reports an assigned load balancer IP. A requested
+    # loadBalancerIP, hostname or shared neighbor MAC is not that evidence.
+    balancers = []
+    virtual = []
+    if kind in {"Service", "Ingress"}:
+        for entry in item.get("status", {}).get("loadBalancer", {}).get("ingress") or []:
+            if entry.get("ip"):
+                ip = address(entry["ip"])
+                if entry.get("ipMode") == "VIP":
+                    virtual.append(ip)
+                else:
+                    balancers.append(ip)
     if kind == "Ingress":
         routes = []
 
@@ -349,7 +361,11 @@ def application(kind, item):
             for path in rule.get("http", {}).get("paths", []):
                 route(path["backend"], rule.get("host"), path.get("path"), path.get("pathType"))
         return dict(
-            health="Configured", routes=routes, ingress_class=word(spec.get("ingressClassName"))
+            health="Configured",
+            routes=routes,
+            ingress_class=word(spec.get("ingressClassName")),
+            load_balancer_ips=balancers,
+            virtual_ips=virtual,
         )
     source = spec if kind == "Service" else item
     ports = [
@@ -368,6 +384,9 @@ def application(kind, item):
             health=word(spec.get("type")) or "ClusterIP",
             ports=ports,
             addresses=["None" if ip == "None" else address(ip) for ip in ips],
+            external_ips=[address(ip) for ip in spec.get("externalIPs") or []],
+            load_balancer_ips=balancers,
+            virtual_ips=virtual,
             matches=[],
             selector=bool(spec.get("selector")),
         )

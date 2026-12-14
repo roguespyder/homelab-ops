@@ -14,15 +14,33 @@ from threading import BoundedSemaphore, Event
 from time import monotonic
 from typing import Literal
 from urllib.parse import urlsplit
+from uuid import UUID
 
 import urllib3
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 from app.discovery.models import ProviderHealth
+from app.discovery.providers.linux import mac as normalize_mac
 
 _pool = ThreadPoolExecutor(4, thread_name_prefix="kubernetes")
 _slots = BoundedSemaphore(4)
+
+
+class NodeLink(BaseModel):
+    """An operator assertion scoped to one collector and Kubernetes object lifetime."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
+    cluster_uid: UUID
+    node_uid: UUID
+    scope: str = Field(pattern=r"^local/[^/\s]{1,15}$")
+    mac: str = Field(pattern=r"^(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$")
+
+    @model_validator(mode="after")
+    def unicast(self):
+        if not normalize_mac(self.mac):
+            raise ValueError("Invalid link address")
+        return self
 
 
 class Connection(BaseModel):
@@ -30,6 +48,7 @@ class Connection(BaseModel):
     id: str = Field(pattern=r"^[a-z][a-z0-9-]{0,47}$")
     name: str = Field(pattern=r"^[\w][\w .()-]{0,63}$")
     mode: Literal["kubeconfig", "in-cluster"]
+    node_links: tuple[NodeLink, ...] = Field(default=(), max_length=512)
     file: Path | None = None
     context: str | None = Field(default=None, min_length=1, max_length=256)
     connect: int = Field(default=3, ge=1, le=5, strict=True)
