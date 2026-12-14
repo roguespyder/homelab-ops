@@ -54,6 +54,8 @@ class Settings(BaseSettings):
     intelligence_max_question_length: int = Field(500, ge=1, le=1000)
     intelligence_concurrency: int = Field(2, ge=1, le=8)
     ollama_base_url: str = Field("", repr=False, exclude=True)
+    ollama_allowed_origins: list[str] = Field(default_factory=list, max_length=32)
+    intelligence_allow_openai: bool = False
     openai_api_key: SecretStr | None = Field(None, repr=False, exclude=True)
     provider_slots: int = Field(default=4, ge=1)
     app_name: str = "RogueSpyder Ops"

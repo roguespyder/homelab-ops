@@ -87,7 +87,7 @@ spec:
             timeoutSeconds: 3
           {{- if $backend }}
           {{- /* A missing inference credential must leave discovery and local assessment usable. */}}
-          {{- if and $v.intelligence.enabled (eq $v.intelligence.provider "openai") }}
+          {{- if and $v.intelligence.enabled (or $v.intelligence.allowOpenAI (eq $v.intelligence.provider "openai")) }}
           env:
             - name: OPS_OPENAI_API_KEY
               valueFrom:

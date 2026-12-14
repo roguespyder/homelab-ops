@@ -268,6 +268,8 @@ def render(helm, env):
                 inference = profile in ("ollama", "openai")
                 expected = {
                     "OPS_INTELLIGENCE_ENABLED": str(inference).lower(),
+                    "OPS_INTELLIGENCE_ALLOW_OPENAI": "false",
+                    "OPS_OLLAMA_ALLOWED_ORIGINS": "[]",
                     "OPS_INTELLIGENCE_PROVIDER": profile if inference else "disabled",
                     "OPS_INTELLIGENCE_TIMEOUT_SECONDS": "15",
                     "OPS_INTELLIGENCE_MAX_QUESTION_LENGTH": "500",

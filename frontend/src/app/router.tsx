@@ -7,7 +7,6 @@ import { DashboardPage } from '../features/dashboard/DashboardPage'
 const pendingRoutes = [
   { path: 'events', title: 'Infrastructure Events' },
   { path: 'integrations', title: 'Integrations' },
-  { path: 'settings', title: 'Settings' },
 ]
 
 export const router = createBrowserRouter([
@@ -99,6 +98,12 @@ export const router = createBrowserRouter([
         lazy: async () => ({
           Component: (await import('../features/assistant/AssistantPage'))
             .AssistantPage,
+        }),
+      },
+      {
+        path: 'settings',
+        lazy: async () => ({
+          Component: (await import('../features/assistant/ProviderSettings')).ProviderSettings,
         }),
       },
       ...pendingRoutes.map(({ path, title }) => ({

@@ -218,7 +218,7 @@ backup and restore.
 
 ## Assistant
 
-Use images built from the Phase 14 tree and pin their reviewed digests.
+Use images built from a tree that includes the desired Assistant features. Pin reviewed digests.
 The chart's existing release digests predate this feature. Defaults run
 deterministic assessment. For optional inference set `demo=false` and
 `intelligence.enabled=true`, select `intelligence.provider` and
@@ -232,6 +232,13 @@ deterministic assessment. For optional inference set `demo=false` and
   optional key through `OPS_OPENAI_API_KEY`. The reference name is required at
   render time. A missing Secret or key leaves inference unavailable at runtime.
   Restart the backend after provisioning or rotating the key.
+- Set `intelligence.ollamaAllowedOrigins` to authorize additional origins
+  for runtime selection. Set `intelligence.allowOpenAI=true` with the
+  existing Secret reference to authorize runtime selection of OpenAI when
+  another provider is the deployment default. Both require the deployment
+  inference flag to make provider calls. Existing egress rules still apply.
+- Runtime settings live in the application database. Reset restores
+  the chart-managed startup settings.
 
 Review [limits and data sharing](configuration.md#assistant) first.
 Permit only required backend DNS and provider egress if enabling inference.

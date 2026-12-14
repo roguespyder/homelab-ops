@@ -11,12 +11,15 @@ flowchart TD
   N --> A[FastAPI REST API]
   A --> S[Application services]
   S --> D[Discovery service and optional scheduler]
-  S --> H[Read-only Assistant]
+  S --> H[Assistant]
   H --> R
   H --> M[Recorded monitoring and telemetry]
-  H -->|Opt-in topic and selected signals| PAI[Inference provider]
-  PAI -->|Structured priority and citations| V[Response validation]
+  H -->|Opt-in bounded context| PAI[Inference provider]
+  PAI -->|Answer, citations and candidates| V[Response validation]
   V --> H
+  H -->|Authenticated operator approval| AC[Application actions]
+  AC --> CATALOG
+  AC --> D
   S --> CATALOG[Asset catalog and operator names]
   CATALOG --> R[Inventory and history repositories]
   CATALOG --> T

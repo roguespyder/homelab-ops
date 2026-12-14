@@ -3,7 +3,7 @@
 import json
 import re
 from typing import Literal, Protocol
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 from uuid import UUID
 
 import httpx2
@@ -26,24 +26,35 @@ class ContextItem(DomainModel):
     metric: Metric | None
 
 
+MODEL_PATTERN = r"[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127}"
+
+
+def valid_model(value: str) -> bool:
+    return bool(re.fullmatch(MODEL_PATTERN, value))
+
+
+def ollama_origin(value: str) -> str | None:
+    try:
+        if len(value) <= 512 and valid_url(value) and urlsplit(value).path in ("", "/"):
+            return value.rstrip("/")
+    except (ValueError, httpx2.InvalidURL):
+        pass
+    return None
+
+
+def openai_credentials(settings: Settings) -> bool:
+    key = settings.openai_api_key
+    return bool(key and re.fullmatch(r"[!-~]{1,512}", key.get_secret_value()))
+
+
 def configured(s: Settings) -> bool:
     """Check local prerequisites without opening a connection, including at startup."""
-    if (
-        s.demo_enabled
-        or not s.intelligence_enabled
-        or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127}", s.intelligence_model)
-    ):
+    if s.demo_enabled or not s.intelligence_enabled or not valid_model(s.intelligence_model):
         return False
     if s.intelligence_provider == "openai":
-        return bool(
-            s.openai_api_key and re.fullmatch(r"[!-~]{1,512}", s.openai_api_key.get_secret_value())
-        )
+        return openai_credentials(s)
     if s.intelligence_provider == "ollama":
-        url = s.ollama_base_url
-        try:
-            return len(url) <= 512 and valid_url(url) and urlsplit(url).path in ("", "/")
-        except (ValueError, httpx2.InvalidURL):
-            return False
+        return ollama_origin(s.ollama_base_url) is not None
     return False
 
 
@@ -142,17 +153,25 @@ class HTTPProvider:
     async def infer(self, context: Context) -> Interpretation:
         """Return only parsed priorities. The service checks their evidence separately."""
         try:
-            return await self._request(context)
+            return Interpretation.model_validate(
+                await self._request(context, INSTRUCTIONS, Interpretation.model_json_schema())
+            )
         except Exception:
             # Never pass transport errors, invalid response bodies or validation inputs upstream.
             raise ProviderUnavailable from None
 
-    async def _request(self, context: Context) -> Interpretation:
+    async def converse(self, context, instructions: str) -> dict:
+        """Use the same bounded transport with a separate conversational output contract."""
+        try:
+            return await self._request(context, instructions)
+        except Exception:
+            raise ProviderUnavailable from None
+
+    async def _request(self, context, instructions: str, schema: dict | None = None):
         s = self.settings
         if not configured(s):
             raise ValueError
         limit = s.intelligence_max_output_size
-        schema = Interpretation.model_json_schema()
         content = context.model_dump_json()
         if (
             len(content.encode()) > s.intelligence_max_context_size
@@ -167,7 +186,7 @@ class HTTPProvider:
             headers["Authorization"] = "Bearer " + s.openai_api_key.get_secret_value()
             body = dict(
                 model=s.intelligence_model,
-                instructions=INSTRUCTIONS,
+                instructions=instructions,
                 input=content,
                 store=False,
                 max_output_tokens=limit // 4,
@@ -178,6 +197,8 @@ class HTTPProvider:
                         "strict": True,
                         "schema": schema,
                     }
+                    if schema
+                    else {"type": "json_object"}
                 },
             )
         elif s.intelligence_provider == "ollama":
@@ -185,34 +206,17 @@ class HTTPProvider:
             body = dict(
                 model=s.intelligence_model,
                 stream=False,
-                format=schema,
+                format=schema or "json",
                 options={"num_predict": limit // 4},
                 messages=[
-                    dict(role="system", content=INSTRUCTIONS),
+                    dict(role="system", content=instructions),
                     dict(role="user", content=content),
                 ],
             )
         else:
             raise ValueError
         request = httpx2.Request("POST", url, json=body, headers=headers)
-        async with self.transport or httpx2.AsyncHTTPTransport(
-            trust_env=False, retries=0
-        ) as transport:
-            response = await transport.handle_async_request(request)
-            try:
-                if (
-                    response.status_code != 200
-                    or response.headers.get("content-encoding", "identity") != "identity"
-                ):
-                    raise ValueError
-                raw = bytearray()
-                async for chunk in response.stream:
-                    if len(raw) + len(chunk) > limit + 32768:
-                        raise ValueError
-                    raw.extend(chunk)
-            finally:
-                await response.aclose()
-        data = json.loads(raw, object_pairs_hook=unique)
+        data = await self._json(request, limit + 32768)
         if s.intelligence_provider == "ollama":
             if (
                 data["done"] is not True
@@ -235,4 +239,56 @@ class HTTPProvider:
             answer = part["text"]
         if len(answer.encode()) > limit:
             raise ValueError
-        return Interpretation.model_validate(json.loads(answer, object_pairs_hook=unique))
+        return json.loads(answer, object_pairs_hook=unique)
+
+    async def installed_models(self) -> list:
+        origin = ollama_origin(self.settings.ollama_base_url)
+        if origin is None:
+            raise ValueError
+        data = await self._json(
+            httpx2.Request("GET", origin + "/api/tags", headers={"Accept-Encoding": "identity"}),
+            65536,
+        )
+        models = data["models"]
+        if not isinstance(models, list):
+            raise ValueError
+        return models
+
+    async def verify_openai_model(self) -> None:
+        s = self.settings
+        if s.intelligence_provider != "openai" or not configured(s):
+            raise ValueError
+        model = quote(s.intelligence_model, safe="")
+        data = await self._json(
+            httpx2.Request(
+                "GET",
+                "https://api.openai.com/v1/models/" + model,
+                headers={
+                    "Accept-Encoding": "identity",
+                    "Authorization": "Bearer " + s.openai_api_key.get_secret_value(),
+                },
+            ),
+            8192,
+        )
+        if data["id"] != s.intelligence_model or data["object"] != "model":
+            raise ValueError
+
+    async def _json(self, request: httpx2.Request, limit: int):
+        async with self.transport or httpx2.AsyncHTTPTransport(
+            trust_env=False, retries=0
+        ) as transport:
+            response = await transport.handle_async_request(request)
+            try:
+                if (
+                    response.status_code != 200
+                    or response.headers.get("content-encoding", "identity") != "identity"
+                ):
+                    raise ValueError
+                raw = bytearray()
+                async for chunk in response.stream:
+                    if len(raw) + len(chunk) > limit:
+                        raise ValueError
+                    raw.extend(chunk)
+            finally:
+                await response.aclose()
+        return json.loads(raw, object_pairs_hook=unique)

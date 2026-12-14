@@ -14,6 +14,8 @@ data:
   OPS_DEMO_ENABLED: {{ $v.demo | quote }}
   OPS_SCHEDULING_ENABLED: {{ $v.scheduling | quote }}
   OPS_INTELLIGENCE_ENABLED: {{ $ai.enabled | quote }}
+  OPS_INTELLIGENCE_ALLOW_OPENAI: {{ $ai.allowOpenAI | quote }}
+  OPS_OLLAMA_ALLOWED_ORIGINS: {{ $ai.ollamaAllowedOrigins | toJson | quote }}
   OPS_INTELLIGENCE_PROVIDER: {{ $ai.provider | quote }}
   OPS_INTELLIGENCE_TIMEOUT_SECONDS: {{ $ai.timeoutSeconds | quote }}
   OPS_INTELLIGENCE_MAX_QUESTION_LENGTH: {{ $ai.maxQuestionLength | quote }}

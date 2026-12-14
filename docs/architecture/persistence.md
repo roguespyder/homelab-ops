@@ -28,6 +28,16 @@ This favors consistency over throughput. Search scans JSON and history
 has no retention policy. A PostgreSQL adapter could implement the same
 callback contracts with serializable transactions and conflict retries.
 
+## AI runtime configuration
+
+An additive v1 `ai_configuration` table stores at most one validated
+provider selection with enablement, model and approved Ollama origin.
+A transaction replaces or deletes the whole record. The application
+publishes a new provider snapshot after commit. Credentials, deployment
+policy and connectivity results remain outside this record. Runtime
+settings survive restart when using a file database. Demo never loads or
+writes this record. See [configuration precedence and reset](../configuration.md#assistant).
+
 ## Simulation isolation
 
 OPS_DEMO_ENABLED selects in-memory storage unless OPS_DEMO_DATABASE_PATH
@@ -84,3 +94,29 @@ The cached catalog is per application and database revision. Cold reads
 scale with retained assets and passive history. Warm searches scan the
 normalized fields and sort matches before paging. No operator names are
 written to observations, the identity index or run history.
+
+The same additive v1 initialization creates a `conversations` table. It
+stores bounded serialized chat messages and lifecycle timestamps keyed by
+conversation UUID. It is separate from observation and discovery history;
+deleting a conversation never changes infrastructure records. Keep the
+database and backups private because conversation text can contain
+operator-provided sensitive information even after common credential
+patterns are redacted.
+
+
+An additive `conversation_actions` table stores sanitized proposals and
+execution audit. The existing schema version and previously persisted
+messages remain compatible. Old messages have optional dialogue and
+reference fields. The conversation message pair and its new proposals
+commit together. SQLite also serializes approval and rejection so the
+same proposal cannot start twice. Renaming a conversation updates its
+title and current history within one transaction. Independent accepted
+turns append to the most recently committed history.
+
+Each conversation keeps up to 80 terminal actions and up to ten pending
+proposals, plus any approved or running actions. Expiration is evaluated
+on access. Deleting a conversation cancels its proposals and leaves the
+bounded audit available by conversation ID. The service records discovered
+run IDs when available. On startup, interrupted approved or running actions
+are marked failed and require operator review. The single-writer design
+applies to execution and startup recovery as well as inventory.

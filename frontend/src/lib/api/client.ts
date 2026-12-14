@@ -23,12 +23,16 @@ export async function apiRequest<T>(
 ): Promise<T> {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`
   const asking = normalizedPath === '/intelligence/ask'
+  const conversationTurn = /\/intelligence\/conversations\/[\da-f-]+\/messages$/.test(normalizedPath)
+  const conversationCreate = normalizedPath === '/intelligence/conversations'
+  const providerSettings = normalizedPath.startsWith('/intelligence/configuration')
+  const inferenceTurn = asking || conversationTurn
   const {
-    timeoutMs = asking
+    timeoutMs = inferenceTurn
       ? 70000
       : normalizedPath.startsWith('/telemetry/')
         ? 35000
-        : DEFAULT_TIMEOUT_MS,
+        : providerSettings ? 9000 : DEFAULT_TIMEOUT_MS,
     signal,
     headers,
     ...requestOptions
@@ -62,7 +66,9 @@ export async function apiRequest<T>(
       404: 'Resource not found',
       409: normalizedPath.endsWith('/display-name')
         ? 'Name or identity changed. Refresh the device overview before editing.'
-        : 'Instance busy or run state changed. Refresh to check.',
+        : normalizedPath.startsWith('/intelligence/conversations/')
+          ? 'This turn or action is no longer available, or another operation is in progress. Refresh to check.'
+          : 'Instance busy or run state changed. Refresh to check.',
       422: 'Invalid request',
       502: 'Backend unavailable',
       503: 'Service unavailable',
@@ -77,7 +83,11 @@ export async function apiRequest<T>(
     if (
       options.method === 'POST' &&
       response.status !==
-        (asking || normalizedPath.endsWith('/display-name') ? 200 : 202)
+        (asking || conversationTurn || providerSettings || normalizedPath.endsWith('/display-name')
+          ? 200
+          : conversationCreate
+            ? 201
+            : 202)
     )
       throw new ApiError('Unexpected acceptance response', response.status)
     return await response.json()

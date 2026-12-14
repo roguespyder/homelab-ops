@@ -23,6 +23,7 @@ class Status(DomainModel):
     availability: Literal["disabled", "unverified", "available", "unavailable"]
     deterministic: bool = True
     max_question_length: int
+    model: str | None = None
 
 
 class Answer(DomainModel):
@@ -41,17 +42,18 @@ class Answer(DomainModel):
 class Intelligence:
     """One instance per application lifespan with its own inference concurrency limit."""
 
-    def __init__(self, state, provider: Provider | None = None):
+    def __init__(self, state, provider: Provider | None = None, *, settings=None, slots=None):
         self.state = state
-        s = state.settings
+        self.settings = s = settings or state.settings
         self.provider = provider or HTTPProvider(s)
-        self.slots = asyncio.Semaphore(s.intelligence_concurrency)
+        self.slots = slots or asyncio.Semaphore(s.intelligence_concurrency)
         name = s.intelligence_provider
         if name not in ("ollama", "openai", "disabled"):
             name = "invalid"
         self.ready = configured(s)
         self.status = Status(
             provider=name,
+            model=(s.intelligence_model or None) if name in ("ollama", "openai") else None,
             max_question_length=s.intelligence_max_question_length,
             availability="disabled"
             if s.demo_enabled or not s.intelligence_enabled or name == "disabled"
@@ -68,7 +70,7 @@ class Intelligence:
 
     async def ask(self, question: Question) -> Answer:
         """Finish the assessment before inference so every fallback can return it intact."""
-        s = self.state.settings
+        s = self.settings
         intent = question.intent()
         assessment = await self.health(intent)
         context = bounded(intent, assessment, s.intelligence_max_context_size)

@@ -80,6 +80,31 @@ async def test_history(store):
     await store.transact(read)
 
 
+async def test_conversation_records_persist_and_delete(store):
+    key = uuid4()
+    await store.transact(
+        lambda repo: repo.save_conversation(
+            key,
+            "Operations",
+            '[{"role":"user","content":"status"}]',
+            "2026-01-01T00:00:00+00:00",
+        )
+    )
+    row = await store.transact(lambda repo: repo.conversation(key))
+    assert row["title"] == "Operations"
+    assert row["messages"] == [{"role": "user", "content": "status"}]
+    assert await store.transact(lambda repo: repo.conversations()) == [
+        {
+            "id": key,
+            "title": "Operations",
+            "created_at": "2026-01-01T00:00:00+00:00",
+            "updated_at": "2026-01-01T00:00:00+00:00",
+        }
+    ]
+    await store.transact(lambda repo: repo.delete_conversation(key))
+    assert await store.transact(lambda repo: repo.conversation(key)) is None
+
+
 async def test_rollback(store):
     a = Asset(name="new")
 

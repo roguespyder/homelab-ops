@@ -94,6 +94,26 @@ test.beforeEach(async () => {
         let body = ''
         for await (const chunk of req) body += chunk
         posts.push(body)
+        if (route === 'intelligence/configuration') {
+          const saved = JSON.parse(body)
+          const result = {
+            ...providerDefaults,
+            selection: saved,
+            source: 'runtime',
+            effective_provider: saved.enabled ? saved.provider : 'deterministic',
+            availability: saved.enabled ? 'unverified' : 'disabled',
+          }
+          fixtures[route] = result
+          return res.end(JSON.stringify(result))
+        }
+        if (route === 'intelligence/configuration/test' && data) {
+          fixtures['intelligence/configuration'] = {
+            ...(fixtures['intelligence/configuration'] as typeof providerDefaults),
+            connectivity: (data as { status: string }).status,
+          }
+        }
+        if (route.startsWith('intelligence/configuration/'))
+          return res.end(JSON.stringify(data))
         // Assistant fixtures return a synchronous answer or their own HTTP
         // error. Only discovery submissions start a simulated background job.
         if (route !== 'intelligence/ask') {
@@ -104,6 +124,8 @@ test.beforeEach(async () => {
             discovery_run_id: id,
           }
         }
+      } else if (req.method === 'DELETE' && route === 'intelligence/configuration') {
+        fixtures[route] = data = providerDefaults
       } else if (route.endsWith('/status')) {
         polls++
         data ??= {
@@ -1920,4 +1942,174 @@ test('expanded table content keeps width classification stable at desktop widths
       ),
     )
     .toBe(true)
+})
+
+test('conversation evidence, decisions and cancellation stay scoped at narrow widths', async ({ page }) => {
+  const conversation = randomUUID()
+  const other = randomUUID()
+  const key = '/api/v1/intelligence/conversations'
+  const sources = [{ id: conversation, title: 'Gateway conversation' }, { id: other, title: 'Other conversation' }]
+  const actionId = randomUUID()
+  const rejectedId = randomUUID()
+  const reference = {
+    id: randomUUID(), label: 'Recorded gateway', source: 'Inventory', observed_at: time,
+    freshness: 'historical', facts: ['Observed status: online'], href: '/assets/' + id,
+  }
+  const card = {
+    id: actionId, description: 'Set asset display name', effect: 'Updates the dashboard display name.',
+    classification: 'A1', state: 'proposed', created_at: time, expires_at: '2099-01-01T00:00:00Z',
+    current_name: 'Gateway', proposed_name: 'Edge gateway', targets: [id], scopes: [], summary: null as string | null,
+    evidence: [], run_ids: [],
+  }
+  const actions = [card, { ...card, id: rejectedId, description: 'Another proposed name' }]
+  const messages: Record<string, unknown>[] = []
+  const decisions: unknown[] = []
+  let cancelled = false
+  let slowStarted = false
+  let release = () => {}
+  const pending = new Promise<void>((resolve) => { release = resolve })
+
+  await page.route(new RegExp(key + '(?:/.*)?$'), async (route) => {
+    const path = new URL(route.request().url()).pathname
+    const sub = path.slice(key.length).split('/').filter(Boolean)
+    if (path === key) return route.fulfill({ json: sources })
+    if (sub[1] === 'messages' && sub[3] === 'cancel') {
+      cancelled = true
+      release()
+      return route.fulfill({ status: 202, json: { cancelled: true } })
+    }
+    if (sub[1] === 'messages') {
+      const { question, turn_id } = route.request().postDataJSON()
+      expect(turn_id).toMatch(/^[a-f0-9-]{36}$/)
+      if (question === 'Wait for evidence') {
+        slowStarted = true
+        await pending
+        return route.abort().catch(() => undefined)
+      }
+      messages.push(
+        { role: 'user', content: question, evidence: [], provider: 'deterministic' },
+        {
+          role: 'assistant', content: 'The history shows the gateway online at collection time.',
+          provider: 'ollama', model: 'fixture', evidence: [reference.id], references: [reference],
+        },
+      )
+    }
+    if (sub[1] === 'actions') {
+      const decision = route.request().postDataJSON()
+      decisions.push(decision)
+      const item = actions.find((a) => a.id === sub[2])!
+      item.state = decision.decision === 'approve' ? 'running' : 'rejected'
+      return route.fulfill({ status: 202, json: item })
+    }
+    const owner = sources.find((row) => row.id === sub[0])!
+    const own = sub[0] === conversation
+    return route.fulfill({ json: { ...owner, messages: own ? messages : [], actions: own && messages.length ? actions : [] } })
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(base + '/assistant')
+  const section = page.getByRole('region', { name: 'Conversations' })
+  await section.getByRole('button', { name: 'Gateway conversation', exact: true }).click()
+  const input = section.getByLabel('Conversation message')
+  await input.fill('How was the gateway doing?')
+  await section.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(section.getByText('AI explanation or recommendation')).toBeVisible()
+  await expect(section.getByText('Assistant · ollama · fixture')).toBeVisible()
+  await section.getByText('Recorded evidence (1)').click()
+  await expect(section.getByRole('link', { name: 'Recorded gateway' })).toHaveAttribute('href', '/assets/' + id)
+  await expect(section.getByText('Observed status: online')).toBeVisible()
+  const actionHistory = section.getByRole('region', { name: 'Action history' })
+  const approvedAction = actionHistory.getByRole('article').filter({
+    hasText: 'Set asset display name',
+  })
+  const rejectedAction = actionHistory.getByRole('article').filter({
+    hasText: 'Another proposed name',
+  })
+
+  await expect(approvedAction.getByText('Edge gateway', { exact: true })).toBeVisible()
+  await expect(rejectedAction.getByText('Edge gateway', { exact: true })).toBeVisible()
+  await approvedAction.getByRole('button', { name: 'Confirm action' }).click()
+  await expect(approvedAction.getByText('running', { exact: true })).toBeVisible()
+  card.state = 'succeeded'
+  card.summary = 'Display name saved.'
+  await expect(approvedAction.getByText('Display name saved.')).toBeVisible()
+  await rejectedAction.getByRole('button', { name: 'Reject action' }).click()
+  await expect(rejectedAction.getByText('rejected', { exact: true })).toBeVisible()
+  expect(decisions).toEqual([{ decision: 'approve' }, { decision: 'reject' }])
+  expect(await section.evaluate((e) => e.scrollWidth)).toBeLessThanOrEqual(390)
+  await input.fill('Wait for evidence')
+  await section.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(section.getByRole('button', { name: 'Cancel inference' })).toBeVisible()
+  await expect.poll(() => slowStarted).toBe(true)
+  await section.getByRole('button', { name: 'Other conversation', exact: true }).click()
+  await expect.poll(() => cancelled).toBe(true)
+  await expect(section.getByText('Assistant · ollama · fixture')).toHaveCount(0)
+  await expect(input).toHaveValue('')
+})
+
+
+const providerOrigin = 'https://models.example.invalid'
+const providerDefaults = {
+  selection: { provider: 'deterministic', enabled: false, model: '', endpoint: null },
+  effective_provider: 'deterministic',
+  source: 'deployment',
+  editable: true,
+  inference_allowed: true,
+  openai_allowed: true,
+  ollama_origins: [providerOrigin],
+  openai_credentials_configured: false,
+  availability: 'disabled',
+  connectivity: 'untested',
+  diagnostic: null,
+}
+
+test('AI settings discover, save, check and reset at narrow and desktop widths', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  fixtures['intelligence/configuration'] = providerDefaults
+  fixtures['intelligence/configuration/models'] = { status: 'reachable', models: ['local:small'] }
+  fixtures['intelligence/configuration/test'] = { status: 'reachable', models: [] }
+  await page.goto(base + '/settings')
+  await expect(page.getByRole('heading', { name: 'AI provider settings' })).toBeVisible()
+  await expect(page.getByText('Deployment defaults', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Test saved connection' })).toBeDisabled()
+  await page.getByRole('combobox', { name: 'Provider', exact: true }).selectOption('openai')
+  await expect(page.getByText('Deployment credential not configured.')).toBeVisible()
+  await page.getByRole('combobox', { name: 'Provider', exact: true }).selectOption('ollama')
+  await page.getByRole('button', { name: 'Discover installed models' }).click()
+  await page.getByRole('combobox', { name: 'Installed models', exact: true }).selectOption('local:small')
+  await expect(page.getByLabel('Model ID')).toHaveValue('local:small')
+  await page.getByLabel('Enable inference').check()
+  await page.getByRole('button', { name: 'Save settings' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Settings saved.' })).toBeVisible()
+  await expect(page.getByText('Saved runtime settings', { exact: true })).toBeVisible()
+  expect(posts.map((body) => JSON.parse(body))).toEqual([
+    { endpoint: providerOrigin },
+    { provider: 'ollama', model: 'local:small', endpoint: providerOrigin, enabled: true },
+  ])
+  await page.getByRole('button', { name: 'Test saved connection' }).click()
+  await expect(page.getByText('Model reachable')).toBeVisible()
+  for (const width of [360, 1280]) {
+    await page.setViewportSize({ width, height: 800 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    await expect(page.getByRole('button', { name: 'Reset to deployment defaults' })).toBeVisible()
+  }
+  await page.getByRole('button', { name: 'Reset to deployment defaults' }).click()
+  await expect(page.getByText('Deployment defaults', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Test saved connection' })).toBeDisabled()
+})
+
+test('demo provider settings are read-only and omit deployment details', async ({ page }) => {
+  fixtures['intelligence/configuration'] = {
+    ...providerDefaults,
+    source: 'demo',
+    editable: false,
+    inference_allowed: false,
+    openai_allowed: false,
+    ollama_origins: [],
+    diagnostic: 'Inference is disabled in demo mode.',
+  }
+  await page.goto(base + '/settings')
+  await expect(page.getByText('Inference is disabled in demo mode.')).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Provider', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Save settings' })).toBeDisabled()
+  expect(posts).toEqual([])
 })

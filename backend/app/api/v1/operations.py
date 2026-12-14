@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 from app import monitoring
 from app.discovery.execution import (
@@ -24,6 +24,7 @@ from app.discovery.service import Busy, DiscoveryService, Key
 from app.domain.assets import AssetIdentifier, AssetStatus, AssetType
 from app.inventory.addresses import Claim, Interface
 from app.inventory.catalog import reported, search_term
+from app.inventory.display_names import DisplayName, save_display_name
 from app.inventory.network import project
 from app.inventory.resources import health_counts
 from app.ordering import order
@@ -182,18 +183,6 @@ class Health(BaseModel):
     latency_ms: float | None = None
 
 
-class RunRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    provider_id: Identity
-    provider_instance_id: Identity
-
-
-class Problem(View):
-    code: DiscoveryErrorCode
-    retryable: bool
-    occurred_at: datetime
-
-
 class RunView(View):
     provider_name: str | None = None
     discovery_run_id: UUID
@@ -205,6 +194,226 @@ class RunView(View):
     reconciliation: ReconciliationCounts | None = None
     observation_count: int
     error_count: int
+
+
+class RunRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    provider_id: Identity
+    provider_instance_id: Identity
+
+
+class BatchRunRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    selection: Literal["all_eligible"] = "all_eligible"
+
+
+class IntegrationCheckInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(min_length=1, max_length=180)
+
+
+class IntegrationView(BaseModel):
+    id: str
+    category: Literal["discovery", "telemetry", "application", "network"]
+    name: str
+    source: Literal["demo", "deployment"]
+    configured: bool
+    enabled: bool
+    health: str
+    diagnostic: str | None = None
+    scope: list[str] = []
+    last_execution: datetime | None = None
+    history: list[RunView] = []
+
+
+def integration_source(request: Request) -> str:
+    return "demo" if request.app.state.settings.demo_enabled else "deployment"
+
+
+@router.get("/integrations")
+async def integrations(request: Request, service: Service) -> list[IntegrationView]:
+    """Summarize configured integrations without returning endpoints or credentials."""
+    source = integration_source(request)
+    result = []
+    runs = await read(service, lambda repo: list(repo.run_summaries(None)))
+    recent: dict[Key, list[RunView]] = {}
+    summaries = sorted(
+        (RunView.model_validate(row) for row in runs),
+        key=lambda run: run.completed_at,
+        reverse=True,
+    )
+    for run in summaries:
+        key = run.provider_id, run.provider_instance_id
+        recent.setdefault(key, []).append(run)
+    for provider in service.registry.list_providers():
+        key = provider.metadata.provider_id, provider.provider_instance_id
+        policy = service._policies.get(key)
+        active = any(mode == DiscoveryMode.ACTIVE for mode in provider.metadata.discovery_modes)
+        scopes = []
+        if policy:
+            scopes.extend("authorized " + str(n) for n in policy.scope.authorized_networks[:32])
+            scopes.extend("excluded " + str(n) for n in policy.scope.excluded_networks[:32])
+            if not active and not policy.scope.authorized_networks:
+                scopes.append("provider-defined passive scope")
+        last = recent.get(key, [])
+        result.append(
+            IntegrationView(
+                id=f"discovery:{key[0]}:{key[1]}",
+                category="discovery",
+                name=provider.metadata.name,
+                source=source,
+                configured=policy is not None,
+                enabled=service.enabled(key),
+                health="unknown",
+                scope=scopes,
+                last_execution=last[0].completed_at if last else None,
+                history=last[:10],
+            )
+        )
+    configured_sources = request.app.state.telemetry
+    for client in configured_sources.values():
+        sample = request.app.state.telemetry_cache.status.get(client.config.id)
+        result.append(
+            IntegrationView(
+                id=f"telemetry:{client.config.id}",
+                category="telemetry",
+                name=client.config.name,
+                source=source,
+                configured=True,
+                enabled=True,
+                health=("healthy" if sample[1] else "unavailable") if sample else "unchecked",
+                last_execution=sample[0] if sample else None,
+                scope=[client.config.kind],
+            )
+        )
+    for alias in sorted(request.app.state.monitor.latest):
+        sample = request.app.state.monitor.latest[alias]
+        result.append(
+            IntegrationView(
+                id=f"application:{alias}",
+                category="application",
+                name=alias,
+                source=source,
+                configured=True,
+                enabled=True,
+                health="healthy" if sample.available else "unavailable",
+                last_execution=sample.checked_at,
+            )
+        )
+    for alias, device in request.app.state.management.devices.items():
+        state = request.app.state.management.latest.get(alias, {}).get("state", "unchecked")
+        result.append(
+            IntegrationView(
+                id=f"network:{alias}",
+                category="network",
+                name=alias,
+                source=source,
+                configured=True,
+                enabled=device.adapter not in ("pfsense", "omada"),
+                health=state,
+                last_execution=request.app.state.management.latest.get(alias, {}).get(
+                    "observed_at"
+                ),
+                diagnostic="Adapter is not implemented."
+                if device.adapter in ("pfsense", "omada")
+                else None,
+            )
+        )
+    return result
+
+
+@router.post("/integrations/check")
+async def check_integration(request: Request, body: IntegrationCheckInput):
+    """Run one explicit bounded check against a deployment-configured target."""
+    if request.query_params or request.headers.get("content-length", "0") == "0":
+        raise HTTPException(422, "Integration target is required")
+    kind, _, target = body.id.partition(":")
+    if not target or request.app.state.settings.demo_enabled:
+        raise HTTPException(403, "Integration check is unavailable")
+    if kind == "discovery":
+        provider_id, separator, instance = target.partition(":")
+        if not separator:
+            raise HTTPException(404, "Unknown integration")
+        key = provider_id, instance
+        try:
+            describe(request.app.state.discovery, key)
+        except HTTPException:
+            raise HTTPException(404, "Unknown integration") from None
+        status, report = await request.app.state.discovery.health_details(key)
+        return {
+            "state": status.value,
+            "checked_at": report.checked_at if report else None,
+            "diagnostic": None,
+        }
+    if kind == "telemetry":
+        client = request.app.state.telemetry.get(target)
+        if not client:
+            raise HTTPException(404, "Unknown integration")
+        report = await client.status()
+        request.app.state.telemetry_cache.status[target] = (datetime.now(UTC), report["connected"])
+        return {
+            "state": "healthy" if report["connected"] else "unavailable",
+            "checked_at": datetime.now(UTC),
+            "diagnostic": None,
+        }
+    if kind == "application":
+        manager = request.app.state.monitor
+        if target not in manager.latest:
+            raise HTTPException(404, "Unknown integration")
+        try:
+            report = await manager.check(target)
+        except monitoring.Busy:
+            raise HTTPException(409, "Integration check is busy") from None
+        return {
+            "state": "healthy" if report.available else "unavailable",
+            "checked_at": report.checked_at,
+            "diagnostic": report.error,
+        }
+    if kind == "network":
+        manager = request.app.state.management
+        device = manager.devices.get(target)
+        if not device:
+            raise HTTPException(404, "Unknown integration")
+        if device.adapter in ("pfsense", "omada"):
+            raise HTTPException(409, "Adapter is not implemented")
+        try:
+            report = await manager.refresh(target)
+        except RuntimeError:
+            raise HTTPException(409, "Integration check is busy") from None
+        return {
+            "state": report["state"],
+            "checked_at": report.get("observed_at"),
+            "diagnostic": None if report["state"] == "observed" else "Integration unavailable.",
+        }
+    raise HTTPException(404, "Unknown integration")
+
+
+@router.post("/discovery/runs/batch", status_code=202)
+async def submit_batch(service: Service, body: BatchRunRequest, request: Request):
+    if request.query_params:
+        raise HTTPException(422, "Invalid request")
+    keys = [
+        (p.metadata.provider_id, p.provider_instance_id)
+        for p in service.registry.list_providers()
+        if DiscoveryMode.ACTIVE not in p.metadata.discovery_modes
+        and service.enabled((p.metadata.provider_id, p.provider_instance_id))
+    ]
+    if not keys:
+        raise HTTPException(409, "No eligible providers")
+    try:
+        policies = {key: service.policy(key) for key in keys}
+        runs = service.request_batch(policies)
+    except Busy:
+        raise HTTPException(409, "An eligible provider is busy") from None
+    except (KeyError, PermissionError):
+        raise HTTPException(403, "Provider policy changed") from None
+    return {"runs": [State(discovery_run_id=run, status="requested") for run in runs]}
+
+
+class Problem(View):
+    code: DiscoveryErrorCode
+    retryable: bool
+    occurred_at: datetime
 
 
 class RunDetail(RunView):
@@ -323,21 +532,6 @@ async def asset(request: Request, service: Service, asset_id: UUID) -> AssetDeta
     return AssetDetail.of(entry, kubernetes=entry.kubernetes, **entry.detail)
 
 
-class DisplayName(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
-    alias: str | None = Field(max_length=80)
-    revision: int = Field(ge=0, lt=2**53)
-
-    @field_validator("alias")
-    @classmethod
-    def printable(cls, value):
-        if value is None:
-            return None
-        if not value.strip() or not value.isprintable():
-            raise ValueError("Invalid display name")
-        return value.strip()
-
-
 @router.post("/inventory/assets/{asset_id}/display-name")
 async def rename(
     request: Request, service: Service, asset_id: UUID, body: DisplayName
@@ -346,18 +540,12 @@ async def rename(
     if request.query_params:
         raise HTTPException(422, "Invalid request")
 
-    def save(repo):
-        entry = repo.cached(request.app.state.catalog).get(asset_id)
-        if not entry:
-            return None
-        if not entry.preview["editable"] or body.revision != entry.preview["revision"]:
-            return False
-        repo.set_display_name(entry.subject, body.alias, body.revision)
-        return True
-
-    if not await read(service, save):
+    result = await read(
+        service, lambda repo: save_display_name(repo, request.app.state.catalog, asset_id, body)
+    )
+    if not result:
         raise HTTPException(409, "Identity or display name changed")
-    return DisplayName(alias=body.alias, revision=body.revision + 1)
+    return result
 
 
 @router.get("/inventory/assets/{asset_id}/identifiers")

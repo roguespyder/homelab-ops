@@ -6,7 +6,7 @@
       "description": "Backend inference settings. Only a Secret name can be supplied for OpenAI authentication.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["enabled", "provider", "model", "timeoutSeconds", "maxQuestionLength", "maxEvidenceItems", "maxContextSize", "maxOutputSize", "concurrency", "ollamaBaseUrl", "openaiSecret"],
+      "required": ["enabled", "provider", "model", "timeoutSeconds", "maxQuestionLength", "maxEvidenceItems", "maxContextSize", "maxOutputSize", "concurrency", "ollamaBaseUrl", "ollamaAllowedOrigins", "allowOpenAI", "openaiSecret"],
       "properties": {
         "enabled": {"type":"boolean"},
         "provider": {"enum":["disabled","ollama","openai"]},
@@ -18,6 +18,11 @@
         "maxOutputSize": {"type":"integer","minimum":256,"maximum":16384},
         "concurrency": {"type":"integer","minimum":1,"maximum":8},
         "ollamaBaseUrl": {"type":"string","maxLength":512,"pattern":"^(https?://[a-zA-Z0-9.\\[\\]:-]+/?)?$"},
+        "ollamaAllowedOrigins": {
+          "type":"array","maxItems":32,
+          "items":{"type":"string","maxLength":512,"pattern":"^https?://[a-zA-Z0-9.\\[\\]:-]+/?$"}
+        },
+        "allowOpenAI": {"type":"boolean"},
         "openaiSecret": {"type":"string","maxLength":253,"pattern":"^([a-z0-9]([-a-z0-9.]*[a-z0-9])?)?$"}
       }
     },

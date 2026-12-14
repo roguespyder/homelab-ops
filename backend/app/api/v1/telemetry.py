@@ -57,6 +57,17 @@ async def telemetry(
         # earlier status check appear newer. History never replaces an instant.
         if view == "status":
             state.telemetry_cache.status[row["id"]] = (utc_now(), row.get("connected", False))
+        elif view == "alerts":
+            if row["state"] in ("available", "partial"):
+                state.telemetry_cache.alerts[row["id"]] = (
+                    utc_now(),
+                    [
+                        {key: item[key] for key in ("key", "name", "severity", "state", "start")}
+                        for item in row["items"][:100]
+                    ],
+                )
+            else:
+                state.telemetry_cache.alerts.pop(row["id"], None)
         elif view == "measurements" and not duration:
             state.telemetry_cache.remember(
                 row["id"],
@@ -64,6 +75,7 @@ async def telemetry(
                 row["items"],
                 row["state"] == "available",
                 started=started,
+                extra_metrics=GROUPS["gpu"],
             )
         return row
 

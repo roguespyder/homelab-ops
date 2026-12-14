@@ -87,7 +87,50 @@ def test_durable_flow(tmp_path):
         assert c.get(url + "/identifiers").json()[0]["value"] == "item"
         history = c.get(url + "/observations").json()
         assert [o["discovery_run_id"] for o in history] == [run2, run]
-        assert c.get(url + "/observations?limit=1&offset=1").json() == history[1:]
+
+
+def test_integrations_status_and_batch_discovery(client):
+    result = client.get(BASE + "/integrations")
+    assert result.status_code == 200
+    item = result.json()[0]
+    assert item["id"] == "discovery:simulated:one"
+    assert item["source"] == "deployment"
+    assert item["enabled"] is True
+    assert item["scope"] == ["provider-defined passive scope"]
+    assert "endpoint" not in item and "credential" not in item
+
+    response = client.post(RUNS + "/batch", json={"selection": "all_eligible"})
+    assert response.status_code == 202
+    assert len(response.json()["runs"]) == 1
+    run = response.json()["runs"][0]["discovery_run_id"]
+    assert wait(client, run) == "success"
+    history = client.get(BASE + "/integrations").json()[0]
+    assert history["last_execution"] is not None
+    assert history["history"][0]["status"] == "success"
+
+
+def test_batch_discovery_preflights_busy_provider(client):
+    first = submit(client)
+    response = client.post(RUNS + "/batch", json={"selection": "all_eligible"})
+    assert response.status_code == 409
+    assert response.json()["detail"] == "An eligible provider is busy"
+    assert wait(client, first) == "success"
+
+
+def test_existing_observation_pagination_remains_in_durable_flow(tmp_path):
+    path = tmp_path / "db"
+    app, headers = application(path)
+    with TestClient(app, headers=headers) as c:
+        run = submit(c)
+        assert wait(c, run) == "success"
+        run2 = submit(c)
+        assert wait(c, run2) == "success"
+        asset = c.get(ASSETS).json()[0]
+        history = c.get(ASSETS + "/" + asset["id"] + "/observations").json()
+        assert (
+            c.get(ASSETS + "/" + asset["id"] + "/observations?limit=1&offset=1").json()
+            == history[1:]
+        )
         result = c.get(RUNS + "/" + run).json()
         assert result["observation_ids"] == [history[1]["id"]]
         assert result["errors"] == []

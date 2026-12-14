@@ -82,6 +82,36 @@ def test_contracts():
         settings(intelligence_timeout_seconds=61)
 
 
+def test_conversation_lifecycle_and_authorization():
+    """Conversation records share auth and local storage; unauthenticated reads fail."""
+    app = create_app(settings(intelligence_enabled=False, intelligence_provider="disabled"))
+    with TestClient(app) as client:
+        assert client.get(BASE + "conversations").status_code == 401
+        created = client.post(BASE + "conversations", headers=HEADERS, json={"title": "Ops"})
+        assert created.status_code == 201
+        key = created.json()["id"]
+        turn = client.post(
+            BASE + f"conversations/{key}/messages",
+            headers=HEADERS,
+            json={"question": "Summarize health; token=private-value"},
+        )
+        assert turn.status_code == 200
+        conversation = client.get(BASE + f"conversations/{key}", headers=HEADERS).json()
+        assert len(conversation["messages"]) == 2
+        assert "private-value" not in str(conversation)
+        assert "recorded observations" in conversation["messages"][1]["content"]
+        assert (
+            client.patch(
+                BASE + f"conversations/{key}", headers=HEADERS, json={"title": "Renamed"}
+            ).json()["title"]
+            == "Renamed"
+        )
+        assert client.delete(BASE + f"conversations/{key}", headers=HEADERS).json() == {
+            "deleted": True
+        }
+        assert client.get(BASE + f"conversations/{key}", headers=HEADERS).status_code == 404
+
+
 def test_assessment_and_bounds():
     """Clipping the display or prompt must preserve global status and resolvable findings."""
     now = utc_now()

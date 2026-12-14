@@ -95,7 +95,8 @@ and request limits. Use [.env.example](../.env.example) for local settings or
 
 | Environment variable | Default | Meaning |
 | --- | --- | --- |
-| OPS_INTELLIGENCE_ENABLED | false | Explicitly permit the selected provider |
+| OPS_INTELLIGENCE_ENABLED | false | Deployment-wide inference and provider connectivity opt-in |
+| OPS_INTELLIGENCE_ALLOW_OPENAI | false | Authorize OpenAI selection when it is not the deployment default |
 | OPS_INTELLIGENCE_PROVIDER | disabled | disabled, ollama or openai |
 | OPS_INTELLIGENCE_MODEL | empty | Provider model ID, up to 128 characters |
 | OPS_INTELLIGENCE_TIMEOUT_SECONDS | 15 | Positive deadline up to 60 seconds |
@@ -104,8 +105,20 @@ and request limits. Use [.env.example](../.env.example) for local settings or
 | OPS_INTELLIGENCE_MAX_CONTEXT_SIZE | 24000 | 512–256000 context bytes |
 | OPS_INTELLIGENCE_MAX_OUTPUT_SIZE | 4096 | 256–16384 model answer bytes |
 | OPS_INTELLIGENCE_CONCURRENCY | 2 | 1–8 simultaneous inferences per process |
-| OPS_OLLAMA_BASE_URL | empty | Trusted HTTP(S) origin without user information, path or query |
+| OPS_OLLAMA_BASE_URL | empty | Deployment default Ollama origin without user information, path or query |
+| OPS_OLLAMA_ALLOWED_ORIGINS | [] | JSON array of up to 32 additional trusted Ollama origins |
 | OPS_OPENAI_API_KEY | unset | Private backend environment variable |
+
+Process environment takes precedence over the local `.env`. Compose and
+Helm provide the backend environment at deployment. Restart to apply
+changes to those settings. **Settings → AI provider settings** saves a
+complete runtime selection that overrides the deployment's provider,
+enablement, model and Ollama endpoint. The deployment-wide inference
+flag, OpenAI opt-in, authorized origins, credentials and network policy
+still apply. Selecting OpenAI as the deployment default is also an
+explicit OpenAI opt-in. Reset deletes the override and immediately
+restores the current deployment defaults. With an ephemeral database,
+runtime choices last only until restart.
 
 Demo mode always disables inference. Outside demo mode, set enablement to
 true and select a provider and model only after approving

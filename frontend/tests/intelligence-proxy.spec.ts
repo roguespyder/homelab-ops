@@ -2,6 +2,7 @@
 // requests it authorizes. Restore fetch even when an assertion fails.
 import { test, expect } from '@playwright/test'
 import { Readable } from 'node:stream'
+import { EventEmitter } from 'node:events'
 import { dashboard } from '../server.ts'
 
 test('intelligence proxy allows authenticated reads and only same-origin question submissions', async () => {
@@ -14,12 +15,12 @@ test('intelligence proxy allows authenticated reads and only same-origin questio
     sent.push(options!)
     return Response.json({ ok: true })
   }
-  function request(route: string, body?: unknown, from = origin) {
+  function request(route: string, body?: unknown, from = origin, method?: string) {
     const req = Object.assign(
       Readable.from(body ? [JSON.stringify(body)] : []),
       {
         socket: { localAddress: '127.0.0.1' },
-        method: body ? 'POST' : 'GET',
+        method: method ?? (body ? 'POST' : 'GET'),
         url:
           '/api/v1/' +
           (route.startsWith('inventory/') ? route : 'intelligence/' + route),
@@ -33,7 +34,7 @@ test('intelligence proxy allows authenticated reads and only same-origin questio
     )
     return new Promise<number>((resolve) => {
       let status = 0
-      proxy.emit('request', req, {
+      proxy.emit('request', req, Object.assign(new EventEmitter(), {
         setHeader() {},
         writeHead(code: number) {
           status = code
@@ -41,7 +42,7 @@ test('intelligence proxy allows authenticated reads and only same-origin questio
         end() {
           resolve(status)
         },
-      })
+      }))
     })
   }
   try {
@@ -69,6 +70,36 @@ test('intelligence proxy allows authenticated reads and only same-origin questio
     expect(sent).toHaveLength(4)
     expect(sent[3].body).toBe(JSON.stringify(alias))
     expect(sent[2].body).toEqual(JSON.stringify({ question: 'health' }))
+    const conversation = 'conversations/' + crypto.randomUUID()
+    const turn_id = crypto.randomUUID()
+    const action = conversation + '/actions/' + crypto.randomUUID()
+    expect(await request(conversation + '/messages', { question: 'Follow up', turn_id })).toBe(200)
+    expect(await request(conversation + '/actions')).toBe(200)
+    expect(await request(action, { decision: 'approve' })).toBe(200)
+    expect(await request(action, { decision: 'approve', arguments: { alias: 'Injected' } })).toBe(422)
+    expect(await request(action, { decision: 'approve' }, 'https://example.invalid')).toBe(403)
+    expect(await request(action, { decision: 'approve' }, origin, 'PATCH')).toBe(403)
+    expect(await request(action, { decision: 'approve' }, origin, 'DELETE')).toBe(403)
+    expect(await request(conversation + '/messages/' + turn_id + '/cancel', undefined, origin, 'POST')).toBe(200)
+    expect(sent.slice(4).map((r) => r.body)).toEqual([
+      JSON.stringify({ question: 'Follow up', turn_id }), undefined,
+      JSON.stringify({ decision: 'approve' }), undefined,
+    ])
+    const settings = { provider: 'openai', enabled: true, model: 'fixture', endpoint: null }
+    expect(await request('configuration')).toBe(200)
+    expect(await request('configuration', settings, 'https://example.invalid')).toBe(403)
+    expect(await request('configuration', { ...settings, api_key: 'forbidden' })).toBe(422)
+    expect(await request('configuration?source=x', settings)).toBe(403)
+    expect(await request('configuration', settings, origin, 'PATCH')).toBe(403)
+    expect(await request('configuration', settings)).toBe(200)
+    expect(await request('configuration/test', { provider: 'ollama' })).toBe(422)
+    expect(await request('configuration/test', undefined, origin, 'POST')).toBe(200)
+    expect(await request('configuration/models', { endpoint: 'https://example.invalid' })).toBe(200)
+    expect(await request('configuration', undefined, origin, 'DELETE')).toBe(200)
+    expect(sent.slice(8).map((r) => r.body)).toEqual([
+      undefined, JSON.stringify(settings), undefined,
+      JSON.stringify({ endpoint: 'https://example.invalid' }), undefined,
+    ])
     for (const request of sent) {
       expect(new Headers(request.headers).get('authorization')).toEqual(
         'Bearer ' + token,

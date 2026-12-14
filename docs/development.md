@@ -180,11 +180,76 @@ See [installation status](installation.md), [private releases](releases.md)
 and the [Helm and Fleet guide](helm.md) for prerequisites, acceptance and
 rollback. Publishing and deployment are separate operator actions.
 
+## Phase 15 Work Package B
+
+From the repository root, use the installed backend virtual environment and
+frontend dependencies. The dialogue tests use mocked Ollama and OpenAI
+transports and synthetic discovery. The browser test uses fixture state.
+
+```sh
+(cd backend && .venv/bin/python -m ruff check . && .venv/bin/python -m ruff format --check .)
+(cd backend && .venv/bin/python -m pytest -v tests/test_conversations.py tests/test_intelligence.py tests/test_store.py)
+(cd frontend && npm run lint && npm run typecheck && npm run build)
+(cd frontend && npm test -- tests/intelligence-proxy.spec.ts src/features/assistant/AssistantPage.spec.tsx)
+(cd frontend && npm test -- tests/dashboard.spec.ts --grep 'conversation evidence')
+```
+
+Run `./rs_validate_app.sh` for the independent checkpoint on a host that
+allows loopback listeners and asyncio wakeups. The integrated simulation
+covers application startup and functional acceptance. The deterministic
+browser fixtures check dialogue, evidence navigation, confirmation,
+rejection, execution progress and switching during inference. Full-stack
+viewport geometry remains diagnostic. These checks require neither live
+discovery nor real inference credentials.
+
+### Phase 15 Work Package C acceptance
+
+Work Package C covers AI provider settings under #137 and #128. Run
+the targeted tests and frontend build before the independent validation.
+
+```sh
+(cd backend && .venv/bin/python -m pytest -v tests/test_provider_configuration.py tests/test_conversations.py tests/test_intelligence.py tests/test_store.py)
+(cd frontend && npm run build && npm test -- tests/intelligence-proxy.spec.ts tests/dashboard.spec.ts --grep 'intelligence proxy|AI settings|demo provider settings')
+```
+
+For live acceptance, use an authorized non-demo instance with the
+[deployment settings](configuration.md#assistant) and restricted egress.
+Open Settings as an operator. Discover models on an approved Ollama
+origin, select an installed model, save, and test connectivity. Verify an
+Assistant turn and historical provider/model labels across a switch to
+deterministic. Confirm that an unavailable authorized provider leaves
+recorded assessment available. Restart with the same database and
+confirm the runtime choice persists, then reset and check that the
+deployment defaults return. If separately authorized, configure an
+external OpenAI Secret reference and test the selected model with
+**Test saved connection**. This is a metadata call. Skip Assistant
+inference against OpenAI in this acceptance procedure. In demo,
+verify settings remain read-only and no provider calls occur.
+
+### Phase 15 Work Package D implementation checkpoint
+
+Work Package D adds the authenticated integration summary and explicit
+connectivity check endpoint, batch execution for eligible passive/API
+providers, and integration status in Settings. Discovery summaries use the
+existing durable run store. Runtime credentials, endpoints and scope remain
+deployment managed; see [configuration](configuration.md), [API contracts](architecture/api.md#integration-management)
+and [security boundaries](architecture/security.md).
+
+Assistant integration checks and discovery are A1 proposals and require the
+operator's existing explicit confirmation. pfSense and Omada management reads
+remain unsupported. This records implementation only: automated validation
+and human/live acceptance are separate. Live provider connectivity, authorized
+network discovery and responsive UI acceptance have not been performed here.
+
 ## Remaining roadmap
 
 - **Phase 15** adds conversational AI with persistent conversations,
   provider selection and configuration workflows for Ollama, OpenAI,
-  Prometheus, Alertmanager and Kubernetes.
+  Prometheus, Alertmanager and Kubernetes. Work Package B provides bounded
+  follow-ups, evidence grounding and controlled application actions.
+  Work Package C provides centralized AI provider and model management.
+  Work Package D covers infrastructure integration management and remaining
+  connectivity tests.
 - **Phase 16** completes remaining functionality, Settings, Events, UX
   polish, security, performance and comprehensive source documentation.
 - **Phase 17** runs final local acceptance and one production release to
