@@ -194,24 +194,39 @@ def render(helm, env):
             "--set",
             "demo=false,discovery.enabled=true,discovery.createRBAC=true,discovery.instance=fixture,discovery.displayName=Fixture,telemetry=true,applications=true,management=true,configurationSecret=external,networkPolicy.enabled=true,ingress.enabled=true,ingress.className=private,ingress.host=example.invalid,ingress.tlsSecret=external-tls",
         ],
+        "homelab": [
+            "-f",
+            "deploy/helm/ops/values-homelab.yaml",
+            "--set-string",
+            "ingress.host=example.invalid",
+            "--set-string",
+            "intelligence.ollamaBaseUrl=http://192.0.2.85",
+            "--set-json",
+            'networkPolicy.frontendFrom=[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"traefik"}},"podSelector":{"matchLabels":{"app.kubernetes.io/name":"traefik"}}}]',
+            "--set-json",
+            'networkPolicy.backendEgress=[{"to":[{"ipBlock":{"cidr":"192.0.2.85/32"}}],"ports":[{"port":11434,"protocol":"TCP"}]}]',
+        ],
     }.items():
         data = subprocess.check_output([*template, *args], env=env)
         docs = list(yaml.safe_load_all(data))
         kinds = [r["kind"] for r in docs]
         integrated = profile == "integrated"
-        live = integrated or profile == "live"
+        homelab = profile == "homelab"
+        live = integrated or homelab or profile == "live"
         assert (
             "Secret" not in kinds
             and b"Bearer " not in data
             and b"BEGIN PRIVATE" not in data
         )
-        assert ("Ingress" in kinds) == integrated
+        assert ("Ingress" in kinds) == (integrated or homelab)
         assert ("ClusterRole" in kinds) == live
         assert ("ClusterRoleBinding" in kinds) == live
         assert kinds.count("NetworkPolicy") == 2 * int(
-            integrated or profile == "isolated"
+            integrated or homelab or profile == "isolated"
         )
-        assert kinds.count("PersistentVolumeClaim") == int(profile != "upgrade")
+        assert kinds.count("PersistentVolumeClaim") == int(
+            profile not in ("upgrade", "homelab")
+        )
         assert (
             kinds.count("Deployment")
             == kinds.count("Service")
@@ -239,7 +254,15 @@ def render(helm, env):
             if kind == "NetworkPolicy":
                 rules = obj["spec"]["egress"]
                 if obj["metadata"]["name"].endswith("-backend"):
-                    assert rules == []
+                    if homelab:
+                        assert rules == [
+                            {
+                                "to": [{"ipBlock": {"cidr": "192.0.2.85/32"}}],
+                                "ports": [{"port": 11434, "protocol": "TCP"}],
+                            }
+                        ]
+                    else:
+                        assert rules == []
                 else:
                     backend_rule, dns = rules
                     assert backend_rule["ports"] == [{"port": 8000, "protocol": "TCP"}]
@@ -264,6 +287,26 @@ def render(helm, env):
                         (53, "TCP"),
                         (53, "UDP"),
                     }
+                    if homelab:
+                        assert obj["spec"]["ingress"] == [
+                            {
+                                "from": [
+                                    {
+                                        "namespaceSelector": {
+                                            "matchLabels": {
+                                                "kubernetes.io/metadata.name": "traefik"
+                                            }
+                                        },
+                                        "podSelector": {
+                                            "matchLabels": {
+                                                "app.kubernetes.io/name": "traefik"
+                                            }
+                                        },
+                                    }
+                                ],
+                                "ports": [{"port": 8080, "protocol": "TCP"}],
+                            }
+                        ]
             if kind == "ConfigMap" and not live:
                 inference = profile in ("ollama", "openai")
                 expected = {
@@ -291,7 +334,14 @@ def render(helm, env):
                     obj["metadata"]["annotations"]["helm.sh/resource-policy"] == "keep"
                 )
             if kind == "Ingress":
-                assert obj["spec"]["tls"][0]["secretName"] == "external-tls"
+                assert obj["spec"]["tls"][0]["secretName"] == (
+                    "ops-roguespyder-tls" if homelab else "external-tls"
+                )
+                if homelab:
+                    assert obj["spec"]["rules"][0]["host"] == "example.invalid"
+                    assert obj["metadata"]["annotations"] == {
+                        "traefik.ingress.kubernetes.io/router.entrypoints": "websecure"
+                    }
             if kind == "Service":
                 assert obj["spec"]["type"] == "ClusterIP"
             if kind != "Deployment":
@@ -352,7 +402,11 @@ def render(helm, env):
             if backend:
                 assert spec["replicas"] == 1 and spec["strategy"]["type"] == "Recreate"
                 assert volumes["data"]["persistentVolumeClaim"]["claimName"] == (
-                    "restored" if profile == "upgrade" else "ops-fixture-data"
+                    "restored"
+                    if profile == "upgrade"
+                    else "ops-inventory-data"
+                    if homelab
+                    else "ops-fixture-data"
                 )
             else:
                 assert "integrations" not in volumes and "data" not in volumes

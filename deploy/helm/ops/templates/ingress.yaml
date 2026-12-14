@@ -3,6 +3,10 @@ apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: {{ include "ops.name" . }}
+  {{- if eq .Values.ingress.className "traefik" }}
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+  {{- end }}
 spec:
   ingressClassName: {{ required "private ingress class required" .Values.ingress.className | quote }}
   tls:

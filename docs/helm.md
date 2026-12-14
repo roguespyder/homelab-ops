@@ -191,6 +191,66 @@ After backup and removal of any GitOps reconciliation use
 `"${H[@]}" uninstall "$RELEASE" --wait`. Verify retained PVC and external
 Secrets. Do not delete the namespace or claim as part of normal uninstall.
 
+## Private homelab deployment
+
+Use the root [rs_deploy_homelab.sh](../rs_deploy_homelab.sh) entry point with
+the tracked [homelab values overlay](../deploy/helm/ops/values-homelab.yaml).
+It requires an immutable private release artifact directory, verifies its
+checksums and Grype reports, checks encrypted Secret status on every supplied
+K3s control plane, confirms the existing PVC, validates DNS against the live
+Traefik Service, and requires interactive confirmation of a tested encrypted
+off-node backup before it creates cluster resources. It never changes the
+K3s control plane or DNS.
+
+The overlay routes HTTPS through the existing Traefik IngressClass and keeps
+the frontend and backend Services internal. The deployment command derives
+the frontend NetworkPolicy peer from the Traefik Service selector and adds
+only TCP egress from the backend to the configured Ollama origin. Existing
+policies remain in place. The Ollama model is preloaded; deployment does not
+download models or enable OpenAI.
+
+The current cert-manager CA Issuer is namespaced in `cattle-system`. The
+deployment command asks it to issue a hostname certificate there, then copies
+only that leaf TLS Secret into the application namespace for the Ingress.
+The CA private key stays in its existing Secret. Supply a CA bundle already
+trusted by the browser clients; the command verifies the issued chain and
+hostname against it and requires an interactive confirmation that the CA has
+been installed in every intended browser trust store. Do not trust an arbitrary
+self-signed bundle just to make the check pass. The existing Traefik
+LoadBalancer address is the HTTPS endpoint. The K3s API HA VIP is a separate
+address for the control plane and is not the application endpoint. Preserving
+a separate frontend LoadBalancer address would require adding another TLS
+terminator or changing Traefik's Service.
+
+For the existing Rancher Issuer, export only the public CA certificate to an
+external path, then distribute it through the approved browser trust-store
+management process before deployment:
+
+```sh
+kubectl --context "$RS_KUBE_CONTEXT" -n cattle-system get secret tls-rancher \
+  -o jsonpath='{.data.tls\.crt}' | base64 -d > "$RS_CLIENT_CA_BUNDLE"
+```
+
+Never export or distribute the Secret's `tls.key`.
+
+The command also refuses the current private-evaluation image authorization
+after its 2027-01-13 review deadline; update #118 through review before any
+later use of images with unresolved no-fix advisories.
+
+Set `RS_KUBE_CONTEXT`, `RS_NAMESPACE`, `RS_RELEASE`,
+`RS_CONTROL_PLANE_NODES`, `RS_TRAEFIK_NAMESPACE`, `RS_HOST`, `RS_OLLAMA_URL`,
+`RS_CLIENT_CA_BUNDLE`, `RS_CERT_NAMESPACE`, `RS_CERT_ISSUER`,
+`RS_CERTIFICATE_NAME`, `RS_ISSUED_SECRET`, `RS_TLS_SECRET_NAME`, and
+`RS_ARTIFACT_DIR`, and `RS_RELEASE_RUN_ID` in the operator shell. The control
+plane SSH list must match all three control-plane node names returned by the
+selected Kubernetes context. Keep CA bundles and release artifacts outside
+Git. The command verifies that the manifest came from the successful private
+release workflow for its source commit. It performs no Helm upgrade if Secret
+encryption is disabled, a server status is inconsistent, the release contains
+a blocking scanner finding, DNS does not point to Traefik, the certificate is
+not trusted by the supplied client trust bundle, or backup confirmation is
+missing.
+
 ## Fleet
 
 In a separate approved environment configuration repository stage
