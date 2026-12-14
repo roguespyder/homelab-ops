@@ -1,4 +1,4 @@
-# Phase 06 complete — passive network evidence
+# Phase 06 — Passive network evidence
 
 Manual Linux snapshots feed durable observations and reconciliation.
 Overview, Network and Topology present scoped candidates separately
@@ -8,7 +8,7 @@ before interpreting historical results. Configured endpoint checks remain
 manual and independent. See [operator launchers](development.md#operator-launchers)
 for read-only inspection.
 
-Block 3 uses [synthetic fixtures](../backend/tests/passive_fixture.py).
+The integration acceptance uses [synthetic fixtures](../backend/tests/passive_fixture.py).
 Mocked interface, route and neighbor reads cover multiple links, address
 reuse, scoped IPv6, gateways and non-device evidence. Replaying a snapshot
 leaves six candidates including two ambiguous claims and zero verified

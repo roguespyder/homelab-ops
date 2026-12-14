@@ -1,77 +1,60 @@
 # Phase 16 — Application completion and production hardening
 
-Phase 16 is split into two work packages. This file records the 16A
-implementation checkpoint; Phase 16B is reserved for the repository-wide
-documentation and operational consolidation. Neither work package authorizes
-production deployment.
+Phase 16 has two work packages. Phase 16A corrected verified application
+defects. Phase 16B improves repository-wide documentation and operational
+supportability. Neither package authorizes production deployment.
 
-## Phase 16A implementation checkpoint
+## Phase 16A — Application hardening
 
-- **#140 Workloads responsive layout:** the earlier `adee0e7` change was not
-  present at this starting checkpoint. Its proposed unconditional desktop
-  scrolling conflicts with the current table frame's sticky-header behavior.
-  The existing frame already classifies wide tables and constrains long cell
-  contents. A deterministic Playwright regression now checks the degraded
-  Workloads route at 320, 390, 768, 1024, 1280 and 1600 pixels. Full-stack
-  viewport geometry remains diagnostic; live UI acceptance is still required.
-- **#134 filesystem measurements:** capacity, available/free bytes, filesystem
-  utilization, used bytes and inode measurements now require positive
-  denominators and consistent, nonnegative component values. Invalid
-  percentage values render unavailable, while a measured zero remains visible.
-  These checks do not replace validating exporter data against a live source.
-- **#132 container restarts:** restart counts remain in Kubernetes facts and
-  the Workloads restart column. Running, ready containers are assessed by
-  current lifecycle/readiness; restart history alone no longer makes them
-  degraded.
-- **#131 renewal namespace:** an omitted kubeconfig context namespace is
-  accepted. A provided namespace must match the explicitly requested renewal
-  namespace. Synthetic fixtures retain identity, TLS and file-permission
-  checks; no live credential was read or renewed.
-- **#130 exporter history:** historical lookup requires one identity match;
-  ambiguous matches are explained instead of silently selecting a series.
-  Missing samples remain chart gaps. Supported history windows include 15
-  minutes, 1 hour, 6 hours, 24 hours and 7 days; unavailable/partial source
-  state continues to come from the telemetry contract. No live telemetry was
-  used for acceptance.
-- **#112 pfSense and Omada:** both adapters remain disabled and issue no
-  requests. Public documentation, exact installed product versions,
-  documented API schemas and least-privilege permissions have not been
-  established for an authorized target. Remaining acceptance requires those
-  version-specific contracts, synthetic authenticated/read-only fixtures,
-  and separately authorized live acceptance. Keep #112 open.
-- **#138 application completion:** this package covers verified defects
-  above. Settings and Events, broad security/performance review, full source
-  documentation, history cleanup and identity reconciliation remain in the
-  Phase 16B review scope. No destructive Assistant capability was added.
+PR [#142](https://github.com/roguespyder/homelab-ops/pull/142) merged the
+Phase 16A corrections on 2026-12-14. The merged changes and issue records
+cover:
 
-The fixed-fixture responsive browser test passed all six widths. Focused
-backend checks passed 60 tests; focused frontend checks, lint, TypeScript and
-production build passed. The independent `./rs_validate_app.sh` result and
-required PR checks are recorded with the pull request before merge. Automated
-synthetic acceptance does not establish live UI, provider, credential or
-infrastructure acceptance.
+- **#140 responsive layout:** deterministic Playwright regression coverage for
+  `/workloads?status=degraded` at 320, 390, 768, 1024, 1280 and 1600 pixels.
+  The full-stack geometry diagnostic remains non-blocking and live UI
+  acceptance remains outstanding.
+- **#134 filesystem measurements:** invalid or inconsistent measurements are
+  unavailable; a measured zero remains a real value.
+- **#132 Kubernetes restarts:** historical restart counts no longer alone
+  imply current workload degradation.
+- **#131 Kubernetes renewal namespace:** an omitted context namespace is
+  accepted, while a provided namespace must match the explicitly requested
+  namespace.
+- **#130 exporter history:** ambiguous historical series are explained rather
+  than silently selected; supported windows are 15 minutes, 1 hour, 6 hours,
+  24 hours and 7 days.
+- **#112 adapter compatibility:** pfSense and Omada remain disabled and make
+  no requests. Product versions, public API contracts and least-privilege
+  permissions are not established; #112 stays open.
 
-## Phase 16B handoff
+The PR description/checkpoint reports focused checks and required PR checks.
+The earlier Phase 16A working note recorded 60 focused backend tests, focused
+frontend tests, lint, TypeScript and production build. Those are Phase 16A
+results, not Phase 16B results. The merged commit is the starting baseline for
+this work package.
 
-The next package must reconstruct `docs/phase-01.md` through `phase-04.md`
-from verified history, complete Phase 05 and backfill missing Phase 11, 12,
-13 and 15 records. Review historical consistency and complete Phase 16 records
-without inventing dates or validation evidence. Create `docs/README.md` as the
-documentation index and reserve Phase 17 documentation for release work.
+## Phase 16B — Documentation and supportability
 
-Overhaul the root README with accurate product positioning, badges, capability
-and architecture diagrams, stack, quick start, supported deployment guidance,
-configuration, testing, phase navigation, release status and real screenshots
-when available. Review all first-party Python, TypeScript, shell, CI, chart and
-infrastructure files for useful human documentation of responsibilities,
-contracts, algorithms, security, configuration, persistence, cancellation and
-failure handling. Consolidate reusable operator entry points with backward
-compatibility and no machine-specific settings or generated artifacts.
+Phase 16B records verified application behavior for a Delivery Analyst and
+future maintainer. Its deliverables are the repository coverage ledger and
+report, source contracts, application-flow map, glossary, historical phase
+records, operational guides and validation evidence. See the
+[coverage report](coverage/report.md) for the actual file and symbol counts,
+review boundaries and remaining gaps.
 
-## Phase 17 remains
+### Current application gaps
 
-Phase 17 owns final release readiness, disposable container acceptance, review
-of private image provenance and vulnerability results, approved chart/Fleet
-values, backup and recovery preparation, live deployment, rollout/credential
-rotation checks and rollback evidence. No image was published or production
-deployment performed in Phase 16A.
+Settings supports Assistant provider configuration and an integration
+summary/check. `/events` and `/integrations` are placeholder routes; no Events
+endpoint or dedicated Integrations page is registered. Issue #138 includes
+broader Settings and Events completion requirements. Documentation does not
+satisfy those functional requirements, so #138 remains open unless the owner
+verifies its full acceptance separately.
+
+## Release boundary
+
+Phase 17 remains the final release phase. It owns release review, private image
+and supply-chain evidence, Compose/Helm/Fleet acceptance, backups, credentials,
+rollback and any deployment authorization. No Phase 17 release or production
+deployment is claimed here. There is no Phase 18.

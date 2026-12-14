@@ -1,4 +1,11 @@
-# Offline remediation ledger
+# Phase 08R — Telemetry correlation corrections
+
+Phase 08R records three offline corrections to telemetry identity and
+presentation. It preserves the original remediation identifiers, measurements
+and acceptance limitations. These entries describe implementation work, not
+sequential runtime processing.
+
+## Remediation record
 
 The [Phase 08 record](phase-08.md) remains closed. Baseline main
 `b199d3cf0c8d2b3e2364da09b34c6149183d5ba9` passed both push workflows.

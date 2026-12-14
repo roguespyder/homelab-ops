@@ -1,6 +1,14 @@
-# Phase 05 acceptance and demonstration
+# Phase 05 — Discovery and inventory foundation
 
-Use the [development environment](development.md) and run each block
+Phase 05 established the provider registry, asynchronous discovery lifecycle,
+identity reconciliation, persistence, REST API and first operations dashboard.
+The procedural synthetic walkthrough below preserves its historical local
+acceptance evidence. Phase subletters refer to implementation work packages,
+not runtime stages.
+
+## Simulated walkthrough
+
+Use the [development environment](development.md) and run each terminal section
 from the repository root. Use a trusted single-user host. No external
 services are required.
 
