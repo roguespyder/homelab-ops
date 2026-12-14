@@ -182,9 +182,49 @@ def publish(root, repo, sha, version):
             if package_owner.get("id") != expected_repo["owner"]["id"]:
                 raise ValueError(f"{package}: package owner mismatch or missing")
 
-            if linked_repo.get("id") != expected_repo["id"]:
-                raise ValueError(
-                    f"{package}: repository association mismatch or missing"
+            # Repository-scoped Actions tokens may omit the linked
+            # repository from otherwise valid private package metadata.
+            # Never accept an explicitly conflicting association.
+            linked_id = linked_repo.get("id")
+
+            if linked_repo:
+                if linked_id != expected_repo["id"]:
+                    raise ValueError(
+                        f"{package}: repository association mismatch"
+                    )
+            else:
+                import os
+
+                expected_package = (
+                    repo.split("/", 1)[1] + "-" + service
+                )
+
+                trusted_context = (
+                    os.environ.get("GITHUB_ACTIONS") == "true"
+                    and os.environ.get("GITHUB_REPOSITORY") == repo
+                    and os.environ.get("GITHUB_REPOSITORY_ID")
+                    == str(expected_repo["id"])
+                    and os.environ.get("GITHUB_REF") == "refs/heads/main"
+                    and os.environ.get("GITHUB_SHA") == sha
+                    and os.environ.get("GITHUB_EVENT_NAME")
+                    == "workflow_dispatch"
+                    and expected_repo.get("private") is True
+                    and info.get("name") == expected_package
+                    and package == expected_package
+                )
+
+                if not trusted_context:
+                    raise ValueError(
+                        f"{package}: missing association outside "
+                        "trusted private release context"
+                    )
+
+                print(
+                    f"{package}: linked repository metadata omitted "
+                    "by workflow token; verified private package owner, "
+                    "package name and repository execution context. "
+                    "Registry authorization and digest checks remain required.",
+                    flush=True,
                 )
         layout = root / service
         index, platform = inspect(layout, sha, version)
