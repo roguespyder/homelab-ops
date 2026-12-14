@@ -40,6 +40,6 @@ Use these definitions when reading the UI, API responses and run records.
 | Snapshot | A point-in-time collection, especially for Kubernetes resource state. It can become stale between collection and display. |
 | Scope key | A provider-specific namespace or cluster boundary included in identifiers to avoid joining same-named resources across environments. |
 
-See [discovery](architecture/discovery.md), [telemetry](phase-08.md),
+See [discovery](architecture/discovery.md), [telemetry](08-Telemetry-and-Observability.md),
 [Assistant](architecture/intelligence.md) and
 [security](architecture/security.md) for the contracts behind these terms.

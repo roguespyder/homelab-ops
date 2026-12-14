@@ -1,4 +1,4 @@
-# Phase 11 — Container packaging
+# Phase 11 — Container Packaging
 
 > Reconstructed historical record from merged PR #116, issue #115 and commit
 > `d078f43`. These records describe the 2026-12-13 implementation checkpoint.
@@ -24,7 +24,7 @@ The historical records available here do not provide a complete independent
 Phase 11 test summary. Container build and runtime acceptance must be reported
 from the actual validation run being reviewed. A local container evaluation
 does not establish production compatibility. See
-[Phase 12](phase-12.md) for subsequent CI and supply-chain controls.
+[Phase 12](12-CI-and-Supply-Chain-Controls.md) for subsequent CI and supply-chain controls.
 
 ## Related records
 

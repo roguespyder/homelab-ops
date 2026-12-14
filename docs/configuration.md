@@ -82,7 +82,7 @@ survive restarts with a file database. Never put secrets into display names.
 Only verified assets and unambiguous MAC-backed candidates are editable.
 See [persistence](architecture/persistence.md#operator-inventory).
 
-For monitoring connections, see [telemetry configuration](phase-08.md).
+For monitoring connections, see [telemetry configuration](08-Telemetry-and-Observability.md).
 `OPS_TELEMETRY_FILE` points at the private JSON file for optional Prometheus
 and Alertmanager sources. Restart after changing it.
 

@@ -95,8 +95,8 @@ uses scoped identifiers and may remain ambiguous. Missing samples are gaps,
 invalid measurements are unavailable, and partial coverage is reported rather
 than treated as zero. Kubernetes workload health is a snapshot assessment;
 restart count is historical evidence and does not alone make a currently ready
-container unhealthy. See [Phase 08](../phase-08.md) and
-[Phase 08R](../phase-08R.md).
+container unhealthy. See [Phase 08](../08-Telemetry-and-Observability.md) and
+[Phase 08 remediation history](../08-Telemetry-and-Observability.md#correlation-remediation-history).
 
 ## Assistant
 

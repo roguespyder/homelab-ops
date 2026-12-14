@@ -1,4 +1,4 @@
-# Phase 04 — Architecture and development foundation
+# Phase 04 — Architecture and Development Foundation
 
 > Reconstructed from the architecture document, engineering guidance and Git
 > history. The repository does not contain a separate original phase report.

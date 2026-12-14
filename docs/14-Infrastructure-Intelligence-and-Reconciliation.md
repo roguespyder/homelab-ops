@@ -1,4 +1,4 @@
-# Phase 14 implementation record
+# Phase 14 — Infrastructure Intelligence and Reconciliation
 
 Baseline `c46451801b94a63b3e46b3f555277115670411ff`. This record covers
 the original implementation, pre-commit review and final local consolidation.
@@ -268,7 +268,7 @@ wrapper publishes images or deploys to a cluster.
 
 ## Acceptance still required
 
-For the manual [simulated walkthrough](phase-05.md), record a discovery run.
+For the manual [simulated walkthrough](05-Discovery-and-Inventory-Foundation.md), record a discovery run.
 Open Assistant and verify six dated signals, partial coverage, resource links
 and deterministic answers with inference disabled. Use mocks for failures.
 On a private live deployment start with inference off. Compare evidence

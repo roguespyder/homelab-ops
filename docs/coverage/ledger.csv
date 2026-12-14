@@ -1107,23 +1107,22 @@ docs/installation.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic
 docs/kubernetes-access.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 docs/kubernetes.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 docs/operator-guide.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
-docs/phase-01.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
-docs/phase-02.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
-docs/phase-03.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
-docs/phase-04.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
-docs/phase-05.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
-docs/phase-06.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
-docs/phase-07.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
-docs/phase-08.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
-docs/phase-08R.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
-docs/phase-09.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
-docs/phase-10.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
-docs/phase-11.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
-docs/phase-12.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
-docs/phase-13.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
-docs/phase-14.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
-docs/phase-15.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
-docs/phase-16.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
+docs/01-Initialization.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+docs/02-Dashboard-and-Live-API-Status.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+docs/03-Reusable-Dashboard-Components.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+docs/04-Architecture-and-Development-Foundation.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+docs/05-Discovery-and-Inventory-Foundation.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
+docs/06-Passive-Network-Evidence.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
+docs/07-Kubernetes-Inventory-and-Operations.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+docs/08-Telemetry-and-Observability.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
+docs/09-Application-and-Service-Discovery.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+docs/10-Network-Infrastructure-Evidence.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+docs/11-Container-Packaging.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+docs/12-CI-and-Supply-Chain-Controls.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+docs/13-Helm-and-Fleet-Evaluation-Packaging.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+docs/14-Infrastructure-Intelligence-and-Reconciliation.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
+docs/15-Conversational-AI-and-Integration-Management.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+docs/16-Application-Hardening.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
 docs/releases.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 docs/troubleshooting.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
 frontend/.dockerignore,Other,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending

@@ -1,4 +1,4 @@
-# Phase 07 Blocks 3 and 4 — Kubernetes inventory and operations console
+# Phase 07 — Kubernetes Inventory and Operations
 
 ## Live acceptance by the operator
 

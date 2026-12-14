@@ -1,4 +1,4 @@
-# Phase 02 — Dashboard and live API status
+# Phase 02 — Dashboard and Live API Status
 
 > Reconstructed historical record based on Git commit history and the source
 > introduced by those commits.

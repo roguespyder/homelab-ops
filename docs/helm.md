@@ -46,7 +46,7 @@ administrator credential or an entire workstation credentials store.
 
 For a **new** values file only, run `cp deploy/fleet/evaluation.yaml "$VALUES"`.
 Before continuing, review both image pins. For
-[Phase 14](phase-14.md#deployment-sequence), replace
+[Phase 14](14-Infrastructure-Intelligence-and-Reconciliation.md#deployment-sequence), replace
 both example digests with the verified release index digests. Preserve the
 existing private values and storage settings on upgrade.
 
@@ -94,7 +94,7 @@ The fixed kube-system resource name is required for the existing cluster
 UID read. It does not select a deployment namespace. Do not grant Secrets
 access or use a cluster administrator kubeconfig.
 
-For telemetry put the [two-source private JSON](phase-08.md) in
+For telemetry put the [two-source private JSON](08-Telemetry-and-Observability.md) in
 PRIVATE/integrations/sources.json. Use individually approved internal
 HTTPS service URLs, a trusted CA and complete authorization headers at
 /config paths. Only put the necessary files in this directory. Set
@@ -102,7 +102,7 @@ telemetry true and configurationSecret to ops-integrations. Enforce
 upstream read-only GET permissions separately. Allow Prometheus buildinfo,
 targets, query and query_range, and Alertmanager GET /api/v2/alerts.
 Deny alert submissions, silence operations, admin and remote writes.
-For optional [application](phase-09.md) or [management](phase-10.md)
+For optional [application](09-Application-and-Service-Discovery.md) or [management](10-Network-Infrastructure-Evidence.md)
 configuration use endpoints.json or management.json in the same directory
 and enable only the corresponding flag. Browser reads never authorize
 management requests.
@@ -115,7 +115,7 @@ management requests.
 Scheduling defaults off. Only enabled providers with an explicit policy
 interval run periodically. The switch alone creates no schedule.
 Pod replacement clears telemetry caches, in-flight work and manual sample
-history. Recheck [live acceptance](phase-08R.md) after replacement.
+history. Recheck [live acceptance](08-Telemetry-and-Observability.md) after replacement.
 
 For private ingress set ingress.enabled, ingress.className, ingress.host
 and ingress.tlsSecret. Use an existing certificate for the exact host,

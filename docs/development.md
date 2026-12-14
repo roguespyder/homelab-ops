@@ -54,7 +54,7 @@ Both scripts are intended to be safely rerunnable.
 ## Development servers
 
 See [integrated dashboard](#integrated-dashboard) for normal startup and
-[the walkthrough](phase-05.md) for credentials and demonstration mode.
+[the walkthrough](05-Discovery-and-Inventory-Foundation.md) for credentials and demonstration mode.
 Interactive backend docs are at http://127.0.0.1:8000/docs.
 
 ## Validation
@@ -255,7 +255,7 @@ network discovery and responsive UI acceptance have not been performed here.
 - **Phase 17** runs final local acceptance and one production release to
   Kubernetes. No intermediate Kubernetes deployments.
 
-See the [Phase 16A checkpoint and Phase 16B handoff](phase-16.md) for the
+See the [Phase 16A checkpoint and Phase 16B handoff](16-Application-Hardening.md) for the
 verified issue dispositions and documentation work reserved for the next
 package.
 
@@ -488,7 +488,7 @@ With the [operator launchers](#operator-launchers) in passive mode, open
 gateways or membership to compare address and prefix timestamps. Select a
 node or use Table, then expand Technical details for a recorded run.
 Use Network sorted by scope to compare candidates. Leave Discovery idle.
-See [Phase 06 acceptance](phase-06.md) for limits and synthetic coverage.
+See [Phase 06 acceptance](06-Passive-Network-Evidence.md) for limits and synthetic coverage.
 
 For launcher edits run `shellcheck run_backend.sh run_frontend.sh` with
 ShellCheck 0.9.0 and the [validation suite](#validation) during development.

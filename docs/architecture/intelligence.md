@@ -130,7 +130,7 @@ prioritization or eliminate all injection risks. Review the original evidence.
 Timeouts, invalid output and transport errors retain the deterministic
 assessment and expose only a coarse failure category. A subsequent question
 can retry. See [configuration](../configuration.md#assistant),
-[deployment](../helm.md#assistant) and [Phase 14](../phase-14.md).
+[deployment](../helm.md#assistant) and [Phase 14](../14-Infrastructure-Intelligence-and-Reconciliation.md).
 
 ## Provider configuration
 
