@@ -209,9 +209,6 @@ export function Table({
     const element = frame.current!
     const table = element.querySelector('table')!
     const filters = element.closest('.ops')?.querySelector('form.bar')
-    let frameWidth = 0
-    let tableWidth = 0
-    let filterHeight = 0
     let scheduled = false
     const measure = () => {
       scheduled = false
@@ -239,25 +236,16 @@ export function Table({
       scheduled = true
       requestAnimationFrame(measure)
     }
-    const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        if (entry.target === element && entry.contentRect.width !== frameWidth) {
-          frameWidth = entry.contentRect.width
-          schedule()
-        } else if (entry.target === table && entry.contentRect.width !== tableWidth) {
-          tableWidth = entry.contentRect.width
-          schedule()
-        } else if (entry.target === filters && filters && entry.contentRect.height !== filterHeight) {
-          filterHeight = entry.contentRect.height
-          schedule()
-        }
-      }
-    })
+    const observer = new ResizeObserver(schedule)
     observer.observe(element)
     observer.observe(table)
     if (filters) observer.observe(filters)
     const mutationObserver = new MutationObserver(schedule)
-    mutationObserver.observe(table, { childList: true, subtree: true, characterData: true })
+    mutationObserver.observe(table, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    })
     const fonts = document.fonts
     fonts.addEventListener('loadingdone', schedule)
     schedule()
