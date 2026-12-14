@@ -219,7 +219,12 @@ export function Table({
       // mode. Otherwise a scroll container can shrink the table and report a
       // false fit, causing ResizeObserver to oscillate between both modes.
       const wasWide = element.classList.contains('wide')
-      if (wasWide) element.classList.remove('wide')
+      if (wasWide) {
+        element.classList.remove('wide')
+        // Force style and layout to reflect the unconstrained state before
+        // reading scrollWidth; otherwise it can still describe the old mode.
+        table.getBoundingClientRect()
+      }
       const wide = table.scrollWidth > element.clientWidth
       if (wasWide) element.classList.add('wide')
       element.classList.toggle('wide', wide)
