@@ -42,7 +42,7 @@ mutually exclusive classifier in `scripts/docs/coverage.py`.
 
 | Item | Total identified | Documented/accounted | Excluded | Remaining |
 | --- | ---: | ---: | ---: | ---: |
-| Python functions, methods and classes | 976 | 10 new docstrings | 0 | 966 require semantic review |
+| Python functions, methods and classes | 976 | 106 have a docstring structurally; 13 were newly documented in this pass | 0 | 963 require semantic review |
 | React components and hooks | Not measured | 0 | 0 | Not measured |
 | TypeScript/JavaScript functions and callbacks | Not measured | 0 | 0 | Not measured |
 | Shell functions and entry points | Not measured | 0 | 0 | Not measured |
@@ -51,8 +51,10 @@ mutually exclusive classifier in `scripts/docs/coverage.py`.
 | Configuration files | 14 baseline | 0 | 0 | Consumer/default review pending |
 | Markdown files | 42 final | 19 scoped reviews | 0 | 23 require review |
 
-The 10 added Python docstrings are in `display_names.py` and `reconcile.py`.
-Architecture prose is not counted as source-symbol documentation. The Markdown
+Ten application docstrings were added in `display_names.py` and
+`reconcile.py`; three coverage-tool functions also have docstrings. The other
+93 docstrings predate this pass and were not all quality-reviewed. Architecture
+prose is not counted as source-symbol documentation. The Markdown
 review count describes files marked partial/reviewed within the working scope;
 it is not a claim that every section of those files satisfies all requirements.
 
