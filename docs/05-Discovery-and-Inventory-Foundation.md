@@ -1,4 +1,4 @@
-# Phase 05 — Discovery and inventory foundation
+# Phase 05 — Discovery and Inventory Foundation
 
 Phase 05 established the provider registry, asynchronous discovery lifecycle,
 identity reconciliation, persistence, REST API and first operations dashboard.

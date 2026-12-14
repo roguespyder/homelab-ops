@@ -1,4 +1,4 @@
-# Phase 06 — Passive network evidence
+# Phase 06 — Passive Network Evidence
 
 Manual Linux snapshots feed durable observations and reconciliation.
 Overview, Network and Topology present scoped candidates separately

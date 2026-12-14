@@ -86,4 +86,4 @@ Network/topology rows are derived from retained observations and cached by
 repository revision. They preserve interface scope, source and timestamps.
 Rebuilding the cache is safe but may read all retained history. A cache result
 is not evidence of present reachability. See
-[discovery](discovery.md) and [Phase 06](../phase-06.md).
+[discovery](discovery.md) and [Phase 06](../06-Passive-Network-Evidence.md).

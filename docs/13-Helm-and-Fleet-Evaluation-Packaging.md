@@ -1,4 +1,4 @@
-# Phase 13 — Helm and Fleet evaluation packaging
+# Phase 13 — Helm and Fleet Evaluation Packaging
 
 > Reconstructed from merged PR #123, issue #122, and the recorded Phase 13C
 > handoff in issue #128.

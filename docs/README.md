@@ -4,7 +4,7 @@ Use this index to find the operational guide for the task at hand.
 
 | I need to… | Start here |
 | --- | --- |
-| Understand the product and try a local evaluation | [Root README](../README.md), [installation](installation.md), [simulated walkthrough](phase-05.md) |
+| Understand the product and try a local evaluation | [Root README](../README.md), [installation](installation.md), [simulated walkthrough](05-Discovery-and-Inventory-Foundation.md) |
 | Start, stop or routinely operate the application | [Operator guide](operator-guide.md) |
 | Investigate a symptom or recover safely | [Troubleshooting](troubleshooting.md) |
 | Understand which page calls which API and service | [Application flows](architecture/application-flows.md) |
@@ -42,21 +42,20 @@ Use this index to find the operational guide for the task at hand.
 Phase records describe implementation history, not a runtime sequence. Phase
 17 is reserved for release evidence; no Phase 18 is defined.
 
-- [Phase 01 — Initial application foundation](phase-01.md)
-- [Phase 02 — Dashboard and live API status](phase-02.md)
-- [Phase 03 — Reusable dashboard components](phase-03.md)
-- [Phase 04 — Architecture and development foundation](phase-04.md)
-- [Phase 05 — Discovery and inventory foundation](phase-05.md)
-- [Phase 06 — Passive local network evidence](phase-06.md)
-- [Phase 07 — Kubernetes inventory and dashboard](phase-07.md)
-- [Phase 08 — Telemetry and observability](phase-08.md)
-- [Phase 08R — Telemetry correlation corrections](phase-08R.md)
-- [Phase 09 — Application inventory and health](phase-09.md)
-- [Phase 10 — Read-only network management evidence](phase-10.md)
-- [Phase 11 — Container packaging](phase-11.md)
-- [Phase 12 — CI, supply chain and image release controls](phase-12.md)
-- [Phase 13 — Helm and Fleet evaluation packaging](phase-13.md)
-- [Phase 14 — Infrastructure intelligence and reconciliation](phase-14.md)
-- [Phase 15 — Conversational AI and integration management](phase-15.md)
-- [Phase 16 — Application completion and supportability](phase-16.md)
+- [Phase 01 — Initialization](01-Initialization.md): initial project and application foundation.
+- [Phase 02 — Dashboard and Live API Status](02-Dashboard-and-Live-API-Status.md): first dashboard and backend availability display.
+- [Phase 03 — Reusable Dashboard Components](03-Reusable-Dashboard-Components.md): shared interface components.
+- [Phase 04 — Architecture and Development Foundation](04-Architecture-and-Development-Foundation.md): modular architecture and repeatable setup.
+- [Phase 05 — Discovery and Inventory Foundation](05-Discovery-and-Inventory-Foundation.md): provider lifecycle, reconciliation, persistence and API.
+- [Phase 06 — Passive Network Evidence](06-Passive-Network-Evidence.md): passive local network snapshots and candidate presentation.
+- [Phase 07 — Kubernetes Inventory and Operations](07-Kubernetes-Inventory-and-Operations.md): Kubernetes inventory and operator dashboard acceptance.
+- [Phase 08 — Telemetry and Observability](08-Telemetry-and-Observability.md): bounded telemetry, dashboards, operator guide and 08R remediation history.
+- [Phase 09 — Application and Service Discovery](09-Application-and-Service-Discovery.md): application health and service inventory.
+- [Phase 10 — Network Infrastructure Evidence](10-Network-Infrastructure-Evidence.md): read-only management observations and evidence.
+- [Phase 11 — Container Packaging](11-Container-Packaging.md): non-root container and Compose packaging.
+- [Phase 12 — CI and Supply Chain Controls](12-CI-and-Supply-Chain-Controls.md): image validation, private publishing and provenance checks.
+- [Phase 13 — Helm and Fleet Evaluation Packaging](13-Helm-and-Fleet-Evaluation-Packaging.md): single-writer Helm and Fleet evaluation examples.
+- [Phase 14 — Infrastructure Intelligence and Reconciliation](14-Infrastructure-Intelligence-and-Reconciliation.md): read-only intelligence and evidence reconciliation.
+- [Phase 15 — Conversational AI and Integration Management](15-Conversational-AI-and-Integration-Management.md): persistent assistant conversations and integration workflows.
+- [Phase 16 — Application Hardening](16-Application-Hardening.md): verified corrections and documentation housekeeping; comprehensive source documentation and the proposed automated documentation engine are deferred.
 - Phase 17 — final release documentation is created only after release evidence exists.

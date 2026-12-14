@@ -1,4 +1,4 @@
-# Phase 15 — Conversational AI and integration management
+# Phase 15 — Conversational AI and Integration Management
 
 > Reconstructed from issue #137 and merged PR #141. Implementation is
 > historical; remaining live acceptance is still open.

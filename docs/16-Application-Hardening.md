@@ -1,8 +1,9 @@
-# Phase 16 — Application completion and production hardening
+# Phase 16 — Application Hardening
 
 Phase 16 has two work packages. Phase 16A corrected verified application
-defects. Phase 16B improves repository-wide documentation and operational
-supportability. Neither package authorizes production deployment.
+defects. Phase 16B records documentation and operational supportability work. This
+Phase 16B task is limited to phase-record housekeeping and is not a
+repository-wide source documentation review. Neither package authorizes production deployment.
 
 ## Phase 16A — Application hardening
 
@@ -51,6 +52,14 @@ endpoint or dedicated Integrations page is registered. Issue #138 includes
 broader Settings and Events completion requirements. Documentation does not
 satisfy those functional requirements, so #138 remains open unless the owner
 verifies its full acceptance separately.
+
+### Phase 16B housekeeping checkpoint
+
+This checkpoint renames and indexes the existing phase records, consolidates
+the Phase 08R remediation history into Phase 08 and reconciles the coverage
+inventory. Comprehensive source documentation and the proposed automated
+documentation engine are deferred. Neither is part of this housekeeping task
+or a prerequisite for proceeding with release readiness.
 
 ## Release boundary
 

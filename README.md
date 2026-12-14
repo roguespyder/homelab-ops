@@ -83,7 +83,7 @@ Open the local address printed by the frontend launcher. The default registry
 is empty. Use the deterministic synthetic provider for a safe walkthrough; it
 creates synthetic observations and does not verify live infrastructure. See
 [installation](docs/installation.md), [development](docs/development.md) and
-the [simulated walkthrough](docs/phase-05.md) for exact prerequisites and
+the [simulated walkthrough](docs/05-Discovery-and-Inventory-Foundation.md) for exact prerequisites and
 steps.
 
 ## Configuration and deployment
@@ -136,14 +136,17 @@ Use the [documentation index](docs/README.md) to find a guide by task, the
 [troubleshooting](docs/troubleshooting.md) for safe recovery steps. Product
 terms are defined in the [glossary](docs/glossary.md).
 
-Historical implementation records: [01](docs/phase-01.md) ·
-[02](docs/phase-02.md) · [03](docs/phase-03.md) · [04](docs/phase-04.md) ·
-[05](docs/phase-05.md) · [06](docs/phase-06.md) · [07](docs/phase-07.md) ·
-[08](docs/phase-08.md) · [08R](docs/phase-08R.md) · [09](docs/phase-09.md) ·
-[10](docs/phase-10.md) · [11](docs/phase-11.md) · [12](docs/phase-12.md) ·
-[13](docs/phase-13.md) · [14](docs/phase-14.md) · [15](docs/phase-15.md) ·
-[16](docs/phase-16.md). Phase 17 documentation is reserved for actual release
-evidence; no Phase 18 is planned.
+Historical implementation records: [01](docs/01-Initialization.md) ·
+[02](docs/02-Dashboard-and-Live-API-Status.md) · [03](docs/03-Reusable-Dashboard-Components.md) ·
+[04](docs/04-Architecture-and-Development-Foundation.md) · [05](docs/05-Discovery-and-Inventory-Foundation.md) ·
+[06](docs/06-Passive-Network-Evidence.md) · [07](docs/07-Kubernetes-Inventory-and-Operations.md) ·
+[08](docs/08-Telemetry-and-Observability.md) · [09](docs/09-Application-and-Service-Discovery.md) ·
+[10](docs/10-Network-Infrastructure-Evidence.md) · [11](docs/11-Container-Packaging.md) ·
+[12](docs/12-CI-and-Supply-Chain-Controls.md) · [13](docs/13-Helm-and-Fleet-Evaluation-Packaging.md) ·
+[14](docs/14-Infrastructure-Intelligence-and-Reconciliation.md) ·
+[15](docs/15-Conversational-AI-and-Integration-Management.md) ·
+[16](docs/16-Application-Hardening.md). Phase 17 documentation is reserved for actual release
+evidence.
 
 ## Current limitations
 

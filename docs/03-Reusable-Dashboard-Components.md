@@ -1,4 +1,4 @@
-# Phase 03 — Reusable dashboard components
+# Phase 03 — Reusable Dashboard Components
 
 > Reconstructed historical record based on Git history and current source.
 

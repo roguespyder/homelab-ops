@@ -1,9 +1,9 @@
-# Application and service discovery
+# Phase 09 — Application and Service Discovery
 
 ## Delivery ledger
 
 Phase 08R closed after #105 merged at `09e9099` with identical trees
-and both push workflows green. [Live revalidation](phase-08R.md)
+and both push workflows green. [Live revalidation](08-Telemetry-and-Observability.md)
 remains outstanding. 09A–B is tracked in #106 on phase09-ab.
 Next are product adapters, inventory views and acceptance.
 

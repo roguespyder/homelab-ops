@@ -1,4 +1,4 @@
-# Phase 01 — Initial application foundation
+# Phase 01 — Initialization
 
 > Reconstructed historical record based on Git history and source snapshots.
 > The original repository history begins on 2026-12-10; this document does
@@ -29,10 +29,10 @@ behavior.
 The available commit messages and current history establish implementation
 milestones, but the initial phase acceptance criteria, original test totals
 and live integration results are not present in this reconstruction. No such
-results are inferred. See [Phase 05](phase-05.md) for the first detailed
+results are inferred. See [Phase 05](05-Discovery-and-Inventory-Foundation.md) for the first detailed
 verified discovery lifecycle record.
 
 ## Related records
 
-[Phase 02](phase-02.md), [Phase 03](phase-03.md),
-[Phase 04](phase-04.md), [architecture](architecture/README.md).
+[Phase 02](02-Dashboard-and-Live-API-Status.md), [Phase 03](03-Reusable-Dashboard-Components.md),
+[Phase 04](04-Architecture-and-Development-Foundation.md), [architecture](architecture/README.md).

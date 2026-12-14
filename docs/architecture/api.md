@@ -69,7 +69,7 @@ or lost response, inspect run/action history before requesting again. See
 
 Endpoint checks are explicit, manually requested bounded reads configured by
 trusted operators. They do not run during passive discovery or page refresh.
-See [Phase 09](../phase-09.md) and the
+See [Phase 09](../09-Application-and-Service-Discovery.md) and the
 [configuration guide](../configuration.md).
 
 ## Logical topology
@@ -77,7 +77,7 @@ See [Phase 09](../phase-09.md) and the
 The network API exposes a read-only projection of scoped interface, route,
 neighbor and membership evidence. Returned relationships include supporting
 observations and are not proof of an active path or current reachability. See
-[Phase 06](../phase-06.md) and
+[Phase 06](../06-Passive-Network-Evidence.md) and
 [application flows](application-flows.md).
 
 ## Integration management
@@ -85,7 +85,7 @@ observations and are not proof of an active path or current reachability. See
 Settings displays the currently supported integration summary and offers
 bounded checks. A dedicated `/integrations` page is a placeholder. Deployment
 configuration remains authoritative for credentials, endpoint and scope.
-See [Phase 15](../phase-15.md) and
+See [Phase 15](../15-Conversational-AI-and-Integration-Management.md) and
 [application flows](application-flows.md).
 
 ## Intelligence API

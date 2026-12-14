@@ -48,8 +48,8 @@ OPS_TELEMETRY_FILE=/config/sources.json
 ```
 
 Omit unused variables. Follow [Kubernetes access](kubernetes-access.md),
-[telemetry](phase-08.md), [application](phase-09.md) and
-[network](phase-10.md) guidance. Use container paths inside configuration.
+[telemetry](08-Telemetry-and-Observability.md), [application](09-Application-and-Service-Discovery.md) and
+[network](10-Network-Infrastructure-Evidence.md) guidance. Use container paths inside configuration.
 The following overlay disables demo and permits outbound traffic.
 Use only after independently authorizing each destination.
 

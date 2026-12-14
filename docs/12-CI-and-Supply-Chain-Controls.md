@@ -1,4 +1,4 @@
-# Phase 12 — CI, supply chain and image release controls
+# Phase 12 — CI and Supply Chain Controls
 
 > Reconstructed from merged PRs #119 and #121, issues #117 and #120, and
 > commits `a2ff019` and `22f04da`.

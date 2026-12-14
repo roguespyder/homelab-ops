@@ -10,7 +10,7 @@
   grouped findings and clearer monitoring coverage states.
 
 - Read-only Assistant with dated findings, evidence citations and optional
-  Ollama or OpenAI prioritization. See [Phase 14](docs/phase-14.md).
+  Ollama or OpenAI prioritization. See [Phase 14](docs/14-Infrastructure-Intelligence-and-Reconciliation.md).
 - Scoped exporter and Blackbox correlation, application inventory,
   manual management observations and grouped network evidence.
 - Local single-writer Compose packaging and private image validation.
@@ -26,7 +26,7 @@
 
 - SQLite adds a display name table on first use. Existing inventory remains
   in place. See [compatibility](docs/architecture/persistence.md#operator-inventory).
-- Keep Phases 14–16 local. The [release sequence](docs/phase-14.md#deployment-sequence)
+- Keep Phases 14–16 local. The [release sequence](docs/14-Infrastructure-Intelligence-and-Reconciliation.md#deployment-sequence)
   is reserved for Phase 17.
 - Back up the stopped SQLite data directory before switching images.
   See [local evaluation](docs/containers.md) and [release policy](docs/releases.md).
