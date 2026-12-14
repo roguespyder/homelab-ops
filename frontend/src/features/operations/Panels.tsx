@@ -240,7 +240,7 @@ export function Table({
     observer.observe(element)
     observer.observe(table)
     if (filters) observer.observe(filters)
-    const mutationObserver = new MutationObserver(schedule)
+    const mutationObserver = new MutationObserver(measure)
     mutationObserver.observe(table, {
       childList: true,
       subtree: true,
