@@ -39,6 +39,8 @@ def selected_cluster(args):
     (cluster,) = doc["clusters"]
     (user,) = doc["users"]
     require(context["name"] == args.context)
+    selected_namespace = context["context"].get("namespace")
+    require(selected_namespace is None or selected_namespace == args.namespace)
     require(context["context"]["cluster"] == cluster["name"])
     require(context["context"]["user"] == user["name"])
     auth = user["user"]

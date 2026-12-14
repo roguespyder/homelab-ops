@@ -73,6 +73,11 @@ def test_render(tmp_path, prefix, namespace):
 
 @pytest.fixture
 def fixture(tmp_path, monkeypatch):
+    # /tmp has a workstation .git marker, so use an isolated /var/tmp root for
+    # the bootstrap's intentional refusal to write beneath Git checkouts.
+    from tempfile import mkdtemp
+
+    tmp_path = Path(mkdtemp(prefix="rs-kube-bootstrap-", dir="/var/tmp"))
     cert = subprocess.check_output(
         [
             "openssl",
@@ -140,11 +145,16 @@ def fixture(tmp_path, monkeypatch):
                 "json",
             ]
             result = {"status": status}
-        return SimpleNamespace(stdout=json.dumps(result))
+        return SimpleNamespace(stdout=json.dumps(result).encode())
 
     monkeypatch.setattr(subprocess, "run", run)
+    from contextlib import nullcontext
+
+    from app.discovery.providers import kube_auth
+
+    monkeypatch.setattr(kube_auth, "session", lambda _config: nullcontext())
     return SimpleNamespace(
-        args=args, out=out, status=status, auth=auth, cluster=cluster, calls=calls
+        args=args, out=out, status=status, auth=auth, cluster=cluster, calls=calls, doc=doc
     )
 
 
@@ -175,6 +185,29 @@ def test_generate_renew(fixture, capsys):
     assert config.stat().st_ino != inode
     assert json.loads(config.read_bytes())["users"][0]["user"] == {"token": "new-secret"}
     assert "secret" not in str(capsys.readouterr())
+
+
+@pytest.mark.parametrize("namespace", [None, "test"])
+def test_selected_context_namespace_optional(fixture, namespace):
+    context = fixture.doc["contexts"][0]["context"]
+    if namespace is not None:
+        context["namespace"] = namespace
+    assert bootstrap.main(fixture.args) == 0
+
+
+def test_selected_context_namespace_mismatch_fails_safely(fixture):
+    fixture.doc["contexts"][0]["context"]["namespace"] = "other"
+    assert bootstrap.main(fixture.args) == 1
+    assert not fixture.out.exists()
+
+
+def test_selected_context_namespace_must_match_renewal_scope(fixture):
+    assert bootstrap.main(fixture.args) == 0
+    fixture.doc["contexts"][0]["context"]["namespace"] = "other"
+    target = fixture.out / "kubeconfig"
+    previous = target.read_bytes()
+    assert bootstrap.main([*fixture.args, "--renew"]) == 1
+    assert target.read_bytes() == previous
 
 
 @pytest.mark.parametrize(

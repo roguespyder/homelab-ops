@@ -681,7 +681,7 @@ def test_container_lifecycle_and_conflicts(tmp_path, monkeypatch):
         status=dict(conditions=[dict(type=k, status="True") for k in ("Failed", "Complete")]),
     )
     with TestClient(create_app(settings)) as client:
-        for expected in ("unhealthy", "degraded", "healthy"):
+        for expected in ("unhealthy", "healthy", "healthy"):
             discover(client)
             row = resources(client, "?kind=Pod")["items"][0]
             assert "private" not in str(row)

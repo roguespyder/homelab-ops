@@ -93,15 +93,41 @@ free = "node_filesystem_free_bytes" + pseudo
 avail = "node_filesystem_avail_bytes" + pseudo
 files = "node_filesystem_files" + pseudo
 unused = "node_filesystem_files_free" + pseudo
+raw_size = "node_filesystem_size_bytes"
+raw_free = "node_filesystem_free_bytes"
+raw_avail = "node_filesystem_avail_bytes"
+raw_files = "node_filesystem_files"
+raw_unused = "node_filesystem_files_free"
 register(
     "filesystems",
     {
-        "filesystem": (f"100 * (1 - {avail} / {size})", "%"),
-        "fs_total": (size, "bytes"),
-        "fs_available": (avail, "bytes"),
-        "fs_used": (f"{size} - {free}", "bytes"),
-        "inode_used": (f"{files} - {unused}", "count"),
-        "inode_usage": (f"100 * (1 - {unused} / {files})", "%"),
+        # Return no ratio when capacity or free-space evidence is invalid.
+        "filesystem": (
+            f"(100 * (1 - {avail} / {size})) and ({size} > 0) "
+            f"and ({raw_avail} >= 0) and ({raw_avail} <= {raw_size})",
+            "%",
+        ),
+        "fs_total": (f"({size}) and ({raw_size} > 0)", "bytes"),
+        "fs_available": (
+            f"({avail}) and ({raw_size} > 0) and ({raw_avail} >= 0) "
+            f"and ({raw_avail} <= {raw_size})",
+            "bytes",
+        ),
+        "fs_used": (
+            f"({size} - {free}) and ({raw_size} > 0) and ({raw_free} >= 0) "
+            f"and ({raw_free} <= {raw_size})",
+            "bytes",
+        ),
+        "inode_used": (
+            f"({files} - {unused}) and ({raw_files} > 0) "
+            f"and ({raw_unused} >= 0) and ({raw_unused} <= {raw_files})",
+            "count",
+        ),
+        "inode_usage": (
+            f"(100 * (1 - {unused} / {files})) and ({files} > 0) "
+            f"and ({raw_unused} >= 0) and ({raw_unused} <= {raw_files})",
+            "%",
+        ),
     },
     ("device", "fstype", "mountpoint"),
 )

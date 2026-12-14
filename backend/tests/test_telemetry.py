@@ -55,6 +55,41 @@ async def test_read(clients, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_supported_short_history_windows(clients, monkeypatch):
+    calls = []
+
+    async def query(expr, end, duration):
+        calls.append((end, duration))
+        return [], False
+
+    monkeypatch.setattr(clients["a"], "query", query)
+    from app.telemetry.metrics import Match, measure
+
+    for duration in (900, 3600, 21600, 86400, 604800):
+        await measure(clients["a"], "scrape", duration, lambda _: Match(), end=900000)
+    assert [duration for _, duration in calls] == [900, 3600, 21600, 86400, 604800]
+
+
+@pytest.mark.asyncio
+async def test_short_historical_window_preserves_measured_zero(clients, monkeypatch):
+    from app.telemetry.metrics import Match, measure
+
+    async def query(expr, end, duration):
+        assert duration == 900
+        return [
+            {
+                "metric": {"instance": "fixture"},
+                "values": [[end - 900, "0"], [end, "1"]],
+            }
+        ], False
+
+    monkeypatch.setattr(clients["a"], "query", query)
+    rows, partial = await measure(clients["a"], "scrape", 900, lambda _: Match(), end=900000)
+    assert [point.value for point in rows[0].points] == [0, 1]
+    assert not partial
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["timeout", "redirect", "size", "invalid", "cancel"])
 async def test_failure(clients, monkeypatch, mode):
     async def handle(self, request):
@@ -139,6 +174,23 @@ def test_samples():
     assert sample(None, 500).state == "missing"
     for v in ("NaN", "Inf", "-Inf", "bad"):
         assert sample([500, v], 500).state == "invalid"
+
+
+def test_filesystem_measurements_require_consistent_components():
+    from app.telemetry.catalog import expression
+
+    filesystem = expression("filesystem")
+    used = expression("fs_used")
+    total = expression("fs_total")
+    available = expression("fs_available")
+    inodes = expression("inode_usage")
+    assert "node_filesystem_size_bytes" in filesystem
+    assert "node_filesystem_avail_bytes" in filesystem
+    assert "> 0" in filesystem and "<= node_filesystem_size_bytes" in filesystem
+    assert ">= 0" in used and "<= node_filesystem_size_bytes" in used
+    assert "> 0" in total and "> 0" in available
+    assert "<= node_filesystem_size_bytes" in available
+    assert "node_filesystem_files" in inodes and "> 0" in inodes
 
 
 @pytest.mark.asyncio
