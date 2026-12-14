@@ -222,7 +222,7 @@ export function Table({
         // reading scrollWidth; otherwise it can still describe the old mode.
         table.getBoundingClientRect()
       }
-      const wide = table.scrollWidth > element.clientWidth
+      const wide = table.getBoundingClientRect().width > element.clientWidth
       if (wasWide) element.classList.add('wide')
       element.classList.toggle('wide', wide)
       element.classList.toggle('fits', !wide && element.clientWidth > 0)
