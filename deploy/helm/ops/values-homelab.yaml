@@ -1,0 +1,34 @@
+# Private evaluation overlay. Host, Ollama endpoint, egress address, TLS CA,
+# and image digests are supplied by the operator at deployment time.
+demo: false
+imagePullSecrets:
+  - name: ops-registry
+credentialsSecret: ops-access
+discovery:
+  enabled: true
+  createRBAC: true
+  instance: homelab
+  displayName: Homelab
+storage:
+  existingClaim: ops-inventory-data
+  size: 5Gi
+  storageClass: local-path
+ingress:
+  enabled: true
+  className: traefik
+  host: ""
+  tlsSecret: ops-roguespyder-tls
+networkPolicy:
+  enabled: true
+  dnsNamespace: kube-system
+  dnsPodLabels:
+    k8s-app: kube-dns
+  frontendFrom: []
+  backendEgress: []
+intelligence:
+  enabled: true
+  provider: ollama
+  model: qwen3.5:4b
+  ollamaBaseUrl: ""
+  ollamaAllowedOrigins: []
+  allowOpenAI: false

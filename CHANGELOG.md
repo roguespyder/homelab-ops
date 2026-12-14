@@ -4,6 +4,8 @@
 
 ### Added
 
+- Reusable private homelab Helm overlay and guarded deployment entry point for
+  the existing persistent release, Traefik TLS, read-only discovery and Ollama.
 - Infrastructure-first Assets with searchable passive evidence, local Linux
   installation discovery and persistent operator display names.
 - Compact address previews, node resource trees, persistent panel controls,
@@ -17,6 +19,8 @@
 
 ### Security
 
+- Homelab deployment preflights K3s Secret encryption and release scan reports;
+  HTTPS uses a separately issued certificate and preserves existing policies.
 - Inference defaults off. The backend sends a classified topic and selected
   evidence fields only. Demo mode keeps assessment local.
 - Separate packaged operator and backend credentials. Private release
