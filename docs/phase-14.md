@@ -12,8 +12,8 @@ dependencies.
   deterministic assessment, provenance, freshness and coverage gaps. Indexed
   asset history reads and compact process-local telemetry samples reuse
   existing repositories and services.
-- [Authenticated API](architecture/api.md#intelligence) and
-  [Assistant](architecture/frontend.md#assistant) with four starter questions,
+- [Authenticated API](architecture/api.md#intelligence-api) and
+  [Assistant](architecture/frontend.md#assistant-route) with four starter questions,
   severity, uncertainty, recommendations, citations and fallback explanations.
 - [Optional Ollama and OpenAI](configuration.md#assistant) with scoped data
   projection, strict response validation and bounded requests. Default mode
@@ -284,7 +284,7 @@ Record actual deployment, rollback and provider results separately.
 ## Deferred work
 
 Inference only selects a supported priority from a classified topic.
-[Richer interpretation, historical correlation and cross-resource diagnosis](architecture/intelligence.md#future-work)
+[Richer interpretation, historical correlation and cross-resource diagnosis](architecture/intelligence.md#future-work-boundary)
 remain future objectives, alongside conversation storage, logs, topology
 reasoning and additional metrics. The [repository-wide documentation sprint](development.md#planned-sprint-for-architecture-and-source-documentation)
 is separate from this Phase 14 source review.

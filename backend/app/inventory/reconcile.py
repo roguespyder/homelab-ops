@@ -1,3 +1,11 @@
+"""Conservatively match provider observations to durable asset identities.
+
+The discovery service calls ``reconcile`` inside its persistence transaction.
+Strong scoped identifiers can update one asset; IPs and hostnames alone remain
+weak evidence. Conflicts are retained as unlinked observations so callers can
+report partial results without discarding provenance.
+"""
+
 import json
 from dataclasses import dataclass
 from enum import StrEnum
@@ -9,6 +17,8 @@ from app.persistence.contracts import Repositories, Store
 
 
 class Conflict(StrEnum):
+    """Why an observation could not safely update a verified asset."""
+
     UNRESOLVED = "previously_unresolved"
     WEAK = "insufficient_evidence"
     AMBIGUOUS = "multiple_candidates"
@@ -20,12 +30,15 @@ class Conflict(StrEnum):
 
 @dataclass(frozen=True)
 class Resolution:
+    """Reconciliation outcome: linked asset, conflict, or identical replay."""
+
     asset_id: UUID | None = None
     conflict: Conflict | None = None
     repeated: bool = False
 
 
 def _normalize(obs: AssetObservation) -> list[AssetIdentifier]:
+    """Scope provider IDs to their source and normalize valid system UUIDs."""
     result = []
     for raw in obs.identifiers:
         item = raw.model_copy()
@@ -42,6 +55,7 @@ def _normalize(obs: AssetObservation) -> list[AssetIdentifier]:
 
 
 def _strong(item: AssetIdentifier) -> bool:
+    """Return whether an identifier type may establish durable identity."""
     match item.identifier_type:
         case IdentifierType.SYSTEM_UUID:
             try:
@@ -59,6 +73,13 @@ def _strong(item: AssetIdentifier) -> bool:
 def _resolve(
     repo: Repositories, obs: AssetObservation, ids: list[AssetIdentifier]
 ) -> Asset | Conflict:
+    """Find one compatible asset or return the precise reason matching failed.
+
+    No strong identifiers returns ``WEAK``. Multiple strong matches are
+    ``AMBIGUOUS``; a provider-supplied asset claim must match the unique
+    repository match. Type changes and contradictory values under the same
+    identifier type/scope are rejected instead of rewriting identity.
+    """
     strong = [i for i in ids if _strong(i)]
     if not strong:
         return Conflict.WEAK
@@ -81,6 +102,7 @@ def _resolve(
 
 
 def _project(repo: Repositories, asset: Asset, obs: AssetObservation) -> None:
+    """Rebuild descriptive fields from history so arrival order cannot erase facts."""
     # Recompute per-field winners so missing values and arrival order cannot erase evidence.
     history = [obs]
     while True:
@@ -105,6 +127,17 @@ def _project(repo: Repositories, asset: Asset, obs: AssetObservation) -> None:
 
 
 def reconcile(repo: Repositories, observation: AssetObservation) -> Resolution:
+    """Persist one observation and conservatively associate it with an asset.
+
+    The caller owns the transaction. A new conflict is appended with
+    ``asset_id=None`` and returned in ``Resolution.conflict``. An identical
+    observation replay returns the prior asset (or ``UNRESOLVED`` for a prior
+    unresolved observation) without appending a duplicate. Reusing an
+    observation ID for different evidence returns ``REPLAY`` and writes
+    nothing. A new accepted observation updates the asset and appends linked
+    evidence. Repository exceptions propagate so the enclosing transaction
+    can roll back.
+    """
     obs = AssetObservation.model_validate(observation.model_dump(warnings="error"))
     previous = repo.observation(obs.id)
     if previous:
@@ -132,5 +165,6 @@ def reconcile(repo: Repositories, observation: AssetObservation) -> Resolution:
 
 
 async def ingest(store: Store, observation: AssetObservation) -> Resolution:
+    """Copy caller input and reconcile it in one store-owned transaction."""
     snapshot = observation.model_copy(deep=True)
     return await store.transact(lambda repo: reconcile(repo, snapshot))

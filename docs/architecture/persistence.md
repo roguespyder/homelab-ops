@@ -1,122 +1,89 @@
-# Inventory persistence
+# Persistence architecture
 
-Pass Settings.database_path (OPS_DATABASE_PATH, a writable local file in
-a private existing directory) to SQLiteStore. Omit it for isolated,
-ephemeral SQLite. Both modes enforce the same constraints with no server
-or additional dependency. Use local storage with SQLite JSON support.
-Protect files and backups as sensitive inventory.
+SQLite stores inventory, immutable observations, discovery results and
+Assistant conversation/action records. A file-backed database survives process
+restart; an omitted path uses ephemeral in-memory storage. The application
+uses one connection worker and one backend writer process. Do not run multiple
+backend replicas against the same SQLite file.
 
-Await Store.transact with a synchronous callback using [Repositories](../../backend/app/persistence/contracts.py).
-Keep all dependent reads and writes in that callback. Never retain a session,
-perform external I/O or await inside it. Inventory saves replace one UUID
-and its exact type/value/scope index. Different assets can share evidence.
-History appends immutable observations (optional asset foreign key) and
-provider results under unique UUIDs. Validated JSON preserves domain values.
-UTC sort keys order history newest first with UUID ties. Repository asset pages use
-UUID order and literal name substrings, limit 1–100. The dashboard uses the
-[operator catalog](#operator-inventory) instead.
+## Transaction contract
 
-One worker owns each connection. BEGIN IMMEDIATE serializes even reads
-across stores to protect read-modify-write operations. Contention beyond
-SQLite's default busy timeout fails. Exceptions roll back the callback.
-Cancelling an await cannot abort work already executing. Await close to
-drain and release the worker. First transaction initializes schema version
-1 via user_version. Unsupported versions and invalid records fail closed.
-Back up before future explicit migrations.
+Call `Store.transact()` with a synchronous callback. The repository object is
+valid only during that callback. Keep all dependent reads and writes together;
+do not retain the repository, perform external I/O or await from the callback.
+The store uses `BEGIN IMMEDIATE`, so read-modify-write operations are serialized.
+Callback exceptions roll back. A cancelled await cannot stop work already
+executing on the worker; closing the store drains it. Lock contention beyond
+SQLite's configured busy timeout raises instead of silently dropping work.
 
-This favors consistency over throughput. Search scans JSON and history
-has no retention policy. A PostgreSQL adapter could implement the same
-callback contracts with serializable transactions and conflict retries.
+The first transaction initializes supported schema state. Unsupported schema
+versions and invalid persisted records fail closed. Take a protected backup
+before upgrades or recovery work. There is no automatic destructive migration
+or retention policy.
 
-## AI runtime configuration
+## Display-name update outcomes
 
-An additive v1 `ai_configuration` table stores at most one validated
-provider selection with enablement, model and approved Ollama origin.
-A transaction replaces or deletes the whole record. The application
-publishes a new provider snapshot after commit. Credentials, deployment
-policy and connectivity results remain outside this record. Runtime
-settings survive restart when using a file database. Demo never loads or
-writes this record. See [configuration precedence and reset](../configuration.md#assistant).
+`backend/app/inventory/display_names.py:save_display_name()` is called by both
+the Operations API (`operations.rename`) and confirmed Assistant action
+(`ActionService.rename`). The caller owns the active transaction. It reads the
+current cached catalog entry and then:
 
-## Simulation isolation
+| Return | Exact meaning | API/action behavior |
+| --- | --- | --- |
+| `None` | Requested asset ID is not in the current catalog | Operations route maps it to HTTP 409; Assistant fails the proposal. |
+| `False` | Entry is not editable, or supplied revision differs from current revision | Same conflict behavior. Refresh/re-propose; do not retry stale input. |
+| `DisplayName` | Alias (including `None` to clear) was issued to the repository using the current revision | Response contains accepted alias and next revision (`current + 1`). |
 
-OPS_DEMO_ENABLED selects in-memory storage unless OPS_DEMO_DATABASE_PATH
-is explicitly supplied. OPS_DATABASE_PATH remains reserved for normal
-inventory. The factory refuses matching paths. Demo storage exclusively
-creates a private file or opens an existing marked database. The SQLite
-application_id is 0x5253444D for simulation and zero for normal inventory.
-The transaction checks this before schema initialization or repository use.
-A marker guards against mistakes, not hostile filesystem access. Use a
-private existing directory without symlinks. Never repurpose an existing file.
+`DisplayName` validation rejects extra fields, non-printable/blank aliases,
+values longer than 80 characters and invalid revisions before writing. A valid
+alias is trimmed. `SQLiteRepositories.set_display_name()` stores the value and
+increments the revision. Reset keeps the revision counter so an older editor
+cannot overwrite a later value. Repository/database errors are not converted to
+these return values; the caller's transaction rolls back and the API's error
+handling applies. The API conflict message groups absence/ineligibility/stale
+revision into HTTP 409, while the helper preserves their distinct internal
+meanings.
 
-## Network evidence
+## Catalog and network projections
 
-Network and topology share a read-only projection of interface, route and
-neighbor rows. The first read after startup or writes rebuilds it inside
-one transaction. Connection change counts and SQLite data_version detect
-local and external writes. Discard results after writes including rollback.
-Offline hints load separately on restart. The original v1 history remains intact.
-One candidate represents a collector instance,
-interface scope and MAC, or a separate IP set when MAC is absent.
-Different links stay separate even on one host. Shared historical IPs
-within scope flag ambiguity indefinitely, including DHCP reuse. Only
-existing reconciled associations can establish verification. Cache state
-and timestamps describe evidence and never imply availability.
+The operator catalog combines verified assets with passive candidates for
+presentation. Candidate display IDs are deterministic projections, not stored
+asset UUIDs or reconciliation identifiers. The network projection derives
+scoped candidates from stored observations and caches by database revision.
+Neither a display row nor cached projection is evidence of current availability.
+Operator aliases live in a separate table and are not written into provider
+observations or reconciliation indexes.
 
-Cold reads and retained memory scale with history. Warm reads still filter
-and sort projected rows. Membership compares each unique address with
-prefixes in its own scope. The synthetic regression requires a single
-history traversal for 20 reads of 2,000 sightings. Historical prefixes
-can outlive reconfiguration. Directed broadcasts use scoped IPv4 prefixes
-shorter than /31 or explicit broadcast routes. Loopback, unspecified,
-multicast and broadcast evidence remains visible without device promotion.
-No physical link, end-to-end path or present reachability is established.
+## Assistant records
+
+Runtime provider selection stores only validated non-secret settings. Provider
+credentials, deployment policy and network access remain external. Conversations
+and action audit are separate from infrastructure history. Deleting a
+conversation does not delete observations. Approved/running actions are
+protected from unsafe duplicate execution; interrupted actions are surfaced
+for operator review.
+
+## Failure investigation
+
+Check the configured database path, ownership, mount mode, free space and
+backend logs without printing secrets or raw sensitive data. Preserve the
+original database before any repair. Verify recovery with an authenticated
+read and a safe application-level write/readback only when authorized. See
+[troubleshooting](../troubleshooting.md#persistence-problem) and
+[configuration](../configuration.md).
 
 ## Operator inventory
 
-[Catalog](../../backend/app/inventory/catalog.py) combines verified assets
-with remaining passive candidates. A deterministic UUID derived from the
-existing scoped device key routes to a candidate. It never becomes a stored
-asset UUID or a matching identifier. IP-only rows represent sightings and
-can span different occupants of the same address. A verified association
-uses the existing asset row. An ambiguous device stays separate.
+The catalog joins verified assets with a presentation-only projection of
+passive candidates. Search and paging happen over the normalized catalog view;
+projected candidate IDs are not durable asset IDs. Aliases use separate subject
+keys and do not change observation provenance or identity indexes. See
+[application flows](application-flows.md).
 
-The first transaction checks the simulation marker and schema version,
-then creates the optional display_names table if missing. This additive
-v1 upgrade needs no data rewrite. Older readers ignore it. Back up the
-stopped database before switching versions. Names use separate subject
-keys for asset UUIDs and scoped MAC candidates. BEGIN IMMEDIATE protects
-revision comparison and update together. Clearing a name preserves its
-revision. Conflicting links suppress their alias. Retired candidate names
-never transfer to another subject, even after verification.
+## Network evidence
 
-The cached catalog is per application and database revision. Cold reads
-scale with retained assets and passive history. Warm searches scan the
-normalized fields and sort matches before paging. No operator names are
-written to observations, the identity index or run history.
-
-The same additive v1 initialization creates a `conversations` table. It
-stores bounded serialized chat messages and lifecycle timestamps keyed by
-conversation UUID. It is separate from observation and discovery history;
-deleting a conversation never changes infrastructure records. Keep the
-database and backups private because conversation text can contain
-operator-provided sensitive information even after common credential
-patterns are redacted.
-
-
-An additive `conversation_actions` table stores sanitized proposals and
-execution audit. The existing schema version and previously persisted
-messages remain compatible. Old messages have optional dialogue and
-reference fields. The conversation message pair and its new proposals
-commit together. SQLite also serializes approval and rejection so the
-same proposal cannot start twice. Renaming a conversation updates its
-title and current history within one transaction. Independent accepted
-turns append to the most recently committed history.
-
-Each conversation keeps up to 80 terminal actions and up to ten pending
-proposals, plus any approved or running actions. Expiration is evaluated
-on access. Deleting a conversation cancels its proposals and leaves the
-bounded audit available by conversation ID. The service records discovered
-run IDs when available. On startup, interrupted approved or running actions
-are marked failed and require operator review. The single-writer design
-applies to execution and startup recovery as well as inventory.
+Network/topology rows are derived from retained observations and cached by
+repository revision. They preserve interface scope, source and timestamps.
+Rebuilding the cache is safe but may read all retained history. A cache result
+is not evidence of present reachability. See
+[discovery](discovery.md) and [Phase 06](../phase-06.md).

@@ -1,6 +1,6 @@
 # Infrastructure intelligence
 
-The [Assistant](frontend.md#assistant) provides deterministic assessments and
+The [Assistant](frontend.md#assistant-route) provides deterministic assessments and
 optional conversational inference over recorded observations. Infrastructure
 access stays read-only. Separately confirmed application actions can update
 asset display metadata or request configured read-only discovery. Provider
@@ -27,7 +27,7 @@ flowchart TD
   F --> R
 ```
 
-The [dashboard proxy](frontend.md#assistant) checks Host, browser origin and
+The [dashboard proxy](frontend.md#assistant-route) checks Host, browser origin and
 the custom request header. Question submissions require the exact origin.
 Packaged evaluation adds single-operator Basic authentication. The
 [API router](../../backend/app/api/v1/intelligence.py) independently checks
@@ -271,3 +271,22 @@ issue or pull request proposals would need a separate typed tool, an opt-in
 integration identity, narrowly scoped authorization and an approved preview.
 This package introduces no software-development or GitHub execution tool.
 See the [local acceptance instructions](../development.md#phase-15-work-package-b).
+
+## Inference and privacy
+
+Deterministic assessment is local. When inference is explicitly enabled, the
+service selects bounded evidence, filters sensitive values and sends the
+result to the configured provider under deployment policy. Provider failure,
+timeout or invalid output falls back to deterministic assessment; it does not
+make the local evidence unavailable. External inference can share operational
+data and may incur cost, so review the configured data projection and provider
+terms before enabling it. See [configuration](../configuration.md#assistant)
+and [security](security.md).
+
+## Future work boundary
+
+Features described in proposals or historical phase planning are not available
+unless an implemented route, service and acceptance record verify them. In
+particular, this guide does not authorize additional Assistant tools or
+infrastructure actions. See the current route inventory in
+[application flows](application-flows.md).

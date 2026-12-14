@@ -1,51 +1,71 @@
 # RogueSpyder Ops architecture
 
-The implemented application runs locally with one backend process. Discovery
-is agentless and passive by preference. Linux passive providers are opt-in.
-No detected network grants permission for active discovery.
+RogueSpyder Ops records infrastructure evidence and presents it through a
+self-hosted web application. The backend is the system boundary: it owns
+provider configuration, reconciliation, authorization, persistence and any
+optional outbound requests. The browser never connects directly to
+infrastructure providers.
+
+Discovery is the core capability. Kubernetes, monitoring, application checks,
+network management and AI are optional integrations. Passive agentless sources
+are preferred. Active requests require approved scope and bounded execution;
+network presence alone never grants permission.
 
 ```mermaid
-flowchart TD
-  B[Browser] --> F[React dashboard]
-  F --> N[Same-origin Node dashboard proxy]
-  N --> A[FastAPI REST API]
+flowchart LR
+  U[Operator] --> B[React dashboard]
+  B --> X[Same-origin frontend proxy]
+  X --> A[FastAPI API]
   A --> S[Application services]
-  S --> D[Discovery service and optional scheduler]
-  S --> H[Assistant]
-  H --> R
-  H --> M[Recorded monitoring and telemetry]
-  H -->|Opt-in bounded context| PAI[Inference provider]
-  PAI -->|Answer, citations and candidates| V[Response validation]
-  V --> H
-  H -->|Authenticated operator approval| AC[Application actions]
-  AC --> CATALOG
-  AC --> D
-  S --> CATALOG[Asset catalog and operator names]
-  CATALOG --> R[Inventory and history repositories]
-  CATALOG --> T
-  S --> T[Logical topology and passive device projection]
-  T --> R
-  D --> G[Provider registry]
-  D --> O[Discovery orchestrator]
-  O --> G
-  O --> P[Discovery providers]
-  P -->|Normalized observations| O
-  O -->|Result| D
-  D --> I[Identity resolution]
-  I --> C[Asset reconciliation]
-  C --> R
-  D -->|Run history| R
-  R --> Q[(SQLite)]
+  S --> D[Discovery orchestration]
+  D --> P[Optional discovery providers]
+  P -->|Provenanced observations| D
+  D --> I[Identity resolution and reconciliation]
+  S --> C[Inventory catalog]
+  C --> R[Repositories]
+  S --> T[Telemetry and health]
+  S --> Q[Assistant retrieval]
+  Q --> V[Privacy and response validation]
+  V --> M[Optional inference provider]
+  R --> DB[(SQLite)]
+  S -->|bounded read-only request| E[Optional external integrations]
+  E --> S
 ```
 
-- [Dashboard](frontend.md) and [REST API](api.md)
-- [Provider contracts and discovery lifecycle](discovery.md)
-- [SQLite and transaction boundaries](persistence.md)
-- [Security](security.md) and [Phase 05 acceptance](../phase-05.md)
-- [Phase 06 completion and limitations](../phase-06.md)
-- [Phase 07 Blocks 3 and 4 validation and operator acceptance](../phase-07.md)
+The diagram shows current service responsibilities, not a phase sequence.
+Detailed browser-to-endpoint paths are in
+[application flows](application-flows.md).
 
-[Kubernetes inventory](../kubernetes.md), [observability](../phase-08.md),
-[applications](../phase-09.md) and [management reads](../phase-10.md)
-are optional. [Packaged evaluation](../installation.md) preserves the
-single-writer design. The [Assistant](intelligence.md) assesses recorded evidence locally. Inference is opt-in.
+## Component responsibilities
+
+| Component | Responsibility | Source |
+| --- | --- | --- |
+| Frontend | Routes, filters and evidence presentation; uses typed API schemas and explicit refresh/polling | `frontend/src/app/`, `frontend/src/features/`, `frontend/src/lib/api/` |
+| Same-origin server | Serves the web application and forwards API requests with server-side authentication | `frontend/server.ts` |
+| FastAPI API | Validates requests, authorizes protected routes and maps service results to response models | `backend/app/api/` |
+| Discovery | Registers independent providers, applies scope and execution limits, records normalized observations and run outcomes | `backend/app/discovery/` |
+| Domain and inventory | Defines assets/evidence and conservatively resolves identity, health and relationships | `backend/app/domain/`, `backend/app/inventory/` |
+| Persistence | Stores inventory, runs, observations, conversations and action records in SQLite transactions | `backend/app/persistence/` |
+| Telemetry | Makes bounded monitoring queries and maps measurements while preserving gaps and source identity | `backend/app/telemetry/` |
+| Assistant | Retrieves evidence, filters privacy-sensitive content, optionally calls a configured provider and validates responses | `backend/app/intelligence/` |
+
+## Canonical guides
+
+- [Application flows](application-flows.md): page, request, service and consumer traceability.
+- [API contracts](api.md): authentication, request/response behavior and errors.
+- [Discovery](discovery.md): provider contracts, scope, execution and reconciliation.
+- [Frontend](frontend.md): routes, component structure and query behavior.
+- [Persistence](persistence.md): repositories, transaction ownership and revision behavior.
+- [Intelligence](intelligence.md): evidence retrieval, privacy, provider use and action workflow.
+- [Security](security.md): trust boundaries, secrets and R0/A1/A2/I3 policy.
+- [Glossary](../glossary.md): product-specific terms.
+- [Troubleshooting](../troubleshooting.md): safe investigation and verification steps.
+
+## Operating constraints
+
+Infrastructure addresses, credentials and discovery ranges are externally
+configured. Use read-only, least-privilege access. Observations, logs and model
+responses are untrusted input. Provider failures are isolated, AI is optional,
+and deterministic inventory/discovery behavior does not depend on inference.
+The Assistant's action authorization is enforced by application code and
+cannot be expanded by model output. See [security](security.md).

@@ -1,26 +1,160 @@
 # RogueSpyder Ops
 
-A discovery-first inventory application for trusted local development.
-FastAPI coordinates providers, reconciles evidence and stores assets in
-SQLite. React displays inventory, provider health, run history and
-[passive network topology](docs/phase-06.md).
+**Discover. Observe. Understand. Operate.**
 
-Start with the [simulated walkthrough](docs/phase-05.md), or follow the
-[development guide](docs/development.md) for setup, normal operation and
-validation. See the [architecture](docs/architecture/README.md) for contracts.
+RogueSpyder Ops is a self-hosted infrastructure intelligence and observability
+platform. It brings provider evidence, asset identity, workload state,
+measurements and operational history into one explainable view, with optional
+AI assistance for evidence-grounded questions. It is designed for platform
+engineers, infrastructure administrators, DevOps teams, homelab operators and
+analysts who need to understand what was observed, when, and by which source.
 
-The default registry is empty. Enable simulation or opt into manual Linux
-[interface, route and neighbor snapshots](docs/development.md#orion-passive-acceptance).
-[Kubernetes](docs/kubernetes.md), [telemetry](docs/phase-08.md),
-[application](docs/phase-09.md) and [network](docs/phase-10.md)
-integrations are optional. See [installation](docs/installation.md)
-for local evaluation and the Helm chart. Keep access private.
+[![Backend validation](https://github.com/roguespyder/homelab-ops/actions/workflows/backend-validation.yml/badge.svg)](https://github.com/roguespyder/homelab-ops/actions/workflows/backend-validation.yml)
+[![Frontend validation](https://github.com/roguespyder/homelab-ops/actions/workflows/frontend-validation.yml/badge.svg)](https://github.com/roguespyder/homelab-ops/actions/workflows/frontend-validation.yml)
+[![Containers](https://github.com/roguespyder/homelab-ops/actions/workflows/containers.yml/badge.svg)](https://github.com/roguespyder/homelab-ops/actions/workflows/containers.yml)
 
-**Assets** starts with infrastructure, including unverified passive devices.
-Search across inventory or select **All Assets** for application objects.
-See [local host discovery and operator names](docs/configuration.md#local-inventory).
+> **Evaluation status:** local and synthetic validation are available. Live
+> compatibility, provider acceptance and production readiness are not claimed.
+> Keep deployments private and follow the authorization rules below.
 
-Open **AI Assistant** for [read-only health findings](docs/architecture/intelligence.md)
-with dated evidence and recommendations. No model is required. Review the
-[configuration](docs/configuration.md#assistant) before opting into Ollama
-or OpenAI. See [Phase 14 acceptance](docs/phase-14.md).
+## What it helps you do
+
+- Discover infrastructure through modular providers, favoring passive,
+  agentless evidence.
+- Reconcile observations into inventory while preserving source, scope,
+  timestamp and uncertainty.
+- Review Kubernetes resources, workload health and historical restarts when
+  Kubernetes is configured.
+- View Prometheus measurements, alerts and application health evidence when
+  monitoring integrations are configured.
+- Ask evidence-grounded questions with deterministic assessment always
+  available and optional Ollama or OpenAI inference.
+- Propose limited application actions that require explicit confirmation.
+
+Kubernetes, telemetry, network management and AI are optional. Detection of a
+connected network does not authorize scanning it. Active discovery requires an
+explicitly approved target scope. Infrastructure access should be read-only
+and least privilege. The Assistant cannot mutate infrastructure.
+
+## How information flows
+
+```mermaid
+flowchart LR
+  Operator --> UI[React dashboard]
+  UI --> Proxy[Same-origin frontend server]
+  Proxy --> API[FastAPI API]
+  API --> Services[Discovery, inventory, telemetry and Assistant services]
+  Services --> Providers[Optional passive and read-only providers]
+  Providers -->|timestamped observations| Services
+  Services --> Identity[Conservative identity reconciliation]
+  Services --> Store[(SQLite)]
+  Services --> Evidence[Evidence retrieval and privacy filtering]
+  Evidence -->|opt-in bounded request| AI[Optional Ollama or OpenAI]
+  AI --> Validate[Response validation]
+  Validate --> UI
+```
+
+The flow shows application responsibilities, not historical phase order. Read
+[the architecture](docs/architecture/README.md) and
+[page-to-service traceability](docs/architecture/application-flows.md) for
+verified details.
+
+## Technology
+
+- **Backend:** Python, FastAPI, Pydantic and SQLite.
+- **Frontend:** React, TypeScript, Vite and React Query.
+- **Packaging:** Docker Compose and a Helm chart with a Fleet evaluation
+  example.
+- **Validation:** Ruff and pytest, ESLint/TypeScript/Playwright, simulated
+  full-stack acceptance, chart rendering and supply-chain workflows.
+
+## Quick start
+
+For local development, prepare the documented Python and Node environments,
+then start the backend and frontend in separate terminals:
+
+```sh
+./scripts/setup/bootstrap.sh
+./run_backend.sh
+./run_frontend.sh
+```
+
+Open the local address printed by the frontend launcher. The default registry
+is empty. Use the deterministic synthetic provider for a safe walkthrough; it
+creates synthetic observations and does not verify live infrastructure. See
+[installation](docs/installation.md), [development](docs/development.md) and
+the [simulated walkthrough](docs/phase-05.md) for exact prerequisites and
+steps.
+
+## Configuration and deployment
+
+Application settings use `OPS_` variables. Defaults keep optional integrations
+and inference off. Review [configuration](docs/configuration.md) before
+supplying endpoints, credentials or provider access. Never put secrets in
+frontend variables, Git, logs or screenshots.
+
+- **Compose:** [container guide](docs/containers.md) and
+  [installation](docs/installation.md).
+- **Kubernetes discovery:** [Kubernetes](docs/kubernetes.md) and
+  [access provisioning](docs/kubernetes-access.md).
+- **Helm:** [chart and values](docs/helm.md).
+- **Rancher Fleet:** reviewed evaluation example in `deploy/fleet/`; see
+  [installation](docs/installation.md).
+
+The packaged backend uses SQLite and a single writer. Do not scale the backend
+as a multi-writer service. Example deployment files are for controlled
+evaluation; they do not imply production approval.
+
+## Security and controlled actions
+
+- **R0:** authorized read-only operations.
+- **A1:** explicitly confirmed, non-destructive application operations.
+- **A2:** tightly controlled destructive application operations; not exposed
+  by the current Assistant.
+- **I3:** infrastructure mutation is prohibited.
+
+Observations, logs and model output are untrusted. Authorization is enforced by
+the application independently of generated text. AI is optional and receives
+only bounded evidence after configured privacy filtering. Review the
+[security model](docs/architecture/security.md) and
+[intelligence guide](docs/architecture/intelligence.md) before enabling a
+provider.
+
+## Validate and contribute
+
+Run the repository's full local gate with `./rs_validate_app.sh`. The script
+uses synthetic inputs, stores logs outside the checkout and supports focused
+`--backend`, `--frontend`, `--helm` and `--quick` modes. See the
+[development guide](docs/development.md#validation) for environment setup and
+interpretation. Synthetic tests do not establish live device, UI or AI provider
+compatibility.
+
+## Documentation navigation
+
+Use the [documentation index](docs/README.md) to find a guide by task, the
+[operator guide](docs/operator-guide.md) for routine use, and
+[troubleshooting](docs/troubleshooting.md) for safe recovery steps. Product
+terms are defined in the [glossary](docs/glossary.md).
+
+Historical implementation records: [01](docs/phase-01.md) ·
+[02](docs/phase-02.md) · [03](docs/phase-03.md) · [04](docs/phase-04.md) ·
+[05](docs/phase-05.md) · [06](docs/phase-06.md) · [07](docs/phase-07.md) ·
+[08](docs/phase-08.md) · [08R](docs/phase-08R.md) · [09](docs/phase-09.md) ·
+[10](docs/phase-10.md) · [11](docs/phase-11.md) · [12](docs/phase-12.md) ·
+[13](docs/phase-13.md) · [14](docs/phase-14.md) · [15](docs/phase-15.md) ·
+[16](docs/phase-16.md). Phase 17 documentation is reserved for actual release
+evidence; no Phase 18 is planned.
+
+## Current limitations
+
+Settings currently covers Assistant provider selection and integration
+status/checks. Events and the dedicated Integrations route remain placeholders;
+see [application flows](docs/architecture/application-flows.md) and issue
+[#138](https://github.com/roguespyder/homelab-ops/issues/138). pfSense and
+Omada adapters remain disabled pending verified product versions, API
+contracts, least-privilege permissions and acceptance ([#112](https://github.com/roguespyder/homelab-ops/issues/112)). Live UI acceptance
+([#140](https://github.com/roguespyder/homelab-ops/issues/140)), live Assistant
+provider acceptance ([#128](https://github.com/roguespyder/homelab-ops/issues/128),
+[#137](https://github.com/roguespyder/homelab-ops/issues/137)) and release
+readiness ([#129](https://github.com/roguespyder/homelab-ops/issues/129)) remain
+separate work. The project does not claim production readiness.
