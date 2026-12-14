@@ -83,7 +83,7 @@ export async function apiRequest<T>(
     if (
       options.method === 'POST' &&
       response.status !==
-        (asking || conversationTurn || providerSettings || normalizedPath.endsWith('/display-name')
+        (asking || conversationTurn || providerSettings || normalizedPath.endsWith('/display-name') || normalizedPath === '/integrations/check'
           ? 200
           : conversationCreate
             ? 201

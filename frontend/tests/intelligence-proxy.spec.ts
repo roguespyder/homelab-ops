@@ -23,7 +23,9 @@ test('intelligence proxy allows authenticated reads and only same-origin questio
         method: method ?? (body ? 'POST' : 'GET'),
         url:
           '/api/v1/' +
-          (route.startsWith('inventory/') ? route : 'intelligence/' + route),
+          (route.startsWith('inventory/') || route === 'integrations' || route.startsWith('integrations/')
+            ? route
+            : 'intelligence/' + route),
         headers: {
           host: new URL(origin).host,
           origin: from,
@@ -48,6 +50,10 @@ test('intelligence proxy allows authenticated reads and only same-origin questio
   try {
     expect(await request('status')).toBe(200)
     expect(await request('health')).toBe(200)
+    expect(await request('integrations')).toBe(200)
+    expect(await request('integrations/check', { id: 'telemetry:metrics' })).toBe(200)
+    expect(await request('integrations/check', { id: 'telemetry:metrics', endpoint: 'https://evil.invalid' })).toBe(422)
+    expect(await request('integrations/check', { id: 'telemetry:metrics' }, 'https://example.invalid')).toBe(403)
     expect(await request('ask', { question: ' health ' })).toBe(200)
     expect(await request('ask')).toBe(403)
     expect(await request('ask', { question: ' ' })).toBe(422)
@@ -59,7 +65,7 @@ test('intelligence proxy allows authenticated reads and only same-origin questio
     expect(
       await request('ask', { question: 'health' }, 'https://example.invalid'),
     ).toBe(403)
-    expect(sent).toHaveLength(3)
+    expect(sent).toHaveLength(5)
     const path = 'inventory/assets/' + crypto.randomUUID() + '/display-name'
     const alias = { alias: 'Storage', revision: 0 }
     expect(await request(path, alias, 'https://example.invalid')).toBe(403)
@@ -67,9 +73,9 @@ test('intelligence proxy allows authenticated reads and only same-origin questio
     expect(await request(path, { ...alias, asset_id: 'other' })).toBe(422)
     expect(await request(path, { ...alias, revision: -1 })).toBe(422)
     expect(await request(path, alias)).toBe(200)
-    expect(sent).toHaveLength(4)
-    expect(sent[3].body).toBe(JSON.stringify(alias))
-    expect(sent[2].body).toEqual(JSON.stringify({ question: 'health' }))
+    expect(sent).toHaveLength(6)
+    expect(sent[5].body).toBe(JSON.stringify(alias))
+    expect(sent[4].body).toEqual(JSON.stringify({ question: 'health' }))
     const conversation = 'conversations/' + crypto.randomUUID()
     const turn_id = crypto.randomUUID()
     const action = conversation + '/actions/' + crypto.randomUUID()
@@ -81,7 +87,7 @@ test('intelligence proxy allows authenticated reads and only same-origin questio
     expect(await request(action, { decision: 'approve' }, origin, 'PATCH')).toBe(403)
     expect(await request(action, { decision: 'approve' }, origin, 'DELETE')).toBe(403)
     expect(await request(conversation + '/messages/' + turn_id + '/cancel', undefined, origin, 'POST')).toBe(200)
-    expect(sent.slice(4).map((r) => r.body)).toEqual([
+    expect(sent.slice(6).map((r) => r.body)).toEqual([
       JSON.stringify({ question: 'Follow up', turn_id }), undefined,
       JSON.stringify({ decision: 'approve' }), undefined,
     ])
@@ -96,7 +102,7 @@ test('intelligence proxy allows authenticated reads and only same-origin questio
     expect(await request('configuration/test', undefined, origin, 'POST')).toBe(200)
     expect(await request('configuration/models', { endpoint: 'https://example.invalid' })).toBe(200)
     expect(await request('configuration', undefined, origin, 'DELETE')).toBe(200)
-    expect(sent.slice(8).map((r) => r.body)).toEqual([
+    expect(sent.slice(10).map((r) => r.body)).toEqual([
       undefined, JSON.stringify(settings), undefined,
       JSON.stringify({ endpoint: 'https://example.invalid' }), undefined,
     ])

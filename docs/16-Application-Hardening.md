@@ -47,11 +47,10 @@ review boundaries and remaining gaps.
 ### Current application gaps
 
 Settings supports Assistant provider configuration and an integration
-summary/check. `/events` and `/integrations` are placeholder routes; no Events
-endpoint or dedicated Integrations page is registered. Issue #138 includes
-broader Settings and Events completion requirements. Documentation does not
-satisfy those functional requirements, so #138 remains open unless the owner
-verifies its full acceptance separately.
+summary. Phase 17A completes `/integrations` using the existing redacted
+integration API and explicit checks, and `/events` using persisted discovery
+run history. Events is not a general event/audit feed. Broader Settings and
+Events acceptance in #138 remains open and requires owner verification.
 
 ### Phase 16B housekeeping checkpoint
 

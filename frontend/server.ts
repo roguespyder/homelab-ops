@@ -31,13 +31,21 @@ const cancelTurn = /^intelligence\/conversations\/[\da-f-]{36}\/messages\/[\da-f
 const decideAction = /^intelligence\/conversations\/[\da-f-]{36}\/actions\/[\da-f-]{36}$/
 const title = z.strictObject({ title: z.string().trim().min(1).max(80) })
 const reads =
-  /^(health|intelligence\/(status|health|configuration|conversations(\/[\da-f-]{36}(\/actions)?)?)|telemetry\/(status|targets|measurements|alerts)|network\/(management|topology|devices(\/[a-f0-9]{64}(\/(observations|names|addresses))?)?)|inventory\/(summary|clusters|nodes|applications|resources|assets(\/[\da-f-]{36}(\/(identifiers|observations))?)?)|discovery\/(providers(\/[\w.%-]+\/[\w.%-]+(\/health)?)?|runs(\/[\da-f-]{36}(\/status)?)?))$/
+  /^(health|integrations|intelligence\/(status|health|configuration|conversations(\/[\da-f-]{36}(\/actions)?)?)|telemetry\/(status|targets|measurements|alerts)|network\/(management|topology|devices(\/[a-f0-9]{64}(\/(observations|names|addresses))?)?)|inventory\/(summary|clusters|nodes|applications|resources|assets(\/[\da-f-]{36}(\/(identifiers|observations))?)?)|discovery\/(providers(\/[\w.%-]+\/[\w.%-]+(\/health)?)?|runs(\/[\da-f-]{36}(\/status)?)?))$/
 const displayName = z.strictObject({
   alias: z.string().max(80).nullable(),
   revision: z.int().nonnegative(),
 })
+const integrationCheck = z.strictObject({
+  id: z.string().min(1).max(180).refine((value) =>
+    [...value].every((character) => {
+      const code = character.codePointAt(0)!
+      return code >= 32 && code !== 127
+    }),
+  ),
+})
 const writes =
-  /^(inventory\/assets\/[\da-f-]{36}\/display-name|intelligence\/ask|discovery\/runs(\/[\da-f-]{36}\/cancel)?)$/
+  /^(inventory\/assets\/[\da-f-]{36}\/display-name|intelligence\/ask|discovery\/runs(\/[\da-f-]{36}\/cancel)?|integrations\/check)$/
 const host = '127.0.0.1'
 const types = {
   js: 'text/javascript',
@@ -169,6 +177,7 @@ export function dashboard(
           : decideAction.test(route) ? decision
           : route === configuration ? providerSettings
           : route === configuration + '/models' ? modelDiscovery
+          : route === 'integrations/check' ? integrationCheck
           : route.endsWith('/display-name') ? displayName
           : route === 'intelligence/ask' ? question
           : route === 'discovery/runs' ? submission

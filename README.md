@@ -145,14 +145,17 @@ Historical implementation records: [01](docs/01-Initialization.md) ·
 [12](docs/12-CI-and-Supply-Chain-Controls.md) · [13](docs/13-Helm-and-Fleet-Evaluation-Packaging.md) ·
 [14](docs/14-Infrastructure-Intelligence-and-Reconciliation.md) ·
 [15](docs/15-Conversational-AI-and-Integration-Management.md) ·
-[16](docs/16-Application-Hardening.md). Phase 17 documentation is reserved for actual release
-evidence.
+[16](docs/16-Application-Hardening.md). Phase 17A records current automated
+release-readiness evidence in
+[the release readiness guide](docs/17-Release-Readiness-and-Production-Deployment.md).
 
 ## Current limitations
 
-Settings currently covers Assistant provider selection and integration
-status/checks. Events and the dedicated Integrations route remain placeholders;
-see [application flows](docs/architecture/application-flows.md) and issue
+Settings covers Assistant provider selection and an integration summary.
+Events shows persisted discovery run outcomes; Integrations shows configured
+provider status and explicit health checks. A general durable event/audit feed
+and broader Phase 16 acceptance remain open; see
+[application flows](docs/architecture/application-flows.md) and issue
 [#138](https://github.com/roguespyder/homelab-ops/issues/138). pfSense and
 Omada adapters remain disabled pending verified product versions, API
 contracts, least-privilege permissions and acceptance ([#112](https://github.com/roguespyder/homelab-ops/issues/112)). Live UI acceptance

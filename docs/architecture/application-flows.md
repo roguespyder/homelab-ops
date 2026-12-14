@@ -60,8 +60,8 @@ operator confirmation before execution.
 | `/alerts` | `Alerts` | Alertmanager endpoint via telemetry client | Alert state when configured; provider errors remain separate from empty results. |
 | `/assistant` | `AssistantPage`, `Conversations`, `Evidence` | `/intelligence/*`; conversation, retrieval and provider services | Deterministic evidence summary always when authorized; optional model response with citations. |
 | `/settings` | `ProviderSettings` | `/intelligence/configuration`, `/test`, `/models`, `/integrations` | Provider policy, runtime selection and integration status. Demo/deployment policy can make fields read-only. |
-| `/events` | `PendingPage` | No events endpoint is registered | Placeholder only; event-management functionality is not implemented. |
-| `/integrations` | `PendingPage` | No dedicated integration page route; Settings has a summary | Placeholder only; integration management UI is incomplete. |
+| `/events` | `Events` | `/discovery/runs` | Displays persisted discovery run outcomes, explicitly scoped as discovery activity rather than a global event or audit feed. |
+| `/integrations` | `Integrations` | `/integrations`, `/integrations/check` | Displays redacted configured status and permits explicit checks through the same-origin proxy allowlist. |
 
 ## Discovery and inventory
 
@@ -112,14 +112,13 @@ mutation is available. See [intelligence](intelligence.md) and
 
 ## Settings, Events and known product gap
 
-Settings currently exposes Assistant provider selection and integration
-status/check workflows. Runtime provider selection is an override bounded by
-deployment policy, credential and origin allowlists. Events is a placeholder;
-there is no registered event endpoint or event persistence workflow. The
-`/integrations` route is also a placeholder, although Settings exposes an
-integration summary. These are verified functional gaps for issue #138, not
-claims that the routes are complete. Record acceptance against the actual
-requirements before closing that issue.
+Settings currently exposes Assistant provider selection and an integration
+summary. Runtime provider selection is an override bounded by deployment
+policy, credential and origin allowlists. `/events` displays persisted
+discovery run outcomes from the existing history API; it is not a durable
+general event or audit feed. `/integrations` displays the existing redacted
+integration summary and explicit checks through the bounded same-origin proxy.
+Broader #138 requirements still need acceptance before issue closure.
 
 ## Troubleshooting entry points
 

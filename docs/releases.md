@@ -1,5 +1,11 @@
 # Private releases and validation
 
+Phase 17A records the current release-readiness increment, local image scan
+and live acceptance boundaries in
+[the release readiness guide](17-Release-Readiness-and-Production-Deployment.md).
+Private publication remains guarded by the workflow below and is not
+authorized by local validation alone.
+
 ## Progress
 
 Phase 11 merged as `d078f43` in #116. Both push checks passed.

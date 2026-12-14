@@ -238,7 +238,8 @@ export function ProviderSettings() {
         </div>
       )}
       {settings.data && <Editor current={settings.data} />}
-      <Section title="Integration management">
+      <Section title="Integration summary">
+        <p>For provider status and explicit health checks, open <a className="text-ops-accent underline" href="/integrations">Integrations</a>.</p>
         {management.isPending ? <p role="status">Loading integration status…</p> : management.isError ?
           <p role="status">Integration status is unavailable.</p> : management.data.length === 0 ?
             <p>No integrations are configured. Configure providers through deployment settings.</p> : <>
