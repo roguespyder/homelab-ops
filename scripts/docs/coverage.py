@@ -76,13 +76,15 @@ def main() -> None:
         target = args.output if args.output.is_absolute() else ROOT / args.output
         target.parent.mkdir(parents=True, exist_ok=True)
         with target.open("w", encoding="utf-8", newline="") as handle:
-            writer = csv.writer(handle)
+            writer = csv.writer(handle, lineterminator="\n")
             writer.writerow(["path", "category", "review_status", "documentation_updated", "existing_documentation_sufficient", "inline_documentation_applicable", "exclusion_reason", "canonical_document", "symbol_kind", "symbol", "has_docstring", "remaining_work"])
             for path in paths:
-                rows = [row for row in symbols if row[0] == path]
-                if not rows:
-                    writer.writerow([path, category(path), "inventory-only", "no", "unreviewed", "unknown", "", "", "", "", "", "semantic review pending"])
-                for _, kind, name, documented in rows:
+                # Keep one file-level row even when the file contains symbols;
+                # symbol rows supplement it rather than replacing its status.
+                writer.writerow([path, category(path), "inventory-only", "no", "unreviewed", "unknown", "", "", "", "", "", "semantic review pending"])
+                for symbol_path, kind, name, documented in symbols:
+                    if symbol_path != path:
+                        continue
                     writer.writerow([path, category(path), "inventory-only", "no", "unreviewed", "yes", "", "", kind, name, str(documented).lower(), "semantic review pending"])
         print(f"Wrote {target.relative_to(ROOT) if target.is_relative_to(ROOT) else target}")
 

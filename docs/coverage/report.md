@@ -3,54 +3,58 @@
 ## Inventory and method
 
 Baseline commit `1d2ac1e469601d03353c31ebcb62eb1afb280ad7` has **268 tracked
-files** (`git ls-files`). The current tracked count remains 268; the working
-tree contains **15 additional documentation/tooling paths**, for 283 unique
-baseline and new paths in the ledger. Final tracked totals must be regenerated
-after intended files are staged.
+files** (`git ls-files`). The current feature branch has **284 tracked files**,
+including 16 added documentation/tooling paths. `ledger.csv` has one file row
+for each tracked path and 976 additional Python symbol rows.
 
 `scripts/docs/coverage.py` reads tracked paths and uses Python's standard
 library AST to identify named Python functions, async functions, classes and
-methods. The baseline scan found **972 Python symbols**; 103 currently have a
-docstring. This is structural coverage only, not semantic quality. The tool
-does not automatically detect frontend symbols, shell functions or fixture
-consumers. Existing compiler/test tools and manual review are still required.
+methods. The baseline scan found 972 Python symbols; the current scan finds
+976. The current AST scan sees 106 docstrings. These counts are structural,
+not proof of semantic quality. The tool does not automatically detect frontend
+symbols, shell functions or fixture consumers. Existing compiler/test tools
+and manual review are still required.
 
-The CSV ledger contains one file row per baseline/new path and one row per
-identified Python symbol. It tracks review state and remaining work. Inventory
-accounting is complete for 283 paths; documentation review is not.
+The CSV ledger has one file row per tracked path and one row per identified
+Python symbol. Review state, update/sufficiency, exclusions, canonical links
+and remaining work are recorded per path. All paths are accounted for;
+documentation review is incomplete.
 
-## Mutually exclusive baseline file totals
+## Mutually exclusive final file totals
 
-| Category | Baseline total | Updated | No change needed | Excluded | Remaining |
+| Category | Total | Updated or added | No change needed | Excluded | Remaining |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Application source | 135 | 2 | 0 | 0 | 133 |
 | Tests and fixtures | 41 | 0 | 0 | 0 | 41 |
-| Shell and operator tooling | 12 | 0 | 0 | 0 | 12 |
-| Markdown | 28 | 6 | 0 | 0 | 22 |
+| Shell and operator tooling | 13 | 1 | 0 | 0 | 12 |
+| Markdown | 42 | 26 | 0 | 0 | 16 |
 | Configuration | 14 | 0 | 0 | 0 | 14 |
 | Deployment and CI/CD | 24 | 0 | 0 | 0 | 24 |
-| Other | 14 | 0 | 0 | 0 | 14 |
-| **Total** | **268** | **8** | **0** | **0** | **260** |
+| Other | 15 | 0 | 0 | 0 | 15 |
+| **Total** | **284** | **29** | **0** | **0** | **255** |
 
-Updated means materially edited among the baseline tracked files. Reading or
-linking a file does not count it as reviewed. The totals use the mutually
-exclusive categories produced by the coverage tool.
+“Updated or added” counts files materially edited or newly created in this pass;
+it does not imply every requested review item or symbol in each file is
+complete. No path is excluded or marked as needing no change. Totals use the
+mutually exclusive classifier in `scripts/docs/coverage.py`.
 
 ## Symbol coverage
 
 | Item | Total identified | Documented/accounted | Excluded | Remaining |
 | --- | ---: | ---: | ---: | ---: |
-| Python functions, methods and classes | 972 | 10 new docstrings | 0 | 962 require semantic review |
+| Python functions, methods and classes | 976 | 10 new docstrings | 0 | 966 require semantic review |
 | React components and hooks | Not measured | 0 | 0 | Not measured |
 | TypeScript/JavaScript functions and callbacks | Not measured | 0 | 0 | Not measured |
 | Shell functions and entry points | Not measured | 0 | 0 | Not measured |
 | Test functions and fixtures | Python subset included above | 0 semantically reviewed | 0 | Scenario and fixture review pending |
 | Applicable source headers | Not reconciled | 0 comprehensive | 0 | Repository-wide review pending |
 | Configuration files | 14 baseline | 0 | 0 | Consumer/default review pending |
-| Markdown files | 28 baseline, 39 current | 16 baseline docs plus new guides with scoped review | 0 | Existing-guide review pending |
+| Markdown files | 42 final | 19 scoped reviews | 0 | 23 require review |
 
 The 10 added Python docstrings are in `display_names.py` and `reconcile.py`.
-Architecture prose is not counted as source-symbol documentation.
+Architecture prose is not counted as source-symbol documentation. The Markdown
+review count describes files marked partial/reviewed within the working scope;
+it is not a claim that every section of those files satisfies all requirements.
 
 ## Exclusions and non-commentable formats
 
@@ -62,12 +66,10 @@ unexplained exclusions because no file has been marked excluded.
 
 ## Work completed and remaining
 
-This working tree adds historical phase records 01–04, 11–13 and 15; a Phase
+This branch adds historical records for Phase 01–04 and 11–13 and 15; a Phase
 16 rewrite; root README and documentation index; application-flow map; glossary;
 operator and troubleshooting guides; and several architecture revisions.
-Phase 05 and selected Phase 06/08R records were reorganized. The ledger marks 16 Markdown paths as partially reviewed/updated (a mix of
-baseline and new paths), 8 other Markdown files as newly added, and the coverage
-tooling path as reviewed within scope. Historical claims
+Phase 05 and selected Phase 06/08R records were reorganized. Historical claims
 label missing acceptance data rather than supplying invented numbers.
 
 Completion requirements still open include reviewing every tracked source,
@@ -76,6 +78,5 @@ applicable headers, symbols, tests and React callbacks; verifying every
 configuration value against its consumer; completing the Markdown and phase
 history review (including Phases 07–10 and 14); creating exact frontend/shell
 symbol inventory; performing comprehensive behavior-preservation checks; and
-reconciling counts after new files are staged. Issue #138 must remain open until
-its functional acceptance is actually satisfied. This report does not claim
-Phase 16B completion.
+reconciling issue #138's complete acceptance. This report does not claim Phase
+16B completion.

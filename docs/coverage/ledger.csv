@@ -13,12 +13,13 @@ path,category,review_status,documentation_updated,existing_documentation_suffici
 AGENTS.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 CHANGELOG.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 Makefile,Configuration,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
-README.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see coverage report for outstanding repository-wide work.
+README.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
 backend/.dockerignore,Other,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/Dockerfile,Deployment and CI/CD,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/__init__.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/api/__init__.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/api/v1/__init__.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+backend/app/api/v1/compute.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/api/v1/compute.py,Application source,inventory-only,no,unreviewed,yes,,,class,Cluster,false,semantic review pending
 backend/app/api/v1/compute.py,Application source,inventory-only,no,unreviewed,yes,,,function,clusters,false,semantic review pending
 backend/app/api/v1/compute.py,Application source,inventory-only,no,unreviewed,yes,,,class,NodePage,false,semantic review pending
@@ -29,19 +30,23 @@ backend/app/api/v1/compute.py,Application source,inventory-only,no,unreviewed,ye
 backend/app/api/v1/compute.py,Application source,inventory-only,no,unreviewed,yes,,,function,select,false,semantic review pending
 backend/app/api/v1/compute.py,Application source,inventory-only,no,unreviewed,yes,,,function,resources,false,semantic review pending
 backend/app/api/v1/compute.py,Application source,inventory-only,no,unreviewed,yes,,,function,select,false,semantic review pending
+backend/app/api/v1/health.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/api/v1/health.py,Application source,inventory-only,no,unreviewed,yes,,,function,health,false,semantic review pending
 backend/app/api/v1/intelligence.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/api/v1/network.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/api/v1/operations.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/api/v1/router.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+backend/app/api/v1/telemetry.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/api/v1/telemetry.py,Application source,inventory-only,no,unreviewed,yes,,,function,telemetry,true,semantic review pending
 backend/app/api/v1/telemetry.py,Application source,inventory-only,no,unreviewed,yes,,,function,bounded,false,semantic review pending
 backend/app/api/v1/telemetry.py,Application source,inventory-only,no,unreviewed,yes,,,function,fetch,false,semantic review pending
 backend/app/api/v1/telemetry.py,Application source,inventory-only,no,unreviewed,yes,,,function,load,false,semantic review pending
 backend/app/core/__init__.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+backend/app/core/config.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/core/config.py,Application source,inventory-only,no,unreviewed,yes,,,class,Settings,true,semantic review pending
 backend/app/core/config.py,Application source,inventory-only,no,unreviewed,yes,,,function,get_settings,true,semantic review pending
 backend/app/discovery/__init__.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+backend/app/discovery/execution.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/discovery/execution.py,Application source,inventory-only,no,unreviewed,yes,,,class,DiscoveryScope,false,semantic review pending
 backend/app/discovery/execution.py,Application source,inventory-only,no,unreviewed,yes,,,function,DiscoveryScope.allows_active_address,false,semantic review pending
 backend/app/discovery/execution.py,Application source,inventory-only,no,unreviewed,yes,,,class,DiscoveryContext,false,semantic review pending
@@ -54,30 +59,36 @@ backend/app/discovery/execution.py,Application source,inventory-only,no,unreview
 backend/app/discovery/execution.py,Application source,inventory-only,no,unreviewed,yes,,,function,DiscoveryResult.error_count,false,semantic review pending
 backend/app/discovery/execution.py,Application source,inventory-only,no,unreviewed,yes,,,function,DiscoveryResult.duration_seconds,false,semantic review pending
 backend/app/discovery/execution.py,Application source,inventory-only,no,unreviewed,yes,,,function,DiscoveryResult.validate_result,false,semantic review pending
+backend/app/discovery/models.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/discovery/models.py,Application source,inventory-only,no,unreviewed,yes,,,class,DiscoveryCapability,false,semantic review pending
 backend/app/discovery/models.py,Application source,inventory-only,no,unreviewed,yes,,,class,DiscoveryMode,false,semantic review pending
 backend/app/discovery/models.py,Application source,inventory-only,no,unreviewed,yes,,,class,ProviderHealthStatus,false,semantic review pending
 backend/app/discovery/models.py,Application source,inventory-only,no,unreviewed,yes,,,class,ProviderMetadata,false,semantic review pending
 backend/app/discovery/models.py,Application source,inventory-only,no,unreviewed,yes,,,class,ProviderHealth,false,semantic review pending
 backend/app/discovery/models.py,Application source,inventory-only,no,unreviewed,yes,,,function,ProviderHealth.validate_health_message,false,semantic review pending
+backend/app/discovery/orchestrator.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/discovery/orchestrator.py,Application source,inventory-only,no,unreviewed,yes,,,function,_failure,false,semantic review pending
 backend/app/discovery/orchestrator.py,Application source,inventory-only,no,unreviewed,yes,,,class,DiscoveryOrchestrator,true,semantic review pending
 backend/app/discovery/orchestrator.py,Application source,inventory-only,no,unreviewed,yes,,,function,DiscoveryOrchestrator.__init__,false,semantic review pending
 backend/app/discovery/orchestrator.py,Application source,inventory-only,no,unreviewed,yes,,,function,DiscoveryOrchestrator.execute,true,semantic review pending
 backend/app/discovery/orchestrator.py,Application source,inventory-only,no,unreviewed,yes,,,function,DiscoveryOrchestrator.execute_many,true,semantic review pending
 backend/app/discovery/orchestrator.py,Application source,inventory-only,no,unreviewed,yes,,,function,DiscoveryOrchestrator._execute,false,semantic review pending
+backend/app/discovery/provider.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/discovery/provider.py,Application source,inventory-only,no,unreviewed,yes,,,class,DiscoveryProvider,true,semantic review pending
 backend/app/discovery/provider.py,Application source,inventory-only,no,unreviewed,yes,,,function,DiscoveryProvider.metadata,true,semantic review pending
 backend/app/discovery/provider.py,Application source,inventory-only,no,unreviewed,yes,,,function,DiscoveryProvider.provider_instance_id,true,semantic review pending
 backend/app/discovery/provider.py,Application source,inventory-only,no,unreviewed,yes,,,function,DiscoveryProvider.check_health,true,semantic review pending
 backend/app/discovery/provider.py,Application source,inventory-only,no,unreviewed,yes,,,function,DiscoveryProvider.discover,true,semantic review pending
 backend/app/discovery/providers/__init__.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+backend/app/discovery/providers/applications.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/discovery/providers/applications.py,Application source,inventory-only,no,unreviewed,yes,,,function,dependencies,false,semantic review pending
 backend/app/discovery/providers/applications.py,Application source,inventory-only,no,unreviewed,yes,,,function,inventory_service,false,semantic review pending
 backend/app/discovery/providers/applications.py,Application source,inventory-only,no,unreviewed,yes,,,function,telemetry_service,false,semantic review pending
+backend/app/discovery/providers/demo.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/discovery/providers/demo.py,Application source,inventory-only,no,unreviewed,yes,,,class,DemoProvider,false,semantic review pending
 backend/app/discovery/providers/demo.py,Application source,inventory-only,no,unreviewed,yes,,,function,DemoProvider.check_health,false,semantic review pending
 backend/app/discovery/providers/demo.py,Application source,inventory-only,no,unreviewed,yes,,,function,DemoProvider.discover,false,semantic review pending
+backend/app/discovery/providers/interfaces.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/discovery/providers/interfaces.py,Application source,inventory-only,no,unreviewed,yes,,,class,Address,false,semantic review pending
 backend/app/discovery/providers/interfaces.py,Application source,inventory-only,no,unreviewed,yes,,,class,LinkInfo,false,semantic review pending
 backend/app/discovery/providers/interfaces.py,Application source,inventory-only,no,unreviewed,yes,,,class,Link,false,semantic review pending
@@ -87,6 +98,7 @@ backend/app/discovery/providers/interfaces.py,Application source,inventory-only,
 backend/app/discovery/providers/interfaces.py,Application source,inventory-only,no,unreviewed,yes,,,function,Interfaces.__init__,false,semantic review pending
 backend/app/discovery/providers/interfaces.py,Application source,inventory-only,no,unreviewed,yes,,,function,Interfaces.observations,true,semantic review pending
 backend/app/discovery/providers/interfaces.py,Application source,inventory-only,no,unreviewed,yes,,,function,Interfaces.read,false,semantic review pending
+backend/app/discovery/providers/kube_auth.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/discovery/providers/kube_auth.py,Application source,inventory-only,no,unreviewed,yes,,,class,NodeLink,true,semantic review pending
 backend/app/discovery/providers/kube_auth.py,Application source,inventory-only,no,unreviewed,yes,,,function,NodeLink.unicast,false,semantic review pending
 backend/app/discovery/providers/kube_auth.py,Application source,inventory-only,no,unreviewed,yes,,,class,Connection,false,semantic review pending
@@ -103,12 +115,14 @@ backend/app/discovery/providers/kube_auth.py,Application source,inventory-only,n
 backend/app/discovery/providers/kube_auth.py,Application source,inventory-only,no,unreviewed,yes,,,function,bounded_get,false,semantic review pending
 backend/app/discovery/providers/kube_auth.py,Application source,inventory-only,no,unreviewed,yes,,,function,request,false,semantic review pending
 backend/app/discovery/providers/kube_auth.py,Application source,inventory-only,no,unreviewed,yes,,,function,health,false,semantic review pending
+backend/app/discovery/providers/kube_nodes.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/discovery/providers/kube_nodes.py,Application source,inventory-only,no,unreviewed,yes,,,function,uid,false,semantic review pending
 backend/app/discovery/providers/kube_nodes.py,Application source,inventory-only,no,unreviewed,yes,,,class,NodeFacts,false,semantic review pending
 backend/app/discovery/providers/kube_nodes.py,Application source,inventory-only,no,unreviewed,yes,,,function,resources,false,semantic review pending
 backend/app/discovery/providers/kube_nodes.py,Application source,inventory-only,no,unreviewed,yes,,,function,node,false,semantic review pending
 backend/app/discovery/providers/kube_nodes.py,Application source,inventory-only,no,unreviewed,yes,,,function,field,false,semantic review pending
 backend/app/discovery/providers/kube_nodes.py,Application source,inventory-only,no,unreviewed,yes,,,function,inventory,false,semantic review pending
+backend/app/discovery/providers/kube_resources.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/discovery/providers/kube_resources.py,Application source,inventory-only,no,unreviewed,yes,,,function,name,false,semantic review pending
 backend/app/discovery/providers/kube_resources.py,Application source,inventory-only,no,unreviewed,yes,,,function,timestamp,false,semantic review pending
 backend/app/discovery/providers/kube_resources.py,Application source,inventory-only,no,unreviewed,yes,,,function,count,false,semantic review pending
@@ -125,12 +139,14 @@ backend/app/discovery/providers/kube_resources.py,Application source,inventory-o
 backend/app/discovery/providers/kube_resources.py,Application source,inventory-only,no,unreviewed,yes,,,function,claims,false,semantic review pending
 backend/app/discovery/providers/kube_resources.py,Application source,inventory-only,no,unreviewed,yes,,,function,capacity,false,semantic review pending
 backend/app/discovery/providers/kube_resources.py,Application source,inventory-only,no,unreviewed,yes,,,function,storage,false,semantic review pending
+backend/app/discovery/providers/kubernetes.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/discovery/providers/kubernetes.py,Application source,inventory-only,no,unreviewed,yes,,,function,cluster,false,semantic review pending
 backend/app/discovery/providers/kubernetes.py,Application source,inventory-only,no,unreviewed,yes,,,class,Kubernetes,false,semantic review pending
 backend/app/discovery/providers/kubernetes.py,Application source,inventory-only,no,unreviewed,yes,,,function,Kubernetes.__init__,false,semantic review pending
 backend/app/discovery/providers/kubernetes.py,Application source,inventory-only,no,unreviewed,yes,,,function,Kubernetes.check_health,false,semantic review pending
 backend/app/discovery/providers/kubernetes.py,Application source,inventory-only,no,unreviewed,yes,,,function,Kubernetes.discover,false,semantic review pending
 backend/app/discovery/providers/kubernetes.py,Application source,inventory-only,no,unreviewed,yes,,,function,Kubernetes.snapshot,false,semantic review pending
+backend/app/discovery/providers/linux.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/discovery/providers/linux.py,Application source,inventory-only,no,unreviewed,yes,,,class,Snapshot,false,semantic review pending
 backend/app/discovery/providers/linux.py,Application source,inventory-only,no,unreviewed,yes,,,function,executable,false,semantic review pending
 backend/app/discovery/providers/linux.py,Application source,inventory-only,no,unreviewed,yes,,,function,collect,false,semantic review pending
@@ -145,6 +161,7 @@ backend/app/discovery/providers/linux.py,Application source,inventory-only,no,un
 backend/app/discovery/providers/linux.py,Application source,inventory-only,no,unreviewed,yes,,,function,LinuxProvider.read,true,semantic review pending
 backend/app/discovery/providers/linux.py,Application source,inventory-only,no,unreviewed,yes,,,function,LinuxProvider.observations,true,semantic review pending
 backend/app/discovery/providers/linux.py,Application source,inventory-only,no,unreviewed,yes,,,function,LinuxProvider.discover,false,semantic review pending
+backend/app/discovery/providers/management.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/discovery/providers/management.py,Application source,inventory-only,no,unreviewed,yes,,,function,load,false,semantic review pending
 backend/app/discovery/providers/management.py,Application source,inventory-only,no,unreviewed,yes,,,function,routeros,false,semantic review pending
 backend/app/discovery/providers/management.py,Application source,inventory-only,no,unreviewed,yes,,,function,snmpv3,false,semantic review pending
@@ -153,23 +170,27 @@ backend/app/discovery/providers/management.py,Application source,inventory-only,
 backend/app/discovery/providers/management.py,Application source,inventory-only,no,unreviewed,yes,,,function,Management.__init__,false,semantic review pending
 backend/app/discovery/providers/management.py,Application source,inventory-only,no,unreviewed,yes,,,function,Management.inventory,false,semantic review pending
 backend/app/discovery/providers/management.py,Application source,inventory-only,no,unreviewed,yes,,,function,Management.refresh,false,semantic review pending
+backend/app/discovery/providers/neighbors.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/discovery/providers/neighbors.py,Application source,inventory-only,no,unreviewed,yes,,,class,Entry,false,semantic review pending
 backend/app/discovery/providers/neighbors.py,Application source,inventory-only,no,unreviewed,yes,,,class,Neighbors,false,semantic review pending
 backend/app/discovery/providers/neighbors.py,Application source,inventory-only,no,unreviewed,yes,,,function,Neighbors.__init__,false,semantic review pending
 backend/app/discovery/providers/neighbors.py,Application source,inventory-only,no,unreviewed,yes,,,function,Neighbors.discover,false,semantic review pending
 backend/app/discovery/providers/neighbors.py,Application source,inventory-only,no,unreviewed,yes,,,function,Neighbors.read,false,semantic review pending
+backend/app/discovery/providers/reverse_dns.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/discovery/providers/reverse_dns.py,Application source,inventory-only,no,unreviewed,yes,,,function,lookup,true,semantic review pending
 backend/app/discovery/providers/reverse_dns.py,Application source,inventory-only,no,unreviewed,yes,,,class,Resolver,false,semantic review pending
 backend/app/discovery/providers/reverse_dns.py,Application source,inventory-only,no,unreviewed,yes,,,function,Resolver.__init__,false,semantic review pending
 backend/app/discovery/providers/reverse_dns.py,Application source,inventory-only,no,unreviewed,yes,,,function,Resolver.enrich,false,semantic review pending
 backend/app/discovery/providers/reverse_dns.py,Application source,inventory-only,no,unreviewed,yes,,,function,Resolver.worker,false,semantic review pending
 backend/app/discovery/providers/reverse_dns.py,Application source,inventory-only,no,unreviewed,yes,,,function,Resolver._attach,false,semantic review pending
+backend/app/discovery/providers/routes.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/discovery/providers/routes.py,Application source,inventory-only,no,unreviewed,yes,,,class,NextHop,false,semantic review pending
 backend/app/discovery/providers/routes.py,Application source,inventory-only,no,unreviewed,yes,,,class,Entry,false,semantic review pending
 backend/app/discovery/providers/routes.py,Application source,inventory-only,no,unreviewed,yes,,,class,Route,false,semantic review pending
 backend/app/discovery/providers/routes.py,Application source,inventory-only,no,unreviewed,yes,,,function,normalize,false,semantic review pending
 backend/app/discovery/providers/routes.py,Application source,inventory-only,no,unreviewed,yes,,,class,Routes,false,semantic review pending
 backend/app/discovery/providers/routes.py,Application source,inventory-only,no,unreviewed,yes,,,function,Routes.read,false,semantic review pending
+backend/app/discovery/registry.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/discovery/registry.py,Application source,inventory-only,no,unreviewed,yes,,,function,_identity,false,semantic review pending
 backend/app/discovery/registry.py,Application source,inventory-only,no,unreviewed,yes,,,class,DiscoveryProviderRegistry,true,semantic review pending
 backend/app/discovery/registry.py,Application source,inventory-only,no,unreviewed,yes,,,function,DiscoveryProviderRegistry.__init__,false,semantic review pending
@@ -179,27 +200,35 @@ backend/app/discovery/registry.py,Application source,inventory-only,no,unreviewe
 backend/app/discovery/registry.py,Application source,inventory-only,no,unreviewed,yes,,,function,DiscoveryProviderRegistry.remove,true,semantic review pending
 backend/app/discovery/service.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/domain/__init__.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+backend/app/domain/applications.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/domain/applications.py,Application source,inventory-only,no,unreviewed,yes,,,class,Application,false,semantic review pending
 backend/app/domain/applications.py,Application source,inventory-only,no,unreviewed,yes,,,class,Dependency,false,semantic review pending
 backend/app/domain/applications.py,Application source,inventory-only,no,unreviewed,yes,,,class,ServiceEvidence,false,semantic review pending
+backend/app/domain/assets.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/domain/assets.py,Application source,inventory-only,no,unreviewed,yes,,,class,AssetType,false,semantic review pending
 backend/app/domain/assets.py,Application source,inventory-only,no,unreviewed,yes,,,class,AssetStatus,false,semantic review pending
 backend/app/domain/assets.py,Application source,inventory-only,no,unreviewed,yes,,,class,IdentifierType,false,semantic review pending
 backend/app/domain/assets.py,Application source,inventory-only,no,unreviewed,yes,,,class,AssetIdentifier,false,semantic review pending
 backend/app/domain/assets.py,Application source,inventory-only,no,unreviewed,yes,,,class,Asset,false,semantic review pending
 backend/app/domain/assets.py,Application source,inventory-only,no,unreviewed,yes,,,function,Asset.validate_observation_times,false,semantic review pending
+backend/app/domain/base.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/domain/base.py,Application source,inventory-only,no,unreviewed,yes,,,function,utc_now,false,semantic review pending
 backend/app/domain/base.py,Application source,inventory-only,no,unreviewed,yes,,,class,DomainModel,false,semantic review pending
+backend/app/domain/hostnames.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/domain/hostnames.py,Application source,inventory-only,no,unreviewed,yes,,,function,hostname,false,semantic review pending
+backend/app/domain/management.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/domain/management.py,Application source,inventory-only,no,unreviewed,yes,,,class,Interface,false,semantic review pending
 backend/app/domain/management.py,Application source,inventory-only,no,unreviewed,yes,,,class,Device,false,semantic review pending
 backend/app/domain/management.py,Application source,inventory-only,no,unreviewed,yes,,,function,Device.validate_scope,false,semantic review pending
 backend/app/domain/management.py,Application source,inventory-only,no,unreviewed,yes,,,function,rates,false,semantic review pending
+backend/app/domain/observations.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/domain/observations.py,Application source,inventory-only,no,unreviewed,yes,,,class,AssetObservation,false,semantic review pending
+backend/app/domain/relationships.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/domain/relationships.py,Application source,inventory-only,no,unreviewed,yes,,,class,RelationshipType,false,semantic review pending
 backend/app/domain/relationships.py,Application source,inventory-only,no,unreviewed,yes,,,class,AssetRelationship,false,semantic review pending
 backend/app/domain/relationships.py,Application source,inventory-only,no,unreviewed,yes,,,function,AssetRelationship.validate_relationship,false,semantic review pending
 backend/app/intelligence/__init__.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+backend/app/intelligence/configuration.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/intelligence/configuration.py,Application source,inventory-only,no,unreviewed,yes,,,class,ConfigurationError,true,semantic review pending
 backend/app/intelligence/configuration.py,Application source,inventory-only,no,unreviewed,yes,,,function,ConfigurationError.__init__,false,semantic review pending
 backend/app/intelligence/configuration.py,Application source,inventory-only,no,unreviewed,yes,,,class,Configuration,false,semantic review pending
@@ -218,6 +247,7 @@ backend/app/intelligence/configuration.py,Application source,inventory-only,no,u
 backend/app/intelligence/configuration.py,Application source,inventory-only,no,unreviewed,yes,,,function,ProviderConfiguration.probe,false,semantic review pending
 backend/app/intelligence/configuration.py,Application source,inventory-only,no,unreviewed,yes,,,function,ProviderConfiguration.check,false,semantic review pending
 backend/app/intelligence/configuration.py,Application source,inventory-only,no,unreviewed,yes,,,function,ProviderConfiguration.watch,false,semantic review pending
+backend/app/intelligence/conversation.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/intelligence/conversation.py,Application source,inventory-only,no,unreviewed,yes,,,class,Message,false,semantic review pending
 backend/app/intelligence/conversation.py,Application source,inventory-only,no,unreviewed,yes,,,class,Conversation,false,semantic review pending
 backend/app/intelligence/conversation.py,Application source,inventory-only,no,unreviewed,yes,,,class,PriorMessage,false,semantic review pending
@@ -239,6 +269,7 @@ backend/app/intelligence/conversation.py,Application source,inventory-only,no,un
 backend/app/intelligence/conversation.py,Application source,inventory-only,no,unreviewed,yes,,,function,Conversations.complete,false,semantic review pending
 backend/app/intelligence/conversation.py,Application source,inventory-only,no,unreviewed,yes,,,function,Conversations.persist,false,semantic review pending
 backend/app/intelligence/conversation.py,Application source,inventory-only,no,unreviewed,yes,,,function,Conversations.reason,false,semantic review pending
+backend/app/intelligence/evidence.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/intelligence/evidence.py,Application source,inventory-only,no,unreviewed,yes,,,class,Question,true,semantic review pending
 backend/app/intelligence/evidence.py,Application source,inventory-only,no,unreviewed,yes,,,function,Question.intent,true,semantic review pending
 backend/app/intelligence/evidence.py,Application source,inventory-only,no,unreviewed,yes,,,class,Evidence,true,semantic review pending
@@ -256,7 +287,9 @@ backend/app/intelligence/evidence.py,Application source,inventory-only,no,unrevi
 backend/app/intelligence/evidence.py,Application source,inventory-only,no,unreviewed,yes,,,function,collect,true,semantic review pending
 backend/app/intelligence/evidence.py,Application source,inventory-only,no,unreviewed,yes,,,function,finding,true,semantic review pending
 backend/app/intelligence/evidence.py,Application source,inventory-only,no,unreviewed,yes,,,function,assess,true,semantic review pending
+backend/app/intelligence/privacy.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/intelligence/privacy.py,Application source,inventory-only,no,unreviewed,yes,,,function,safe_text,false,semantic review pending
+backend/app/intelligence/providers.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/intelligence/providers.py,Application source,inventory-only,no,unreviewed,yes,,,class,ContextItem,true,semantic review pending
 backend/app/intelligence/providers.py,Application source,inventory-only,no,unreviewed,yes,,,function,valid_model,false,semantic review pending
 backend/app/intelligence/providers.py,Application source,inventory-only,no,unreviewed,yes,,,function,ollama_origin,false,semantic review pending
@@ -278,12 +311,14 @@ backend/app/intelligence/providers.py,Application source,inventory-only,no,unrev
 backend/app/intelligence/providers.py,Application source,inventory-only,no,unreviewed,yes,,,function,HTTPProvider.verify_openai_model,false,semantic review pending
 backend/app/intelligence/providers.py,Application source,inventory-only,no,unreviewed,yes,,,function,HTTPProvider._json,false,semantic review pending
 backend/app/intelligence/retrieval.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+backend/app/intelligence/service.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/intelligence/service.py,Application source,inventory-only,no,unreviewed,yes,,,class,Status,true,semantic review pending
 backend/app/intelligence/service.py,Application source,inventory-only,no,unreviewed,yes,,,class,Answer,true,semantic review pending
 backend/app/intelligence/service.py,Application source,inventory-only,no,unreviewed,yes,,,class,Intelligence,true,semantic review pending
 backend/app/intelligence/service.py,Application source,inventory-only,no,unreviewed,yes,,,function,Intelligence.__init__,false,semantic review pending
 backend/app/intelligence/service.py,Application source,inventory-only,no,unreviewed,yes,,,function,Intelligence.health,true,semantic review pending
 backend/app/intelligence/service.py,Application source,inventory-only,no,unreviewed,yes,,,function,Intelligence.ask,true,semantic review pending
+backend/app/intelligence/tools.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/intelligence/tools.py,Application source,inventory-only,no,unreviewed,yes,,,class,Classification,false,semantic review pending
 backend/app/intelligence/tools.py,Application source,inventory-only,no,unreviewed,yes,,,class,ActionError,true,semantic review pending
 backend/app/intelligence/tools.py,Application source,inventory-only,no,unreviewed,yes,,,function,ActionError.__init__,false,semantic review pending
@@ -327,6 +362,7 @@ backend/app/intelligence/tools.py,Application source,inventory-only,no,unreviewe
 backend/app/intelligence/tools.py,Application source,inventory-only,no,unreviewed,yes,,,function,Actions.finish,false,semantic review pending
 backend/app/intelligence/tools.py,Application source,inventory-only,no,unreviewed,yes,,,function,Actions.check_integration,false,semantic review pending
 backend/app/inventory/__init__.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+backend/app/inventory/addresses.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/inventory/addresses.py,Application source,inventory-only,no,unreviewed,yes,,,function,addresses,true,semantic review pending
 backend/app/inventory/addresses.py,Application source,inventory-only,no,unreviewed,yes,,,function,category,true,semantic review pending
 backend/app/inventory/addresses.py,Application source,inventory-only,no,unreviewed,yes,,,class,Interface,false,semantic review pending
@@ -340,10 +376,13 @@ backend/app/inventory/addresses.py,Application source,inventory-only,no,unreview
 backend/app/inventory/addresses.py,Application source,inventory-only,no,unreviewed,yes,,,function,Evidence.__init__,false,semantic review pending
 backend/app/inventory/addresses.py,Application source,inventory-only,no,unreviewed,yes,,,function,Evidence.current,false,semantic review pending
 backend/app/inventory/addresses.py,Application source,inventory-only,no,unreviewed,yes,,,function,Evidence.service,false,semantic review pending
+backend/app/inventory/applications.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/inventory/applications.py,Application source,inventory-only,no,unreviewed,yes,,,function,configured,false,semantic review pending
 backend/app/inventory/applications.py,Application source,inventory-only,no,unreviewed,yes,,,function,kubernetes,false,semantic review pending
 backend/app/inventory/applications.py,Application source,inventory-only,no,unreviewed,yes,,,function,inventory,false,semantic review pending
+backend/app/inventory/associations.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/inventory/associations.py,Application source,inventory-only,no,unreviewed,yes,,,function,associate,true,semantic review pending
+backend/app/inventory/catalog.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/inventory/catalog.py,Application source,inventory-only,no,unreviewed,yes,,,function,inventory_id,true,semantic review pending
 backend/app/inventory/catalog.py,Application source,inventory-only,no,unreviewed,yes,,,function,reported,true,semantic review pending
 backend/app/inventory/catalog.py,Application source,inventory-only,no,unreviewed,yes,,,class,Entry,false,semantic review pending
@@ -354,11 +393,14 @@ backend/app/inventory/catalog.py,Application source,inventory-only,no,unreviewed
 backend/app/inventory/catalog.py,Application source,inventory-only,no,unreviewed,yes,,,function,Catalog.__call__,false,semantic review pending
 backend/app/inventory/catalog.py,Application source,inventory-only,no,unreviewed,yes,,,function,Catalog.entry,true,semantic review pending
 backend/app/inventory/catalog.py,Application source,inventory-only,no,unreviewed,yes,,,function,search_term,false,semantic review pending
+backend/app/inventory/compute.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/inventory/compute.py,Application source,inventory-only,no,unreviewed,yes,,,class,Node,false,semantic review pending
 backend/app/inventory/compute.py,Application source,inventory-only,no,unreviewed,yes,,,function,latest,false,semantic review pending
+backend/app/inventory/display_names.py,Application source,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
 backend/app/inventory/display_names.py,Application source,inventory-only,no,unreviewed,yes,,,class,DisplayName,true,semantic review pending
 backend/app/inventory/display_names.py,Application source,inventory-only,no,unreviewed,yes,,,function,DisplayName.printable,true,semantic review pending
 backend/app/inventory/display_names.py,Application source,inventory-only,no,unreviewed,yes,,,function,save_display_name,true,semantic review pending
+backend/app/inventory/kube_health.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/inventory/kube_health.py,Application source,inventory-only,no,unreviewed,yes,,,class,Assessment,false,semantic review pending
 backend/app/inventory/kube_health.py,Application source,inventory-only,no,unreviewed,yes,,,function,assess,false,semantic review pending
 backend/app/inventory/kube_health.py,Application source,inventory-only,no,unreviewed,yes,,,function,cluster,false,semantic review pending
@@ -367,13 +409,16 @@ backend/app/inventory/kube_health.py,Application source,inventory-only,no,unrevi
 backend/app/inventory/kube_health.py,Application source,inventory-only,no,unreviewed,yes,,,function,endpoints,false,semantic review pending
 backend/app/inventory/kube_health.py,Application source,inventory-only,no,unreviewed,yes,,,function,resource,false,semantic review pending
 backend/app/inventory/kube_health.py,Application source,inventory-only,no,unreviewed,yes,,,function,evaluate,false,semantic review pending
+backend/app/inventory/names.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/inventory/names.py,Application source,inventory-only,no,unreviewed,yes,,,class,Name,false,semantic review pending
 backend/app/inventory/names.py,Application source,inventory-only,no,unreviewed,yes,,,function,load_names,false,semantic review pending
 backend/app/inventory/names.py,Application source,inventory-only,no,unreviewed,yes,,,function,names,false,semantic review pending
+backend/app/inventory/network.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/inventory/network.py,Application source,inventory-only,no,unreviewed,yes,,,class,Device,false,semantic review pending
 backend/app/inventory/network.py,Application source,inventory-only,no,unreviewed,yes,,,function,Device.identity,false,semantic review pending
 backend/app/inventory/network.py,Application source,inventory-only,no,unreviewed,yes,,,function,build,false,semantic review pending
 backend/app/inventory/network.py,Application source,inventory-only,no,unreviewed,yes,,,function,project,false,semantic review pending
+backend/app/inventory/reconcile.py,Application source,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
 backend/app/inventory/reconcile.py,Application source,inventory-only,no,unreviewed,yes,,,class,Conflict,true,semantic review pending
 backend/app/inventory/reconcile.py,Application source,inventory-only,no,unreviewed,yes,,,class,Resolution,true,semantic review pending
 backend/app/inventory/reconcile.py,Application source,inventory-only,no,unreviewed,yes,,,function,_normalize,true,semantic review pending
@@ -382,12 +427,14 @@ backend/app/inventory/reconcile.py,Application source,inventory-only,no,unreview
 backend/app/inventory/reconcile.py,Application source,inventory-only,no,unreviewed,yes,,,function,_project,true,semantic review pending
 backend/app/inventory/reconcile.py,Application source,inventory-only,no,unreviewed,yes,,,function,reconcile,true,semantic review pending
 backend/app/inventory/reconcile.py,Application source,inventory-only,no,unreviewed,yes,,,function,ingest,true,semantic review pending
+backend/app/inventory/resources.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/inventory/resources.py,Application source,inventory-only,no,unreviewed,yes,,,function,snapshots,false,semantic review pending
 backend/app/inventory/resources.py,Application source,inventory-only,no,unreviewed,yes,,,function,link,false,semantic review pending
 backend/app/inventory/resources.py,Application source,inventory-only,no,unreviewed,yes,,,function,pod_chain,false,semantic review pending
 backend/app/inventory/resources.py,Application source,inventory-only,no,unreviewed,yes,,,function,pod_context,true,semantic review pending
 backend/app/inventory/resources.py,Application source,inventory-only,no,unreviewed,yes,,,function,health_counts,false,semantic review pending
 backend/app/inventory/resources.py,Application source,inventory-only,no,unreviewed,yes,,,function,record,false,semantic review pending
+backend/app/inventory/topology.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/inventory/topology.py,Application source,inventory-only,no,unreviewed,yes,,,class,Support,false,semantic review pending
 backend/app/inventory/topology.py,Application source,inventory-only,no,unreviewed,yes,,,function,Support.of,false,semantic review pending
 backend/app/inventory/topology.py,Application source,inventory-only,no,unreviewed,yes,,,class,Relation,false,semantic review pending
@@ -398,8 +445,10 @@ backend/app/inventory/topology.py,Application source,inventory-only,no,unreviewe
 backend/app/inventory/topology.py,Application source,inventory-only,no,unreviewed,yes,,,function,Graph.inspect,false,semantic review pending
 backend/app/inventory/topology.py,Application source,inventory-only,no,unreviewed,yes,,,function,Graph.classify,false,semantic review pending
 backend/app/inventory/topology.py,Application source,inventory-only,no,unreviewed,yes,,,function,group_links,true,semantic review pending
+backend/app/inventory/vendors.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/inventory/vendors.py,Application source,inventory-only,no,unreviewed,yes,,,function,allocations,false,semantic review pending
 backend/app/inventory/vendors.py,Application source,inventory-only,no,unreviewed,yes,,,function,vendor,false,semantic review pending
+backend/app/main.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/main.py,Application source,inventory-only,no,unreviewed,yes,,,function,configured_service,false,semantic review pending
 backend/app/main.py,Application source,inventory-only,no,unreviewed,yes,,,function,create_app,true,semantic review pending
 backend/app/main.py,Application source,inventory-only,no,unreviewed,yes,,,function,lifespan,false,semantic review pending
@@ -407,6 +456,7 @@ backend/app/main.py,Application source,inventory-only,no,unreviewed,yes,,,functi
 backend/app/main.py,Application source,inventory-only,no,unreviewed,yes,,,function,provider_configuration_error,false,semantic review pending
 backend/app/main.py,Application source,inventory-only,no,unreviewed,yes,,,function,internal,false,semantic review pending
 backend/app/main.py,Application source,inventory-only,no,unreviewed,yes,,,function,root,false,semantic review pending
+backend/app/monitoring.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/monitoring.py,Application source,inventory-only,no,unreviewed,yes,,,class,Endpoint,false,semantic review pending
 backend/app/monitoring.py,Application source,inventory-only,no,unreviewed,yes,,,function,Endpoint.identity,false,semantic review pending
 backend/app/monitoring.py,Application source,inventory-only,no,unreviewed,yes,,,class,Connection,false,semantic review pending
@@ -423,6 +473,7 @@ backend/app/monitoring.py,Application source,inventory-only,no,unreviewed,yes,,,
 backend/app/monitoring.py,Application source,inventory-only,no,unreviewed,yes,,,function,Monitor.health_resource,false,semantic review pending
 backend/app/monitoring.py,Application source,inventory-only,no,unreviewed,yes,,,function,Monitor.evidence,false,semantic review pending
 backend/app/monitoring.py,Application source,inventory-only,no,unreviewed,yes,,,function,Monitor.check,false,semantic review pending
+backend/app/ordering.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/ordering.py,Application source,inventory-only,no,unreviewed,yes,,,function,natural,false,semantic review pending
 backend/app/ordering.py,Application source,inventory-only,no,unreviewed,yes,,,function,address,false,semantic review pending
 backend/app/ordering.py,Application source,inventory-only,no,unreviewed,yes,,,function,order,false,semantic review pending
@@ -430,11 +481,14 @@ backend/app/persistence/__init__.py,Application source,inventory-only,no,unrevie
 backend/app/persistence/contracts.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/persistence/sqlite.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/telemetry/__init__.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+backend/app/telemetry/alerts.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/telemetry/alerts.py,Application source,inventory-only,no,unreviewed,yes,,,function,annotation,false,semantic review pending
 backend/app/telemetry/alerts.py,Application source,inventory-only,no,unreviewed,yes,,,function,alerts,false,semantic review pending
+backend/app/telemetry/catalog.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/telemetry/catalog.py,Application source,inventory-only,no,unreviewed,yes,,,function,register,false,semantic review pending
 backend/app/telemetry/catalog.py,Application source,inventory-only,no,unreviewed,yes,,,function,expression,false,semantic review pending
 backend/app/telemetry/catalog.py,Application source,inventory-only,no,unreviewed,yes,,,function,weighted,false,semantic review pending
+backend/app/telemetry/client.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/telemetry/client.py,Application source,inventory-only,no,unreviewed,yes,,,class,Source,false,semantic review pending
 backend/app/telemetry/client.py,Application source,inventory-only,no,unreviewed,yes,,,class,Unavailable,false,semantic review pending
 backend/app/telemetry/client.py,Application source,inventory-only,no,unreviewed,yes,,,class,Client,false,semantic review pending
@@ -443,6 +497,7 @@ backend/app/telemetry/client.py,Application source,inventory-only,no,unreviewed,
 backend/app/telemetry/client.py,Application source,inventory-only,no,unreviewed,yes,,,function,Client.query,false,semantic review pending
 backend/app/telemetry/client.py,Application source,inventory-only,no,unreviewed,yes,,,function,Client.status,false,semantic review pending
 backend/app/telemetry/client.py,Application source,inventory-only,no,unreviewed,yes,,,function,sources,false,semantic review pending
+backend/app/telemetry/metrics.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/telemetry/metrics.py,Application source,inventory-only,no,unreviewed,yes,,,class,Metric,false,semantic review pending
 backend/app/telemetry/metrics.py,Application source,inventory-only,no,unreviewed,yes,,,class,Sample,false,semantic review pending
 backend/app/telemetry/metrics.py,Application source,inventory-only,no,unreviewed,yes,,,function,sample,false,semantic review pending
@@ -461,6 +516,7 @@ backend/app/telemetry/metrics.py,Application source,inventory-only,no,unreviewed
 backend/app/telemetry/metrics.py,Application source,inventory-only,no,unreviewed,yes,,,function,Cache.__init__,false,semantic review pending
 backend/app/telemetry/metrics.py,Application source,inventory-only,no,unreviewed,yes,,,function,Cache.remember,true,semantic review pending
 backend/app/telemetry/metrics.py,Application source,inventory-only,no,unreviewed,yes,,,function,Cache.get,false,semantic review pending
+backend/app/telemetry/targets.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/telemetry/targets.py,Application source,inventory-only,no,unreviewed,yes,,,function,labels,false,semantic review pending
 backend/app/telemetry/targets.py,Application source,inventory-only,no,unreviewed,yes,,,function,classify,false,semantic review pending
 backend/app/telemetry/targets.py,Application source,inventory-only,no,unreviewed,yes,,,class,Target,false,semantic review pending
@@ -468,10 +524,13 @@ backend/app/telemetry/targets.py,Application source,inventory-only,no,unreviewed
 backend/app/telemetry/targets.py,Application source,inventory-only,no,unreviewed,yes,,,function,duration,false,semantic review pending
 backend/app/telemetry/targets.py,Application source,inventory-only,no,unreviewed,yes,,,function,parse,false,semantic review pending
 backend/app/telemetry/targets.py,Application source,inventory-only,no,unreviewed,yes,,,function,targets,false,semantic review pending
+backend/app/telemetry/workloads.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/app/telemetry/workloads.py,Application source,inventory-only,no,unreviewed,yes,,,function,summaries,false,semantic review pending
 backend/app/telemetry/workloads.py,Application source,inventory-only,no,unreviewed,yes,,,function,rollup_history,true,semantic review pending
+backend/container_app.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/container_app.py,Application source,inventory-only,no,unreviewed,yes,,,function,packaged,false,semantic review pending
 backend/container_app.py,Application source,inventory-only,no,unreviewed,yes,,,function,ready,false,semantic review pending
+backend/kube_bootstrap.py,Application source,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/kube_bootstrap.py,Application source,inventory-only,no,unreviewed,yes,,,function,require,false,semantic review pending
 backend/kube_bootstrap.py,Application source,inventory-only,no,unreviewed,yes,,,function,kubectl,false,semantic review pending
 backend/kube_bootstrap.py,Application source,inventory-only,no,unreviewed,yes,,,function,selected_cluster,false,semantic review pending
@@ -484,20 +543,25 @@ backend/requirements-dev.lock,Configuration,inventory-only,no,unreviewed,unknown
 backend/requirements-dev.txt,Other,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/requirements.txt,Other,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/__init__.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+backend/tests/kube_acceptance.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/kube_acceptance.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,resource,false,semantic review pending
 backend/tests/kube_acceptance.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,owner,false,semantic review pending
+backend/tests/passive_fixture.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/passive_fixture.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,cache,false,semantic review pending
 backend/tests/passive_fixture.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,seed,false,semantic review pending
 backend/tests/passive_fixture.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,persist,false,semantic review pending
+backend/tests/simulated_provider.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/simulated_provider.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,class,SimulatedProvider,false,semantic review pending
 backend/tests/simulated_provider.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,SimulatedProvider.__init__,false,semantic review pending
 backend/tests/simulated_provider.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,SimulatedProvider.check_health,false,semantic review pending
 backend/tests/simulated_provider.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,SimulatedProvider.discover,false,semantic review pending
 backend/tests/simulated_provider.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,make_context,false,semantic review pending
+backend/tests/telemetry_benchmark.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/telemetry_benchmark.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,run,false,semantic review pending
 backend/tests/telemetry_benchmark.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,handle,false,semantic review pending
 backend/tests/telemetry_benchmark.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,resolve,false,semantic review pending
 backend/tests/telemetry_benchmark.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,dashboard,false,semantic review pending
+backend/tests/test_acceptance_addresses.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/test_acceptance_addresses.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,run,false,semantic review pending
 backend/tests/test_acceptance_addresses.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,port,false,semantic review pending
 backend/tests/test_acceptance_addresses.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_interface_ranking_and_history,false,semantic review pending
@@ -511,6 +575,7 @@ backend/tests/test_acceptance_addresses.py,Tests and fixtures,inventory-only,no,
 backend/tests/test_acceptance_addresses.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_reverse_timeout_reaps_process_and_does_not_cache_diagnostics,false,semantic review pending
 backend/tests/test_acceptance_addresses.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,block,false,semantic review pending
 backend/tests/test_acceptance_addresses.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_no_mac_cache_overlap_cannot_inherit_installation,false,semantic review pending
+backend/tests/test_catalog.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/test_catalog.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,transaction,false,semantic review pending
 backend/tests/test_catalog.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_scoped_candidates_paging_and_lifecycle,false,semantic review pending
 backend/tests/test_catalog.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_v1_upgrade_alias_restart_clear_and_stale_writers,false,semantic review pending
@@ -520,6 +585,7 @@ backend/tests/test_catalog.py,Tests and fixtures,inventory-only,no,unreviewed,ye
 backend/tests/test_catalog.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_node_reported_addresses_and_verified_chain,false,semantic review pending
 backend/tests/test_catalog.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_cached_hints_are_scoped_and_provisional_names_survive_restart,false,semantic review pending
 backend/tests/test_catalog.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_machine_id_is_never_published,false,semantic review pending
+backend/tests/test_config.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/test_config.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_default_configuration,false,semantic review pending
 backend/tests/test_config.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_environment_configuration,false,semantic review pending
 backend/tests/test_config.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_cors_environment_configuration,false,semantic review pending
@@ -527,6 +593,7 @@ backend/tests/test_config.py,Tests and fixtures,inventory-only,no,unreviewed,yes
 backend/tests/test_config.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_settings_instances_are_independent,false,semantic review pending
 backend/tests/test_config.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_dotenv_configuration,false,semantic review pending
 backend/tests/test_config.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_environment_overrides_dotenv,false,semantic review pending
+backend/tests/test_conversations.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/test_conversations.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,create,false,semantic review pending
 backend/tests/test_conversations.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,message,false,semantic review pending
 backend/tests/test_conversations.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,mock_transport,false,semantic review pending
@@ -559,6 +626,7 @@ backend/tests/test_conversations.py,Tests and fixtures,inventory-only,no,unrevie
 backend/tests/test_conversations.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_active_discovery_stays_outside_assistant_registry,false,semantic review pending
 backend/tests/test_conversations.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_retrieval_uses_only_reviewed_alert_and_gpu_samples,false,semantic review pending
 backend/tests/test_conversations.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,read,false,semantic review pending
+backend/tests/test_demo.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/test_demo.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_defaults,false,semantic review pending
 backend/tests/test_demo.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,check_storage,false,semantic review pending
 backend/tests/test_demo.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_separate,false,semantic review pending
@@ -566,6 +634,7 @@ backend/tests/test_demo.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,
 backend/tests/test_demo.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_demo_shutdown,false,semantic review pending
 backend/tests/test_demo.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_same_path_rejected,false,semantic review pending
 backend/tests/test_demo.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_disabled_demo_api,false,semantic review pending
+backend/tests/test_discovery_execution.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/test_discovery_execution.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,make_context,false,semantic review pending
 backend/tests/test_discovery_execution.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,make_observation,false,semantic review pending
 backend/tests/test_discovery_execution.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,make_error,false,semantic review pending
@@ -594,6 +663,7 @@ backend/tests/test_discovery_execution.py,Tests and fixtures,inventory-only,no,u
 backend/tests/test_discovery_execution.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_result_rejects_invalid_timestamp_order,false,semantic review pending
 backend/tests/test_discovery_execution.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_result_calculates_execution_duration,false,semantic review pending
 backend/tests/test_discovery_execution.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_result_serialization_roundtrip,false,semantic review pending
+backend/tests/test_discovery_models.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/test_discovery_models.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,make_metadata,false,semantic review pending
 backend/tests/test_discovery_models.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,make_health,false,semantic review pending
 backend/tests/test_discovery_models.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_provider_metadata_defaults_to_agentless,false,semantic review pending
@@ -613,6 +683,7 @@ backend/tests/test_discovery_models.py,Tests and fixtures,inventory-only,no,unre
 backend/tests/test_discovery_models.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_provider_health_rejects_negative_latency,false,semantic review pending
 backend/tests/test_discovery_models.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_provider_health_rejects_naive_timestamp,false,semantic review pending
 backend/tests/test_discovery_models.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_provider_health_serialization_roundtrip,false,semantic review pending
+backend/tests/test_discovery_orchestrator.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/test_discovery_orchestrator.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,orchestrator,false,semantic review pending
 backend/tests/test_discovery_orchestrator.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,class,WaitingProvider,false,semantic review pending
 backend/tests/test_discovery_orchestrator.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,WaitingProvider.__init__,false,semantic review pending
@@ -638,6 +709,7 @@ backend/tests/test_discovery_orchestrator.py,Tests and fixtures,inventory-only,n
 backend/tests/test_discovery_orchestrator.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,class,Invalid,false,semantic review pending
 backend/tests/test_discovery_orchestrator.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,Invalid.discover,false,semantic review pending
 backend/tests/test_discovery_orchestrator.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_empty_batch,false,semantic review pending
+backend/tests/test_discovery_provider.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/test_discovery_provider.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_protocol_exposes_typed_async_operations,false,semantic review pending
 backend/tests/test_discovery_provider.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_health_is_instance_specific_and_does_not_start_discovery,false,semantic review pending
 backend/tests/test_discovery_provider.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_discovery_preserves_context_and_observation_provenance,false,semantic review pending
@@ -645,6 +717,7 @@ backend/tests/test_discovery_provider.py,Tests and fixtures,inventory-only,no,un
 backend/tests/test_discovery_provider.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_pending_discovery_propagates_cancellation,false,semantic review pending
 backend/tests/test_discovery_provider.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,class,WaitingProvider,false,semantic review pending
 backend/tests/test_discovery_provider.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,WaitingProvider.discover,false,semantic review pending
+backend/tests/test_discovery_registry.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/test_discovery_registry.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,class,StubProvider,false,semantic review pending
 backend/tests/test_discovery_registry.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,StubProvider.__init__,false,semantic review pending
 backend/tests/test_discovery_registry.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_composite_lookup_sorted_snapshot_and_independent_removal,false,semantic review pending
@@ -652,6 +725,7 @@ backend/tests/test_discovery_registry.py,Tests and fixtures,inventory-only,no,un
 backend/tests/test_discovery_registry.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_registries_are_independent,false,semantic review pending
 backend/tests/test_discovery_registry.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_missing_identity_raises_key_error_without_mutation,false,semantic review pending
 backend/tests/test_discovery_registry.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_invalid_identity_rejected_by_all_operations,false,semantic review pending
+backend/tests/test_domain.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/test_domain.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,make_identifier,false,semantic review pending
 backend/tests/test_domain.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_asset_identifiers_are_unique,false,semantic review pending
 backend/tests/test_domain.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_asset_collection_defaults_are_independent,false,semantic review pending
@@ -665,6 +739,7 @@ backend/tests/test_domain.py,Tests and fixtures,inventory-only,no,unreviewed,yes
 backend/tests/test_domain.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_observation_serialization_roundtrip,false,semantic review pending
 backend/tests/test_domain.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_relationship_rejects_self_reference,false,semantic review pending
 backend/tests/test_domain.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_relationship_serialization_roundtrip,false,semantic review pending
+backend/tests/test_health.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/test_health.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_health,false,semantic review pending
 backend/tests/test_health.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_root,false,semantic review pending
 backend/tests/test_health.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_openapi_health_route,false,semantic review pending
@@ -672,6 +747,7 @@ backend/tests/test_health.py,Tests and fixtures,inventory-only,no,unreviewed,yes
 backend/tests/test_health.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_health_rejects_unsupported_method,false,semantic review pending
 backend/tests/test_health.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_configured_cors_origin,false,semantic review pending
 backend/tests/test_health.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_unconfigured_cors_origin,false,semantic review pending
+backend/tests/test_intelligence.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/test_intelligence.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,settings,true,semantic review pending
 backend/tests/test_intelligence.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,seed,true,semantic review pending
 backend/tests/test_intelligence.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,save,false,semantic review pending
@@ -704,6 +780,7 @@ backend/tests/test_intelligence.py,Tests and fixtures,inventory-only,no,unreview
 backend/tests/test_intelligence.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,collect,false,semantic review pending
 backend/tests/test_intelligence.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,class,Provider,false,semantic review pending
 backend/tests/test_intelligence.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,Provider.infer,false,semantic review pending
+backend/tests/test_kube_auth.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/test_kube_auth.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_explicit,false,semantic review pending
 backend/tests/test_kube_auth.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_selected_health,false,semantic review pending
 backend/tests/test_kube_auth.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,write,false,semantic review pending
@@ -712,6 +789,7 @@ backend/tests/test_kube_auth.py,Tests and fixtures,inventory-only,no,unreviewed,
 backend/tests/test_kube_auth.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,read,false,semantic review pending
 backend/tests/test_kube_auth.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,operation,false,semantic review pending
 backend/tests/test_kube_auth.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_explicit_service_account,false,semantic review pending
+backend/tests/test_kube_bootstrap.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/test_kube_bootstrap.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_render,false,semantic review pending
 backend/tests/test_kube_bootstrap.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,fixture,false,semantic review pending
 backend/tests/test_kube_bootstrap.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,run,false,semantic review pending
@@ -723,11 +801,13 @@ backend/tests/test_kube_bootstrap.py,Tests and fixtures,inventory-only,no,unrevi
 backend/tests/test_kube_bootstrap.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_plugin,false,semantic review pending
 backend/tests/test_kube_bootstrap.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_safe_failure,false,semantic review pending
 backend/tests/test_kube_bootstrap.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,fail,false,semantic review pending
+backend/tests/test_kube_health.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/test_kube_health.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_assessment,false,semantic review pending
 backend/tests/test_kube_health.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_stale_boundary,false,semantic review pending
 backend/tests/test_kube_health.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_endpoints,false,semantic review pending
 backend/tests/test_kube_health.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_slots,false,semantic review pending
 backend/tests/test_kube_health.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_ready_pod_remains_healthy_with_restart_history,false,semantic review pending
+backend/tests/test_kubernetes.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/test_kubernetes.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,fixture,false,semantic review pending
 backend/tests/test_kubernetes.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,discover,false,semantic review pending
 backend/tests/test_kubernetes.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_cluster,false,semantic review pending
@@ -758,6 +838,7 @@ backend/tests/test_kubernetes.py,Tests and fixtures,inventory-only,no,unreviewed
 backend/tests/test_kubernetes.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_delayed_binding_and_opposing_volume_references,false,semantic review pending
 backend/tests/test_kubernetes.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,pvc,false,semantic review pending
 backend/tests/test_kubernetes.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_cached_health_ages_on_read,false,semantic review pending
+backend/tests/test_management.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/test_management.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,settings,false,semantic review pending
 backend/tests/test_management.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_manual,false,semantic review pending
 backend/tests/test_management.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,mock,false,semantic review pending
@@ -767,6 +848,7 @@ backend/tests/test_management.py,Tests and fixtures,inventory-only,no,unreviewed
 backend/tests/test_management.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_auth_priv_get,false,semantic review pending
 backend/tests/test_management.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,target,false,semantic review pending
 backend/tests/test_management.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,get,false,semantic review pending
+backend/tests/test_monitoring.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/test_monitoring.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,settings,false,semantic review pending
 backend/tests/test_monitoring.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_invalid,false,semantic review pending
 backend/tests/test_monitoring.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_off,false,semantic review pending
@@ -785,6 +867,7 @@ backend/tests/test_monitoring.py,Tests and fixtures,inventory-only,no,unreviewed
 backend/tests/test_monitoring.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_invalid_endpoint_policy,false,semantic review pending
 backend/tests/test_monitoring.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_application_inventory,false,semantic review pending
 backend/tests/test_monitoring.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,reply,false,semantic review pending
+backend/tests/test_network.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/test_network.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,sighting,false,semantic review pending
 backend/tests/test_network.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_replay,false,semantic review pending
 backend/tests/test_network.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_missing_link_is_separate,false,semantic review pending
@@ -796,6 +879,7 @@ backend/tests/test_network.py,Tests and fixtures,inventory-only,no,unreviewed,ye
 backend/tests/test_network.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,counted,false,semantic review pending
 backend/tests/test_network.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,rollback,false,semantic review pending
 backend/tests/test_network.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_bounded_topology_groups,false,semantic review pending
+backend/tests/test_operations.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/test_operations.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,application,true,semantic review pending
 backend/tests/test_operations.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,factory,false,semantic review pending
 backend/tests/test_operations.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,client,false,semantic review pending
@@ -829,11 +913,13 @@ backend/tests/test_operations.py,Tests and fixtures,inventory-only,no,unreviewed
 backend/tests/test_operations.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_network_pages,false,semantic review pending
 backend/tests/test_operations.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_topology,false,semantic review pending
 backend/tests/test_operations.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_paged_run_order_and_default_compatibility,false,semantic review pending
+backend/tests/test_ordering.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/test_ordering.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_family_and_ip_order,false,semantic review pending
 backend/tests/test_ordering.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_natural_numeric_null_and_tie_order,false,semantic review pending
 backend/tests/test_ordering.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_age_and_observation_instants,false,semantic review pending
 backend/tests/test_ordering.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_partial_restarts,false,semantic review pending
 backend/tests/test_ordering.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_fractional_storage_order,false,semantic review pending
+backend/tests/test_passive.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/test_passive.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,spawn,false,semantic review pending
 backend/tests/test_passive.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,process,false,semantic review pending
 backend/tests/test_passive.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,context,false,semantic review pending
@@ -857,6 +943,7 @@ backend/tests/test_passive.py,Tests and fixtures,inventory-only,no,unreviewed,ye
 backend/tests/test_passive.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_passive_counts,false,semantic review pending
 backend/tests/test_passive.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_legacy_run,false,semantic review pending
 backend/tests/test_passive.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_integrated_topology,false,semantic review pending
+backend/tests/test_provider_configuration.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/test_provider_configuration.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_authentication_and_input_bounds,false,semantic review pending
 backend/tests/test_provider_configuration.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_precedence_persistence_and_reset,false,semantic review pending
 backend/tests/test_provider_configuration.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_revoked_policy_blocks_saved_override_after_restart,false,semantic review pending
@@ -874,6 +961,7 @@ backend/tests/test_provider_configuration.py,Tests and fixtures,inventory-only,n
 backend/tests/test_provider_configuration.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_probe_bounds_and_releases_shared_slot,false,semantic review pending
 backend/tests/test_provider_configuration.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,respond,false,semantic review pending
 backend/tests/test_provider_configuration.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,disconnected,false,semantic review pending
+backend/tests/test_reconcile.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/test_reconcile.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,db,false,semantic review pending
 backend/tests/test_reconcile.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,identifier,false,semantic review pending
 backend/tests/test_reconcile.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,sample,false,semantic review pending
@@ -887,6 +975,7 @@ backend/tests/test_reconcile.py,Tests and fixtures,inventory-only,no,unreviewed,
 backend/tests/test_reconcile.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,fail,false,semantic review pending
 backend/tests/test_reconcile.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_race,false,semantic review pending
 backend/tests/test_reconcile.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_unresolved_replay,false,semantic review pending
+backend/tests/test_service.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/test_service.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,service_for,false,semantic review pending
 backend/tests/test_service.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,execute,false,semantic review pending
 backend/tests/test_service.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_manual,false,semantic review pending
@@ -917,6 +1006,7 @@ backend/tests/test_service.py,Tests and fixtures,inventory-only,no,unreviewed,ye
 backend/tests/test_service.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_provider_cannot_supply_reconciliation_counts,false,semantic review pending
 backend/tests/test_service.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,class,Forged,false,semantic review pending
 backend/tests/test_service.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,Forged.discover,false,semantic review pending
+backend/tests/test_store.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/test_store.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,store,false,semantic review pending
 backend/tests/test_store.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_inventory,false,semantic review pending
 backend/tests/test_store.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,check,false,semantic review pending
@@ -932,6 +1022,7 @@ backend/tests/test_store.py,Tests and fixtures,inventory-only,no,unreviewed,yes,
 backend/tests/test_store.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_corruption,false,semantic review pending
 backend/tests/test_store.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_global_asset_sort,false,semantic review pending
 backend/tests/test_store.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,check,false,semantic review pending
+backend/tests/test_telemetry.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 backend/tests/test_telemetry.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,clients,false,semantic review pending
 backend/tests/test_telemetry.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,test_read,false,semantic review pending
 backend/tests/test_telemetry.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,handle,false,semantic review pending
@@ -996,30 +1087,45 @@ deploy/helm/ops/values.yaml,Deployment and CI/CD,inventory-only,no,unreviewed,un
 deployment/kubernetes/rbac/access.yaml,Deployment and CI/CD,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 deployment/kubernetes/rbac/kustomization.yaml,Deployment and CI/CD,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 docs/.gitkeep,Other,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
-docs/architecture/README.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see coverage report for outstanding repository-wide work.
-docs/architecture/api.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see coverage report for outstanding repository-wide work.
-docs/architecture/discovery.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see coverage report for outstanding repository-wide work.
-docs/architecture/frontend.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see coverage report for outstanding repository-wide work.
-docs/architecture/intelligence.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
-docs/architecture/persistence.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see coverage report for outstanding repository-wide work.
+docs/README.md,Markdown,reviewed-partial,yes,updated,unknown,,,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
+docs/architecture/README.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
+docs/architecture/api.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
+docs/architecture/application-flows.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
+docs/architecture/discovery.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
+docs/architecture/frontend.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
+docs/architecture/intelligence.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
+docs/architecture/persistence.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
 docs/architecture/security.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 docs/configuration.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 docs/containers.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+docs/coverage/ledger.csv,Other,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
+docs/coverage/report.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
 docs/development.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+docs/glossary.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
 docs/helm.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 docs/installation.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 docs/kubernetes-access.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 docs/kubernetes.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
-docs/phase-05.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see coverage report for outstanding repository-wide work.
-docs/phase-06.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see coverage report for outstanding repository-wide work.
+docs/operator-guide.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
+docs/phase-01.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+docs/phase-02.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+docs/phase-03.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+docs/phase-04.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+docs/phase-05.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
+docs/phase-06.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
 docs/phase-07.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 docs/phase-08.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
-docs/phase-08R.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see coverage report for outstanding repository-wide work.
+docs/phase-08R.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
 docs/phase-09.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 docs/phase-10.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
-docs/phase-14.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
-docs/phase-16.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see coverage report for outstanding repository-wide work.
+docs/phase-11.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+docs/phase-12.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+docs/phase-13.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+docs/phase-14.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
+docs/phase-15.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+docs/phase-16.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
 docs/releases.md,Markdown,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+docs/troubleshooting.md,Markdown,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
 frontend/.dockerignore,Other,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 frontend/.env.example,Other,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 frontend/.gitignore,Other,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
@@ -1104,10 +1210,12 @@ rs_validate_app.sh,Shell and operator tooling,inventory-only,no,unreviewed,unkno
 run_backend.sh,Shell and operator tooling,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 run_frontend.sh,Shell and operator tooling,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 scripts/.gitkeep,Shell and operator tooling,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+scripts/ci/chart.py,Shell and operator tooling,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 scripts/ci/chart.py,Shell and operator tooling,inventory-only,no,unreviewed,yes,,,function,install,false,semantic review pending
 scripts/ci/chart.py,Shell and operator tooling,inventory-only,no,unreviewed,yes,,,function,check_credentials,false,semantic review pending
 scripts/ci/chart.py,Shell and operator tooling,inventory-only,no,unreviewed,yes,,,function,check,true,semantic review pending
 scripts/ci/chart.py,Shell and operator tooling,inventory-only,no,unreviewed,yes,,,function,render,true,semantic review pending
+scripts/ci/release.py,Shell and operator tooling,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 scripts/ci/release.py,Shell and operator tooling,inventory-only,no,unreviewed,yes,,,function,run,false,semantic review pending
 scripts/ci/release.py,Shell and operator tooling,inventory-only,no,unreviewed,yes,,,function,api,false,semantic review pending
 scripts/ci/release.py,Shell and operator tooling,inventory-only,no,unreviewed,yes,,,function,validate,false,semantic review pending
@@ -1116,18 +1224,27 @@ scripts/ci/release.py,Shell and operator tooling,inventory-only,no,unreviewed,ye
 scripts/ci/release.py,Shell and operator tooling,inventory-only,no,unreviewed,yes,,,function,blob,false,semantic review pending
 scripts/ci/release.py,Shell and operator tooling,inventory-only,no,unreviewed,yes,,,function,build,false,semantic review pending
 scripts/ci/release.py,Shell and operator tooling,inventory-only,no,unreviewed,yes,,,function,publish,false,semantic review pending
+scripts/ci/supply.py,Shell and operator tooling,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 scripts/ci/supply.py,Shell and operator tooling,inventory-only,no,unreviewed,yes,,,function,tools,false,semantic review pending
 scripts/ci/supply.py,Shell and operator tooling,inventory-only,no,unreviewed,yes,,,function,scan,false,semantic review pending
 scripts/ci/supply.py,Shell and operator tooling,inventory-only,no,unreviewed,yes,,,function,run,false,semantic review pending
+scripts/ci/test_release.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 scripts/ci/test_release.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,class,Release,false,semantic review pending
 scripts/ci/test_release.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,Release.test_subject_and_revision,false,semantic review pending
 scripts/ci/test_release.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,Release.put,false,semantic review pending
 scripts/ci/test_release.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,Release.test_fail_closed,false,semantic review pending
+scripts/docs/coverage.py,Shell and operator tooling,reviewed-partial,yes,updated,unknown,,docs/README.md,,,,Review is scoped; see docs/coverage/report.md for outstanding repository-wide work.
+scripts/docs/coverage.py,Shell and operator tooling,inventory-only,no,unreviewed,yes,,,function,category,true,semantic review pending
+scripts/docs/coverage.py,Shell and operator tooling,inventory-only,no,unreviewed,yes,,,function,python_symbols,true,semantic review pending
+scripts/docs/coverage.py,Shell and operator tooling,inventory-only,no,unreviewed,yes,,,function,walk,false,semantic review pending
+scripts/docs/coverage.py,Shell and operator tooling,inventory-only,no,unreviewed,yes,,,function,main,true,semantic review pending
 scripts/setup/bootstrap.sh,Shell and operator tooling,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 scripts/setup/preinstall.sh,Shell and operator tooling,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+scripts/validation/containers.py,Shell and operator tooling,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 scripts/validation/containers.py,Shell and operator tooling,inventory-only,no,unreviewed,yes,,,function,run,false,semantic review pending
 scripts/validation/containers.py,Shell and operator tooling,inventory-only,no,unreviewed,yes,,,function,api,false,semantic review pending
 scripts/validation/helm-live.sh,Shell and operator tooling,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
+scripts/validation/test_validator.py,Tests and fixtures,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
 scripts/validation/test_validator.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,class,Validator,true,semantic review pending
 scripts/validation/test_validator.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,Validator.setUp,false,semantic review pending
 scripts/validation/test_validator.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,Validator.invoke,false,semantic review pending
@@ -1142,18 +1259,3 @@ scripts/validation/test_validator.py,Tests and fixtures,inventory-only,no,unrevi
 scripts/validation/test_validator.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,Validator.test_interrupt,false,semantic review pending
 scripts/validation/test_validator.py,Tests and fixtures,inventory-only,no,unreviewed,yes,,,function,Validator.interrupt,false,semantic review pending
 scripts/validation/validate.sh,Shell and operator tooling,inventory-only,no,unreviewed,unknown,,,,,,semantic review pending
-docs/README.md,Markdown,reviewed-partial,yes,updated,yes,,,,,,Review is scoped; see coverage report for outstanding repository-wide work.
-docs/operator-guide.md,Markdown,reviewed-partial,yes,updated,yes,,docs/README.md,,,,Review is scoped; see coverage report for outstanding repository-wide work.
-docs/phase-04.md,Markdown,added-in-working-tree,yes,pending,yes,,docs/coverage/report.md,,,,New Phase 16B file; semantic review pending.
-docs/phase-03.md,Markdown,added-in-working-tree,yes,pending,yes,,docs/coverage/report.md,,,,New Phase 16B file; semantic review pending.
-docs/phase-15.md,Markdown,added-in-working-tree,yes,pending,yes,,docs/coverage/report.md,,,,New Phase 16B file; semantic review pending.
-docs/glossary.md,Markdown,reviewed-partial,yes,updated,yes,,docs/README.md,,,,Review is scoped; see coverage report for outstanding repository-wide work.
-docs/phase-01.md,Markdown,added-in-working-tree,yes,pending,yes,,docs/coverage/report.md,,,,New Phase 16B file; semantic review pending.
-docs/phase-13.md,Markdown,added-in-working-tree,yes,pending,yes,,docs/coverage/report.md,,,,New Phase 16B file; semantic review pending.
-docs/phase-02.md,Markdown,added-in-working-tree,yes,pending,yes,,docs/coverage/report.md,,,,New Phase 16B file; semantic review pending.
-docs/troubleshooting.md,Markdown,reviewed-partial,yes,updated,yes,,docs/README.md,,,,Review is scoped; see coverage report for outstanding repository-wide work.
-docs/phase-12.md,Markdown,added-in-working-tree,yes,pending,yes,,docs/coverage/report.md,,,,New Phase 16B file; semantic review pending.
-docs/phase-11.md,Markdown,added-in-working-tree,yes,pending,yes,,docs/coverage/report.md,,,,New Phase 16B file; semantic review pending.
-docs/coverage/report.md,Markdown,reviewed-partial,yes,updated,yes,,docs/README.md,,,,Review is scoped; see coverage report for outstanding repository-wide work.
-docs/architecture/application-flows.md,Markdown,reviewed-partial,yes,updated,yes,,docs/README.md,,,,Review is scoped; see coverage report for outstanding repository-wide work.
-scripts/docs/coverage.py,Shell and operator tooling,reviewed-partial,yes,updated,yes,,docs/README.md,,,,Review is scoped; see coverage report for outstanding repository-wide work.
