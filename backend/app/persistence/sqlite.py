@@ -273,6 +273,149 @@ class _Session:
         )
         return [_decode(DiscoveryResult, row) for row in rows]
 
+    def recent_runs(self, limit: int, *, run: UUID | None = None) -> list[dict]:
+        where = "WHERE r.id=?" if run else ""
+        params = (str(run),) if run else ()
+        rows = self.db.execute(
+            """SELECT r.id, r.provider,
+            json_extract(r.data,'$.provider_instance_id'), json_extract(r.data,'$.completed_at'),
+            json_extract(r.data,'$.status'), json_extract(r.data,'$.reconciliation'),
+            json_array_length(r.data,'$.observations'), json_array_length(r.data,'$.errors')
+            FROM runs AS r """
+            + where
+            + " ORDER BY r.stamp DESC,r.id LIMIT ?",
+            (*params, _page(limit, 0)[0]),
+        )
+        results = [
+            dict(
+                discovery_run_id=UUID(i),
+                provider_id=p,
+                provider_instance_id=k,
+                completed_at=datetime.fromisoformat(t),
+                status=s,
+                reconciliation=json.loads(r) if r else None,
+                observation_count=o,
+                error_count=e,
+                superseded=False,
+            )
+            for i, p, k, t, s, r, o, e in rows
+        ]
+        if run and results:
+            results[0]["superseded"] = bool(
+                self.db.execute(
+                    """SELECT 1 FROM runs AS newer JOIN runs AS target ON target.id=?
+                WHERE newer.provider=target.provider
+                AND json_extract(newer.data,'$.provider_instance_id') =
+                    json_extract(target.data,'$.provider_instance_id')
+                AND (newer.stamp > target.stamp OR
+                    (newer.stamp = target.stamp AND newer.id < target.id))
+                LIMIT 1""",
+                    (str(run),),
+                ).fetchone()
+            )
+        return results
+
+    def run_observation_preview(self, run: UUID) -> list[tuple[str, str, str]]:
+        """Read a small typed projection without decoding a full run or its error payload."""
+        return list(
+            self.db.execute(
+                """SELECT json_extract(o.value,'$.id'), json_extract(o.value,'$.asset_type'),
+            json_extract(o.value,'$.status')
+            FROM runs JOIN json_each(runs.data,'$.observations') AS o
+            WHERE runs.id=? LIMIT 2""",
+                (str(run),),
+            )
+        )
+
+    def ai_configuration(self) -> str | None:
+        row = self.db.execute("SELECT data FROM ai_configuration WHERE id=1").fetchone()
+        return row[0] if row else None
+
+    def set_ai_configuration(self, data: str | None) -> None:
+        if data is None:
+            self.db.execute("DELETE FROM ai_configuration WHERE id=1")
+        else:
+            self.db.execute(
+                "INSERT INTO ai_configuration VALUES(1,?) ON CONFLICT(id) "
+                "DO UPDATE SET data=excluded.data",
+                (data,),
+            )
+
+    def conversations(self) -> list[dict]:
+        rows = self.db.execute(
+            "SELECT id,title,created_at,updated_at FROM conversations ORDER BY updated_at DESC,id"
+        )
+        return [dict(id=UUID(i), title=t, created_at=c, updated_at=u) for i, t, c, u in rows]
+
+    def conversation(self, key: UUID) -> dict | None:
+        row = self.db.execute(
+            "SELECT id,title,created_at,updated_at,messages FROM conversations WHERE id=?",
+            (str(key),),
+        ).fetchone()
+        if not row:
+            return None
+        return dict(
+            id=UUID(row[0]),
+            title=row[1],
+            created_at=row[2],
+            updated_at=row[3],
+            messages=json.loads(row[4]),
+        )
+
+    def save_conversation(self, key: UUID, title: str, messages: str, stamp: str) -> None:
+        self.db.execute(
+            """INSERT INTO conversations(id,title,created_at,updated_at,messages) VALUES(?,?,?,?,?)
+            ON CONFLICT(id) DO UPDATE SET title=excluded.title,
+            updated_at=excluded.updated_at,messages=excluded.messages""",
+            (str(key), title, stamp, stamp, messages),
+        )
+
+    def actions(self, conversation: UUID) -> list[dict]:
+        return [
+            json.loads(data)
+            for (data,) in self.db.execute(
+                "SELECT data FROM conversation_actions WHERE conversation=? "
+                "ORDER BY stamp DESC,id LIMIT 100",
+                (str(conversation),),
+            )
+        ]
+
+    def action(self, conversation: UUID, key: UUID) -> dict | None:
+        row = self.db.execute(
+            "SELECT data FROM conversation_actions WHERE conversation=? AND id=?",
+            (str(conversation), str(key)),
+        ).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def active_actions(self) -> list[dict]:
+        return [
+            json.loads(data)
+            for (data,) in self.db.execute(
+                "SELECT data FROM conversation_actions WHERE status IN ('approved','running')"
+            )
+        ]
+
+    def save_action(
+        self, conversation: UUID, key: UUID, status: str, stamp: str, data: str
+    ) -> None:
+        self.db.execute(
+            """INSERT INTO conversation_actions VALUES(?,?,?,?,?) ON CONFLICT(id)
+            DO UPDATE SET status=excluded.status,data=excluded.data""",
+            (str(key), str(conversation), status, stamp, data),
+        )
+        # Pending and in-flight actions keep their records until they reach a terminal state.
+        self.db.execute(
+            """DELETE FROM conversation_actions WHERE id IN (
+            SELECT id FROM conversation_actions WHERE conversation=?
+            AND status NOT IN ('proposed','approved','running')
+            ORDER BY stamp DESC,id LIMIT -1 OFFSET 80
+        )""",
+            (str(conversation),),
+        )
+
+    def delete_conversation(self, key: UUID) -> None:
+        self.db.execute("DELETE FROM conversations WHERE id=?", (str(key),))
+
 
 # SQLite header marker prevents accidental reuse in either direction.
 _DEMO_ID = 0x5253444D
@@ -325,6 +468,18 @@ class SQLiteStore:
             db.execute("""CREATE TABLE IF NOT EXISTS display_names(
                 subject TEXT PRIMARY KEY NOT NULL, name TEXT,
                 revision INTEGER NOT NULL CHECK(revision > 0)) WITHOUT ROWID""")
+            db.execute("""CREATE TABLE IF NOT EXISTS ai_configuration(
+                id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS conversations(
+                id TEXT PRIMARY KEY NOT NULL, title TEXT NOT NULL,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL, messages TEXT NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS conversation_actions(
+                id TEXT PRIMARY KEY NOT NULL, conversation TEXT NOT NULL, status TEXT NOT NULL,
+                stamp TEXT NOT NULL, data TEXT NOT NULL)""")
+            db.execute("""CREATE INDEX IF NOT EXISTS conversation_action_history
+                ON conversation_actions(conversation,stamp DESC,id)""")
+            db.execute("""CREATE INDEX IF NOT EXISTS conversation_action_state
+                ON conversation_actions(status)""")
             try:
                 return operation(_Session(db, self._cache))
             finally:

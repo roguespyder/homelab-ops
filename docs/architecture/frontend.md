@@ -148,6 +148,17 @@ Requests, limits, claim sizes and provisioned capacity retain their units.
 Keep technical fields in disclosures and relationship links next to the
 supporting health and configuration evidence.
 
+## AI provider settings
+
+The Settings navigation at `/settings` owns provider selection, model and
+enablement controls. It displays the saved selection, effective provider,
+source, inference availability and the last explicit connectivity result.
+Choose an authorized Ollama origin, request installed models or enter a
+model ID manually, then save. Test saved connection checks model metadata.
+OpenAI displays only deployment credential status. The Assistant links to
+Settings and continues to show stored provider and model attribution for
+earlier turns.
+
 ## Assistant
 
 The [Assistant](intelligence.md) at `/assistant` reads authenticated provider
@@ -164,4 +175,10 @@ Citations open the matching disclosure and focus the supporting record. Resource
 detail views for inventory assets and discovery runs. Other resource UUIDs
 can represent synthetic series or source identities. Refresh clears the
 previous answer and rereads status and health without sending another question.
-Questions are not persisted in browser storage.
+The conversation panel keeps independent histories in the backend. Each turn
+shows provider attribution or fallback, plus expandable recorded evidence
+with application-generated links. Action cards show the proposed effect and
+target, with explicit confirmation and rejection. The dashboard polls active
+outcomes and reports expiry. Cancelling inference or switching conversations
+does not change approved operations. Browser credentials and raw provider
+replies stay outside browser storage.

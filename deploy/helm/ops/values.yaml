@@ -59,4 +59,6 @@ intelligence:
   maxOutputSize: 4096
   concurrency: 2
   ollamaBaseUrl: "" # Trusted origin only. This value is visible in the ConfigMap.
+  ollamaAllowedOrigins: [] # Additional origins operators may select at runtime.
+  allowOpenAI: false # Permit selection from Settings with another deployment default.
   openaiSecret: "" # Existing Secret name only, key openai_api_key

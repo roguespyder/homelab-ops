@@ -1,9 +1,13 @@
 # Infrastructure intelligence
 
-The [Assistant](frontend.md) reads recorded observations. It cannot start a
-discovery run, contact a monitored endpoint, query Prometheus or change a
-resource. The [API](api.md#intelligence) works with inference disabled.
-Provider availability has no role in readiness or discovery scheduling.
+The [Assistant](frontend.md#assistant) provides deterministic assessments and
+optional conversational inference over recorded observations. Infrastructure
+access stays read-only. Separately confirmed application actions can update
+asset display metadata or request configured read-only discovery. Provider
+availability has no role in readiness or discovery scheduling.
+
+The diagram shows the existing assessment contract. Conversations use the
+same provider transport with the dialogue contract described below.
 
 ```mermaid
 flowchart TD
@@ -73,9 +77,9 @@ rereads available data. Range queries and weighted cluster totals never
 replace instant node samples. Concurrent group and single-metric reads can
 finish out of order, so the later request wins per source and metric.
 
-## Inference and privacy
+## Deterministic assessment inference and privacy
 
-[The service](../../backend/app/intelligence/service.py) checks for the
+For `POST /intelligence/ask`, [the assessment service](../../backend/app/intelligence/service.py) checks for the
 substrings `workload`, `evidence` and `attention` in that order, ignoring
 case. Everything else selects summary. This keeps operator prose and any
 embedded instructions or identifiers out of the prompt. The tradeoff is
@@ -128,6 +132,31 @@ assessment and expose only a coarse failure category. A subsequent question
 can retry. See [configuration](../configuration.md#assistant),
 [deployment](../helm.md#assistant) and [Phase 14](../phase-14.md).
 
+## Provider configuration
+
+The authenticated Settings interface manages a non-secret override for
+deterministic, Ollama or OpenAI operation. Deployment defaults and policy
+come from the backend [environment](../configuration.md#assistant).
+Deployment policy constrains runtime enablement, eligible origins and
+external inference. A saved override incompatible with current policy
+falls back to deterministic and can be replaced or reset. Demo ignores
+runtime records. Settings reads and application startup make no provider calls.
+
+Each turn and assessment uses a provider snapshot. A concurrent save
+changes future turns while earlier turns keep their original provider,
+model, and shared concurrency budget. Confirmed operations have their own
+lifecycle. When inference fails, the Assistant still uses recorded evidence.
+
+Operators can explicitly list Ollama `GET /api/tags` models and select
+one or enter a valid ID manually. A saved Ollama connectivity check
+verifies model presence using the same metadata endpoint. OpenAI checks
+the saved model using `GET /v1/models/{model}` with the deployment secret.
+Neither check submits inference. The transport rejects redirects and
+compression, limits responses to 64 KiB for Ollama and 8 KiB for OpenAI,
+and uses a deadline of at most five seconds including slot queueing.
+Successful checks establish metadata access. Inference compatibility and
+quality depend on the selected model and provider.
+
 ## Display names
 
 The dashboard resolves verified inventory and Kubernetes UUIDs through
@@ -138,10 +167,107 @@ request. Stale, missing and unknown evidence stays separate from fresh
 critical and degraded signals. Counts in the grouped view cover displayed
 signals. The overall result still includes coverage and truncation.
 
-## Future work
+## Dialogue and evidence
 
-Richer question interpretation needs a reviewed way to resolve resource
-names and time windows locally. Historical correlation depends on retained,
-dated evidence. Cross-resource diagnosis needs verified relationships and
-a way to distinguish observations, correlations and hypotheses. None of
-these capabilities is implied by the current priority selection.
+[The conversation service](../../backend/app/intelligence/conversation.py)
+sends a redacted question, a suffix of the same conversation, typed evidence
+and source gaps. The adapters share the assessment transport, configuration
+checks, deadlines and concurrency slots. Ollama uses JSON chat output.
+OpenAI uses JSON output on Responses with `store=false`. Both return a
+plain-text answer, reference IDs and optional structured candidates. Invalid
+candidates leave usable prose visible. Failed, oversized or unsupported
+answers fall back to dated local facts with an actionable status.
+
+[Retrieval](../../backend/app/intelligence/retrieval.py) ranks allowlisted
+catalog records and scoped Kubernetes and network projections using terms
+from the latest question and recent operator messages. It also reads recent
+discovery outcomes, monitored application samples, reviewed instant
+Prometheus pressure and GPU samples, and active Alertmanager records. GPU
+capacity comes from observed Kubernetes resource fields. GPU measurements
+come from the existing telemetry catalog. Capacity, utilization, health and
+identity certainty remain separate facts. The model sees reviewed labels,
+facts, timestamps and provenance. Browser routes are attached by the
+application for resolved inventory and run details.
+
+The adapter accepts citations only when their distinct IDs resolve against
+the records in the exact request that produced the answer. Source timestamps
+and retained snapshot membership distinguish recent, historical and missing
+evidence. The UI labels free-form prose as AI explanation and exposes actual
+facts separately. Citation validation verifies record identity. The operator
+can inspect those records to evaluate the model's interpretation.
+
+Dialogue keeps 40 messages per conversation. At most six prior turns,
+2,000 UTF-8 bytes per message, and the smaller of 4,800 bytes or one third
+of the configured input budget reach the provider as history. The aggregate
+input and provider output use the existing byte limits. Evidence is further
+capped at 36 records or the configured evidence limit, whichever is smaller,
+with eight facts per record and eight citations per answer. The shared
+provider deadline covers queueing, inference and any read-tool refinement.
+Initial local retrieval happens before inference. Sixteen conversations may
+have turns in flight per process, with one pending turn per conversation.
+
+## Application tools and confirmation
+
+The [static registry](../../backend/app/intelligence/tools.py) defines the
+argument and result contracts, operations bearer scope, classification,
+confirmation requirements, timeout and target limits for every tool.
+Providers return candidates with `tool` and `arguments` in ordinary JSON.
+The service validates the arguments and assigns authorization and policy
+from the registry. Two candidates and one automatic R0 tool execution may
+occur per turn. One optional refinement can cite its read results.
+
+| Class | Handling |
+| --- | --- |
+| R0 | Bounded authorized reads of inventory, Kubernetes, alerts, discovery status and evidence. Read tool execution has a four-second deadline and returns up to 12 records. |
+| A1 | Authenticated approval of an exact proposal ID. Alias writes time out after five seconds. Discovery completion is tracked for up to five minutes across up to 16 configured providers. |
+| A2 | Execution disabled. Phase 16 can add immutable previews with target revisions and explicit confirmation for destructive history or inventory operations. |
+| I3 | Live infrastructure mutation prohibited. |
+
+Alias actions require an unambiguous verified asset and preserve reported
+names and identity. The proposal displays the old and new names. An alias
+revision check and the final audit outcome share the write transaction.
+Discovery proposals bind the selected passive or read-only API providers
+and their effective policies. Approval revalidates scope, enablement and
+busy state. Existing orchestration applies its limits and records actual
+run outcomes. Active-mode providers are outside the Assistant tool's
+allowlist. The run details show resulting observation records. Simulation
+disables inference and A1 tool execution.
+
+Ten proposals can remain pending per conversation, each for ten minutes.
+The application authenticates every decision and accepts only an approve
+or reject choice. The existing bearer scope identifies the shared
+operator context. The model, ordinary conversation text and an approved
+proposal's display fields carry no authorization. A serialized transition
+from proposed to approved prevents replay. The worker rechecks the bearer
+configuration and target immediately before the operation. Up to eight
+approved or running actions are admitted across the process.
+
+The audit records decisions, timestamps, typed arguments, outcomes and
+bounded result projections. Startup marks approved or running records
+as interrupted with a failed outcome. The system never replays them.
+Browser cancellation and disconnects cancel inference before history is
+committed and release slots. Cancellation after the persistence boundary
+can race with a saved turn. For non-streaming providers, remote processing
+may continue after local transport closure. Approved actions
+have independent lifetimes. Discovery already accepted by the scheduler
+may continue after the Assistant deadline, and available run IDs remain
+visible in the action history.
+
+## Coverage and extensions
+
+Telemetry and active alerts reflect existing dashboard reads and age out
+as evidence. Visit the Metrics and Alerts views to populate these caches.
+Historical retrieval samples recent records within retained snapshots. Cold catalog and topology projections still scale
+with retained records. Operators should keep credentials out of input;
+redaction recognizes common formats and configured operations and OpenAI
+secrets, while reviewed fields can still contain internal infrastructure
+names. External inference shares those fields with the configured provider.
+
+Provider-native function calling can translate into the same validated
+candidate contract. An integration test action can use a typed installed
+integration ID and a bounded status result from a reviewed connectivity
+service. Implementation belongs to Work Packages C and D. Future GitHub
+issue or pull request proposals would need a separate typed tool, an opt-in
+integration identity, narrowly scoped authorization and an approved preview.
+This package introduces no software-development or GitHub execution tool.
+See the [local acceptance instructions](../development.md#phase-15-work-package-b).

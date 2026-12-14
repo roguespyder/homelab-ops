@@ -147,6 +147,21 @@ class DiscoveryService:
             pass
         return ProviderHealthStatus.UNAVAILABLE, None
 
+    def policy(self, key: Key) -> Policy:
+        """Return the effective policy only for an authorized, enabled instance."""
+        if self._closed or not self.enabled(key):
+            raise PermissionError
+        return self._policies[key].model_copy(deep=True)
+
+    def request_batch(self, expected: Mapping[Key, Policy]) -> list[UUID]:
+        """Preflight all approved targets before scheduling any work on this loop."""
+        for key, policy in expected.items():
+            if self.policy(key) != policy:
+                raise PermissionError
+            if key in self._busy:
+                raise Busy
+        return [self.request(key) for key in expected]
+
     def request(self, key: Key) -> UUID:
         if self._closed or not self.enabled(key):
             raise PermissionError

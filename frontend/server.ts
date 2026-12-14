@@ -15,8 +15,23 @@ const submission = z.strictObject({
 const question = z.strictObject({
   question: z.string().trim().min(1).max(1000),
 })
+const turn = question.extend({ turn_id: z.uuid().optional() })
+const configuration = 'intelligence/configuration'
+const providerSettings = z.strictObject({
+  provider: z.enum(['deterministic', 'ollama', 'openai']),
+  enabled: z.boolean(),
+  model: z.string().max(128).regex(/^(?:[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127})?$/),
+  endpoint: z.string().max(512).nullable(),
+})
+const modelDiscovery = z.strictObject({ endpoint: z.string().max(512) })
+const decision = z.strictObject({ decision: z.enum(['approve', 'reject']) })
+const conversation = /^intelligence\/conversations\/[\da-f-]{36}$/
+const messages = /^intelligence\/conversations\/[\da-f-]{36}\/messages$/
+const cancelTurn = /^intelligence\/conversations\/[\da-f-]{36}\/messages\/[\da-f-]{36}\/cancel$/
+const decideAction = /^intelligence\/conversations\/[\da-f-]{36}\/actions\/[\da-f-]{36}$/
+const title = z.strictObject({ title: z.string().trim().min(1).max(80) })
 const reads =
-  /^(health|intelligence\/(status|health)|telemetry\/(status|targets|measurements|alerts)|network\/(management|topology|devices(\/[a-f0-9]{64}(\/(observations|names|addresses))?)?)|inventory\/(summary|clusters|nodes|applications|resources|assets(\/[\da-f-]{36}(\/(identifiers|observations))?)?)|discovery\/(providers(\/[\w.%-]+\/[\w.%-]+(\/health)?)?|runs(\/[\da-f-]{36}(\/status)?)?))$/
+  /^(health|intelligence\/(status|health|configuration|conversations(\/[\da-f-]{36}(\/actions)?)?)|telemetry\/(status|targets|measurements|alerts)|network\/(management|topology|devices(\/[a-f0-9]{64}(\/(observations|names|addresses))?)?)|inventory\/(summary|clusters|nodes|applications|resources|assets(\/[\da-f-]{36}(\/(identifiers|observations))?)?)|discovery\/(providers(\/[\w.%-]+\/[\w.%-]+(\/health)?)?|runs(\/[\da-f-]{36}(\/status)?)?))$/
 const displayName = z.strictObject({
   alias: z.string().max(80).nullable(),
   revision: z.int().nonnegative(),
@@ -125,31 +140,42 @@ export function dashboard(
       if (route.startsWith('intelligence/') && url !== path) return deny()
       if (route !== 'health' && !token?.trim()) return deny()
       let body: string | undefined
-      if (method === 'POST') {
+      if (method === 'POST' || method === 'PATCH' || method === 'DELETE') {
+        const conversationWrite =
+          method === 'POST'
+            ? route === 'intelligence/conversations' || messages.test(route) ||
+              cancelTurn.test(route) || decideAction.test(route)
+            : conversation.test(route)
+        const settingsWrite =
+          (route === configuration && (method === 'POST' || method === 'DELETE')) ||
+          (method === 'POST' && (route === configuration + '/test' || route === configuration + '/models'))
         if (
           headers.origin !== origin ||
-          !writes.test(route) ||
+          !(settingsWrite || conversationWrite || (method === 'POST' && writes.test(route))) ||
           url !== path ||
-          headers['content-type'] !== 'application/json'
+          (method !== 'DELETE' && headers['content-type'] !== 'application/json')
         )
           return deny()
         let raw = ''
         req.setEncoding('utf8')
         for await (const chunk of req) {
           raw += chunk
-          if (raw.length > 2048) return deny(413)
+          if (raw.length > 8192) return deny(413)
         }
-        if (
-          route.endsWith('/display-name') ||
-          route === 'intelligence/ask' ||
-          route === 'discovery/runs'
-        ) {
+        const schema =
+          method === 'DELETE' ? null
+          : method === 'PATCH' || route === 'intelligence/conversations' ? title
+          : messages.test(route) ? turn
+          : decideAction.test(route) ? decision
+          : route === configuration ? providerSettings
+          : route === configuration + '/models' ? modelDiscovery
+          : route.endsWith('/display-name') ? displayName
+          : route === 'intelligence/ask' ? question
+          : route === 'discovery/runs' ? submission
+          : null
+        if (schema) {
+          if (raw.length > (messages.test(route) ? 8192 : 2048)) return deny(413)
           try {
-            const schema = route.endsWith('/display-name')
-              ? displayName
-              : route === 'intelligence/ask'
-                ? question
-                : submission
             body = JSON.stringify(schema.parse(JSON.parse(raw)))
           } catch {
             return deny(422)
@@ -162,32 +188,42 @@ export function dashboard(
         route.split('/').includes('.')
       )
         return deny()
-      const result = await fetch(upstream + url, {
-        method,
-        body,
-        redirect: 'error',
-        // Allow the backend to return a deterministic fallback after the
-        // maximum 60-second inference deadline, before the browser times out.
-        signal: AbortSignal.timeout(
-          route === 'intelligence/ask'
-            ? 68000
-            : route.startsWith('telemetry/')
-              ? 34000
-              : 8000,
-        ),
-        headers: {
-          'Content-Type': 'application/json',
-          ...(route === 'health' ? {} : { Authorization: 'Bearer ' + token }),
-        },
-      })
+      const disconnect = new AbortController()
+      const onClose = () => disconnect.abort()
+      res.once('close', onClose)
+      const timeout = AbortSignal.timeout(
+        route === 'intelligence/ask' || messages.test(route)
+          ? 68000
+          : route.startsWith('telemetry/')
+            ? 34000
+            : 8000,
+      )
+      let result: globalThis.Response
+      try {
+        result = await fetch(upstream + url, {
+          method,
+          body,
+          redirect: 'error',
+          signal: AbortSignal.any([disconnect.signal, timeout]),
+          headers: {
+            'Content-Type': 'application/json',
+            ...(route === 'health' ? {} : { Authorization: 'Bearer ' + token }),
+          },
+        })
+      } finally {
+        res.off('close', onClose)
+      }
       if (!result.ok) return deny(result.status)
       const data = JSON.stringify(await result.json())
       if (token && data.includes(JSON.stringify(token).slice(1, -1)))
         return deny(502)
-      res.writeHead(result.status, { 'Content-Type': 'application/json' })
+      res.writeHead(result.status, {
+        'Content-Type': 'application/json',
+        ...(route.startsWith('intelligence/') ? { 'Cache-Control': 'no-store' } : {}),
+      })
       res.end(data)
     } catch {
-      deny(502)
+      if (!res.destroyed) deny(502)
     }
   })
 }

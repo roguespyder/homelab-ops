@@ -19,7 +19,9 @@ from app.discovery.providers.reverse_dns import Resolver
 from app.discovery.providers.routes import Routes
 from app.discovery.registry import DiscoveryProviderRegistry
 from app.discovery.service import DiscoveryService, Policy
-from app.intelligence.service import Intelligence
+from app.intelligence.configuration import ConfigurationError, ProviderConfiguration
+from app.intelligence.conversation import Conversations
+from app.intelligence.tools import Actions
 from app.inventory.catalog import Catalog
 from app.inventory.names import load_names
 from app.inventory.vendors import allocations
@@ -97,14 +99,19 @@ def create_app(
         application.state.discovery = service
         # The Assistant borrows these sources. It starts no pollers and
         # leaves database shutdown to the discovery service that owns it.
-        application.state.intelligence = Intelligence(application.state)
+        application.state.provider_configuration = ProviderConfiguration(application.state)
         application.state.names = load_names(settings)
         application.state.vendors = allocations(settings)
         application.state.catalog = Catalog(application.state.names, application.state.vendors)
+        application.state.conversations = Conversations(application.state)
+        actions = application.state.actions = Actions(application.state)
         try:
+            await application.state.provider_configuration.load()
+            await actions.recover()
             await service.start(scheduled=settings.scheduling_enabled)
             yield
         finally:
+            await actions.close()
             await service.close()
 
     application = FastAPI(
@@ -126,6 +133,12 @@ def create_app(
     @application.exception_handler(RequestValidationError)
     async def invalid(request, exc):
         return JSONResponse({"detail": "Invalid request"}, status_code=422)
+
+    @application.exception_handler(ConfigurationError)
+    async def provider_configuration_error(request, exc):
+        return JSONResponse(
+            {"detail": str(exc)}, status_code=exc.status_code, headers={"Cache-Control": "no-store"}
+        )
 
     @application.exception_handler(Exception)
     async def internal(request, exc):

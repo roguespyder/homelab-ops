@@ -38,6 +38,28 @@ Discovery providers must support:
 Automatically discovered networks must not automatically
 become authorized active scanning targets.
 
+## Assistant authorization
+
+Dialogue metadata and model output are untrusted. The provider receives
+a selected projection with bounded fields and cannot supply routes,
+credentials, execution policy or authorization. The same-origin proxy
+checks the HTTP method, path, body schema, browser origin and operations
+header. The backend verifies the operations bearer independently. A1
+decisions address the stored action UUID and cannot change its arguments.
+Read-only application queries use existing bounded services. A2 execution
+and I3 operations are disabled. See the
+[assistant registry and confirmation lifecycle](intelligence.md#application-tools-and-confirmation).
+
+Provider changes require the authenticated Settings API. Model tools
+have no access to these routes. Runtime choices only use deployment-approved
+Ollama origins and the fixed OpenAI service. Restrict backend egress and
+use trusted DNS for approved hostnames. Selecting an origin grants no
+network access beyond deployment policy. Provider requests use direct
+transport without redirects or environment proxies. Model discovery and
+connectivity checks return bounded, validated IDs or sanitized status.
+OpenAI credentials remain in deployment-managed backend secrets and are
+sent only in the fixed service's authorization header.
+
 ## Credential management
 
 Credentials must remain external to application source code.

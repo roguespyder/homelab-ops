@@ -11,6 +11,7 @@ import { grouped, device, label } from '../../lib/display'
 import { Asset, AssetType } from '../../lib/api/contracts'
 import { read, request } from '../../lib/api/operations'
 import { Link } from 'react-router-dom'
+import { Conversations } from './Conversations'
 import { Heading, Time } from '../operations/Presentation'
 
 const questions = [
@@ -25,6 +26,7 @@ const status = z.object({
   provider: z.enum(['disabled', 'ollama', 'openai', 'invalid']),
   availability: z.enum(['disabled', 'unverified', 'available', 'unavailable']),
   deterministic: z.boolean(),
+  model: z.string().nullable().optional(),
   max_question_length: z.number(),
 })
 const assessment = z.object({
@@ -101,7 +103,7 @@ export function AssistantPage() {
   // A citation belongs to the assessment returned with the suggestion.
   // Never mix it with a separately refreshed set of evidence IDs.
   const report = result?.assessment ?? health.data
-  const provider = result?.provider ?? config.data
+  const provider = config.data ?? result?.provider
   const limit = provider?.max_question_length ?? 500
 
   function refresh() {
@@ -113,7 +115,7 @@ export function AssistantPage() {
     <div className="ops assistant">
       <Heading
         title="AI Operations Assistant"
-        description="Read-only assessment of recorded infrastructure evidence"
+        description="Ask about recorded infrastructure and review proposed application actions"
       >
         <button
           disabled={ask.isPending || health.isFetching || config.isFetching}
@@ -122,6 +124,15 @@ export function AssistantPage() {
           Refresh evidence
         </button>
       </Heading>
+      <p className="flex flex-wrap gap-2 text-ops-muted">
+        <span>
+          {provider && provider.availability !== 'disabled' && provider.model
+            ? `Configured model: ${provider.model}`
+            : 'Local deterministic assessment available'}
+        </span>
+        <Link className="underline" to="/settings">AI provider settings</Link>
+      </p>
+      <Conversations limit={limit} />
       {report && (
         <Section
           title="Recorded health"

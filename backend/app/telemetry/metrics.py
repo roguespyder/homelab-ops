@@ -433,18 +433,20 @@ class Cache:
     def __init__(self):
         self.values = OrderedDict()
         self.status = {}
+        self.alerts = {}
         self.readings: dict[tuple[str, str], tuple[bool, list[Reading]]] = {}
         self._started: dict[tuple[str, str], int] = {}
         self.locks = [asyncio.Lock() for _ in range(32)]
 
-    def remember(self, source, metrics, rows, complete, *, started: int):
+    def remember(self, source, metrics, rows, complete, *, started: int, extra_metrics=()):
         """Replace each requested metric, including empty or failed reads that leave gaps."""
         # Group and single-metric requests use different query locks. A slow
         # compute response mustn't overwrite a more recent CPU-only request.
         selected = {
             key: []
             for key in metrics
-            if key in PRESSURE and started >= self._started.get((source, key), 0)
+            if (key in PRESSURE or key in extra_metrics)
+            and started >= self._started.get((source, key), 0)
         }
         if not selected:
             return
