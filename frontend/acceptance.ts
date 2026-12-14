@@ -150,12 +150,80 @@ test('manual discovery, restart and synthetic Kubernetes inventory', async (t) =
                 .map((a) => a.finished.catch(() => {})),
             ),
           )
-          expect(
+          const fits = await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          )
+
+          if (!fits) {
+            const inspectLayout = () => {
+              const describe = (element: Element) => {
+                const rect = element.getBoundingClientRect()
+                const style = getComputedStyle(element)
+
+                return {
+                  tag: element.tagName,
+                  className: element.getAttribute('class'),
+                  left: Math.round(rect.left),
+                  right: Math.round(rect.right),
+                  width: Math.round(rect.width),
+                  clientWidth: element.clientWidth,
+                  scrollWidth: element.scrollWidth,
+                  overflowX: style.overflowX,
+                  overflowY: style.overflowY,
+                  position: style.position,
+                  minWidth: style.minWidth,
+                }
+              }
+
+              return {
+                viewport: innerWidth,
+                documentWidth: document.documentElement.scrollWidth,
+                bodyWidth: document.body.scrollWidth,
+                tables: Array.from(
+                  document.querySelectorAll('.table-frame, .table-frame table'),
+                  describe,
+                ),
+                overflowing: Array.from(
+                  document.querySelectorAll('body *'),
+                )
+                  .filter(
+                    (element) =>
+                      element.getBoundingClientRect().right > innerWidth + 1,
+                  )
+                  .slice(0, 40)
+                  .map(describe),
+              }
+            }
+
+            console.log(
+              'IMMEDIATE OVERFLOW:',
+              JSON.stringify(await page.evaluate(inspectLayout), null, 2),
+            )
+
             await page.evaluate(
-              () => document.documentElement.scrollWidth <= innerWidth,
-            ),
-            page.url() + ' ' + width,
-          ).toBe(true)
+              () =>
+                new Promise<void>((resolve) =>
+                  requestAnimationFrame(() =>
+                    requestAnimationFrame(() => resolve()),
+                  ),
+                ),
+            )
+
+            console.log(
+              'AFTER TWO ANIMATION FRAMES:',
+              JSON.stringify(await page.evaluate(inspectLayout), null, 2),
+            )
+
+            await delay(250)
+
+            console.log(
+              'AFTER 250MS:',
+              JSON.stringify(await page.evaluate(inspectLayout), null, 2),
+            )
+          }
+
+          // Preserve the original acceptance condition.
+          expect(fits, page.url() + ' ' + width).toBe(true)
         }
       }
       page.setDefaultTimeout(5000)
