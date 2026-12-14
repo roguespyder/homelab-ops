@@ -114,6 +114,10 @@ test.beforeEach(async () => {
         }
         if (route.startsWith('intelligence/configuration/'))
           return res.end(JSON.stringify(data))
+        if (route === 'integrations/check') {
+          res.writeHead(200)
+          return res.end(JSON.stringify({ state: 'healthy', checked_at: time, diagnostic: null }))
+        }
         // Assistant fixtures return a synchronous answer or their own HTTP
         // error. Only discovery submissions start a simulated background job.
         if (route !== 'intelligence/ask') {
@@ -2132,4 +2136,34 @@ test('demo provider settings are read-only and omit deployment details', async (
   await expect(page.getByRole('combobox', { name: 'Provider', exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Save settings' })).toBeDisabled()
   expect(posts).toEqual([])
+})
+
+test('events and integrations show recorded and configured state responsively', async ({ page }) => {
+  fixtures['discovery/runs'] = [{
+    discovery_run_id: id,
+    ...provider,
+    started_at: time,
+    completed_at: time,
+    status: 'success',
+    reconciliation: null,
+    observation_count: 3,
+    error_count: 0,
+  }]
+  fixtures['integrations'] = [{
+    id: 'telemetry:fixture', category: 'telemetry', name: 'Fixture telemetry',
+    source: 'deployment', configured: true, enabled: true, health: 'healthy',
+    diagnostic: null, scope: ['metrics'], last_execution: time,
+  }]
+  for (const width of [360, 1280]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto(base + '/events')
+    await expect(page.getByText(/Recorded discovery run outcomes/)).toBeVisible()
+    await expect(page.getByText(/3 observations; 0 errors/)).toBeVisible()
+    await page.goto(base + '/integrations')
+    await expect(page.getByRole('heading', { name: 'Fixture telemetry' })).toBeVisible()
+    await expect(page.getByText('healthy', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Check connectivity' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Check result: healthy' })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  }
 })

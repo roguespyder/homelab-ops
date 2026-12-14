@@ -1,11 +1,13 @@
 """Disposable Compose acceptance. No operator files or external discovery."""
 
 import base64
+import hashlib
 import json
 import os
 import secrets
 import socket
 import subprocess
+import tarfile
 import tempfile
 import time
 import urllib.error
@@ -55,6 +57,7 @@ with tempfile.TemporaryDirectory() as folder:
     )
     base = f"http://127.0.0.1:{port}"
     client = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    restore_compose = None
 
     def api(path, body=None):
         headers = {
@@ -136,9 +139,64 @@ with tempfile.TemporaryDirectory() as folder:
             in ("0", "143")
             for cid in ids
         )
+        backup = root / "backup"
+        backup.mkdir(mode=0o700)
+        run(*docker, "cp", ids[1] + ":/data/.", str(backup))
+        config_digest = hashlib.sha256(
+            (sandbox / "telemetry.json").read_bytes()
+        ).digest()
+        restore_compose = compose.copy()
+        restore_compose[restore_compose.index("-p") + 1] = project + "restore"
+        archive = root / "backup.tar"
+        with tarfile.open(archive, "w") as bundle:
+            for file in backup.iterdir():
+                bundle.add(file, arcname=file.name)
+        restore = (
+            "import sys,tarfile; "
+            "tarfile.open(fileobj=sys.stdin.buffer,mode='r|')"
+            ".extractall('/data',filter='data')"
+        )
+        subprocess.run(
+            [
+                *restore_compose,
+                "run",
+                "--rm",
+                "--no-deps",
+                "-T",
+                "backend",
+                "python",
+                "-c",
+                restore,
+            ],
+            env=env,
+            input=archive.read_bytes(),
+            check=True,
+        )
+        run(*restore_compose, "up", "-d", "--wait", "--wait-timeout", "90")
+        restored_backend = run(*restore_compose, "ps", "-q", "backend")
+        run(
+            *docker,
+            "exec",
+            restored_backend,
+            "python",
+            "-c",
+            "import sqlite3; "
+            "paths=('/data/demo.sqlite','/data/inventory.sqlite'); "
+            "results=[sqlite3.connect(p).execute('PRAGMA integrity_check').fetchone()[0] "
+            "for p in paths]; "
+            "assert results == ['ok','ok'], results",
+        )
+        assert api("inventory/summary")["total"] == 6
+        assert (
+            hashlib.sha256((sandbox / "telemetry.json").read_bytes()).digest()
+            == config_digest
+        )
+        run(*restore_compose, "down", "-v", "--rmi", "local")
         run(*compose, "up", "-d", "--wait", "--wait-timeout", "90")
         assert api("inventory/summary")["total"] == 6
-        print("demo restart and isolation passed")
+        print(
+            "demo restart, isolated restore, SQLite integrity and configuration recovery passed"
+        )
         override = root / "fixture.json"
         override.write_text(
             json.dumps(
@@ -173,4 +231,12 @@ HTTPServer(("127.0.0.1",18999),Handler).serve_forever()
         assert source["connected"] and source["version"] == "3.0.0"
         print("synthetic telemetry passed")
     finally:
+        if restore_compose:
+            subprocess.run(
+                [*restore_compose, "down", "-v", "--rmi", "local"],
+                env=env,
+                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
         run(*compose, "down", "-v", "--rmi", "local")

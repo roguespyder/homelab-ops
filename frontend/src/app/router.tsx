@@ -1,13 +1,8 @@
 import { History } from '../features/operations/History'
 import { createBrowserRouter } from 'react-router-dom'
 import { AppShell } from '../components/layout/AppShell'
-import { PendingPage } from '../components/ui/PendingPage'
 import { DashboardPage } from '../features/dashboard/DashboardPage'
-
-const pendingRoutes = [
-  { path: 'events', title: 'Infrastructure Events' },
-  { path: 'integrations', title: 'Integrations' },
-]
+import { PendingPage } from '../components/ui/PendingPage'
 
 export const router = createBrowserRouter([
   {
@@ -84,6 +79,14 @@ export const router = createBrowserRouter([
       },
       { path: 'history', element: <History /> },
       {
+        path: 'events',
+        lazy: async () => ({ Component: (await import('../features/operations/Events')).Events }),
+      },
+      {
+        path: 'integrations',
+        lazy: async () => ({ Component: (await import('../features/operations/Integrations')).Integrations }),
+      },
+      {
         path: 'history/:id',
         lazy: async () => ({
           Component: (await import('../features/operations/Discovery')).RunPage,
@@ -106,10 +109,6 @@ export const router = createBrowserRouter([
           Component: (await import('../features/assistant/ProviderSettings')).ProviderSettings,
         }),
       },
-      ...pendingRoutes.map(({ path, title }) => ({
-        path,
-        element: <PendingPage title={title} />,
-      })),
       {
         path: '*',
         element: <PendingPage title="Page Not Found" />,

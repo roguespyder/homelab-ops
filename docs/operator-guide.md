@@ -38,9 +38,11 @@ backend uses a single SQLite writer; do not scale it to multiple replicas.
 Settings currently manages optional Assistant provider selection and shows
 integration status. Deployment policy, allowlists, credentials and network
 policy remain authoritative. In demo mode these controls are read-only.
-Events is a placeholder route and has no event workflow today. The Integrations
-route is also a placeholder; use the supported Settings summary and the
-configuration guides instead. This gap is tracked under issue #138.
+Events shows persisted discovery run outcomes only; it is not a general alert
+or audit feed. Integrations shows redacted configured status and permits an
+explicit bounded check. Use Settings for Assistant provider selection and the
+configuration guides for deployment-managed endpoints and credentials. Broader
+application requirements remain open under issue #138.
 
 ## Logs and reports
 

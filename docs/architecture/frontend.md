@@ -9,10 +9,12 @@ The browser never calls infrastructure providers directly.
 ## Routes and consumers
 
 `frontend/src/app/router.tsx` registers dashboard, inventory, discovery,
-network, topology, Kubernetes, telemetry, Assistant and Settings pages. Routes
-are lazy-loaded where configured. `/events` and `/integrations` currently
-render `PendingPage`; they are placeholders. Settings does implement Assistant
-provider selection and an integration summary/check. See
+network, topology, Kubernetes, telemetry, Assistant, Settings, Events and
+Integrations pages. Routes are lazy-loaded where configured. Events renders
+persisted discovery run outcomes, not a general audit feed. Integrations
+renders the existing redacted provider status and bounded explicit checks.
+Settings implements Assistant provider selection and an integration summary.
+See
 [application flows](application-flows.md) for each route's backend endpoint,
 service and persistence path.
 

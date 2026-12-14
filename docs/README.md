@@ -19,6 +19,7 @@ Use this index to find the operational guide for the task at hand.
 | Configure Kubernetes discovery | [Kubernetes guide](kubernetes.md), [access guide](kubernetes-access.md) |
 | Configure Helm or Fleet | [Helm](helm.md), [installation and Fleet](installation.md) |
 | Run tests and validation | [Development guide](development.md#validation), [validation scripts](../rs_validate_app.sh) |
+| Review release and production readiness | [Phase 17A release readiness](17-Release-Readiness-and-Production-Deployment.md), [private releases](releases.md) |
 | Review file and symbol coverage | [Coverage report](coverage/report.md), [CSV ledger](coverage/ledger.csv), [coverage tooling](../scripts/docs/coverage.py) |
 | Understand implementation history | [Phase documents](#development-phases) |
 
@@ -58,4 +59,4 @@ Phase records describe implementation history, not a runtime sequence. Phase
 - [Phase 14 — Infrastructure Intelligence and Reconciliation](14-Infrastructure-Intelligence-and-Reconciliation.md): read-only intelligence and evidence reconciliation.
 - [Phase 15 — Conversational AI and Integration Management](15-Conversational-AI-and-Integration-Management.md): persistent assistant conversations and integration workflows.
 - [Phase 16 — Application Hardening](16-Application-Hardening.md): verified corrections and documentation housekeeping; comprehensive source documentation and the proposed automated documentation engine are deferred.
-- Phase 17 — final release documentation is created only after release evidence exists.
+- [Phase 17A — Release readiness](17-Release-Readiness-and-Production-Deployment.md): automated release and deployment evidence, with live acceptance requirements retained for Phase 17B.

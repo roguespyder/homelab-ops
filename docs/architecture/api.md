@@ -82,9 +82,11 @@ observations and are not proof of an active path or current reachability. See
 
 ## Integration management
 
-Settings displays the currently supported integration summary and offers
-bounded checks. A dedicated `/integrations` page is a placeholder. Deployment
-configuration remains authoritative for credentials, endpoint and scope.
+Settings displays the integration summary. `/integrations` displays the same
+redacted status and allows explicit bounded checks. `/events` consumes
+persisted discovery run history and does not claim to show general alerts or
+audit events. Deployment configuration remains authoritative for credentials,
+endpoint and scope.
 See [Phase 15](../15-Conversational-AI-and-Integration-Management.md) and
 [application flows](application-flows.md).
 
