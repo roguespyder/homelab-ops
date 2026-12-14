@@ -1,3 +1,6 @@
+import { Interfaces, Associations, Unassociated } from './Interfaces'
+import { Rename } from './Rename'
+import { AddressPreview } from './AddressPreview'
 import { sizes } from './list'
 import { lazy, Suspense, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
@@ -8,6 +11,7 @@ import {
   AssetStatus,
   AssetType,
   Identifier,
+  IdentityState,
   Observation,
 } from '../../lib/api/contracts'
 import { device, label, source } from '../../lib/display'
@@ -27,16 +31,43 @@ export function Inventory() {
   const [query, set] = useSearchParams()
   const filters = new URLSearchParams(
     [...query].filter(([k]) =>
-      ['asset_type', 'status', 'search', 'order'].includes(k),
+      ['asset_type', 'status', 'identity', 'search', 'order', 'view'].includes(
+        k,
+      ),
     ),
   )
   const order = filters.get('order') || 'name-asc'
   filters.delete('order')
+  // Explicit types and searches span every kind. The unfiltered landing
+  // view keeps large Kubernetes object histories out of the way.
+  const all =
+    filters.get('view') === 'all' ||
+    filters.has('asset_type') ||
+    filters.has('search')
+  function switchView(showAll: boolean) {
+    const next = new URLSearchParams(query)
+    next.delete('asset_type')
+    next.delete('search')
+    next.delete('identity')
+    next.delete('status')
+    if (showAll) next.set('view', 'all')
+    else next.delete('view')
+    set(next)
+  }
   return (
     <Refresh
       title="Asset inventory"
       description="Discovered devices and verified infrastructure"
     >
+      <div className="bar">
+        <button aria-pressed={!all} onClick={() => switchView(false)}>
+          Infrastructure
+        </button>
+        <button aria-pressed={all} onClick={() => switchView(true)}>
+          All Assets
+        </button>
+        <small>Search and type filters include all assets.</small>
+      </div>
       <form
         key={query.toString()}
         className="bar"
@@ -46,6 +77,7 @@ export function Inventory() {
           new FormData(event.currentTarget).forEach((v, k) => {
             if (v) params.set(k, String(v))
           })
+          if (filters.get('view') === 'all') params.set('view', 'all')
           set(params)
         }}
       >
@@ -55,24 +87,27 @@ export function Inventory() {
             type="search"
             name="search"
             aria-label="Search assets"
-            placeholder="Search by device name"
+            placeholder="Name, IP, MAC, vendor or identifier"
             maxLength={128}
             defaultValue={query.get('search') ?? ''}
           />
         </label>
-        {Object.entries({
-          asset_type: AssetType.options,
-          status: AssetStatus.options,
-        }).map(([key, options]) => (
+        {[
+          { key: 'asset_type', any: 'All types', options: AssetType.options },
+          { key: 'status', any: 'All statuses', options: AssetStatus.options },
+          {
+            key: 'identity',
+            any: 'All identities',
+            options: IdentityState.options,
+          },
+        ].map(({ key, any, options }) => (
           <select
             key={key}
             aria-label={label(key)}
             name={key}
             defaultValue={filters.get(key) ?? ''}
           >
-            <option value="">
-              All {key === 'status' ? 'statuses' : 'types'}
-            </option>
+            <option value="">{any}</option>
             {options.map((v) => (
               <option key={v} value={v}>
                 {label(v)}
@@ -137,6 +172,12 @@ function InventoryList({
     sort,
     direction,
   })
+  if (
+    !filters.has('search') &&
+    !filters.has('asset_type') &&
+    !filters.has('view')
+  )
+    params.set('view', 'infrastructure')
   filters.forEach((v, k) => params.set(k, v))
   return (
     <Panel
@@ -180,8 +221,24 @@ function InventoryList({
                       <DeviceIcon kind={a.asset_type} />
                       {device(a)}
                     </Link>
+                    <AddressPreview
+                      addresses={a.addresses}
+                      count={a.address_count}
+                      name={device(a)}
+                      secondary={a.alias ? a.discovered_name : null}
+                    />
+                    {a.alias && a.alias !== a.discovered_name && (
+                      <small>{a.discovered_name}</small>
+                    )}
+                    {a.address_context && <small>{a.address_context}</small>}
+                    {a.possible_match && <small>Possible node match</small>}
                   </td>
-                  <td data-column="Type">{label(a.asset_type)}</td>
+                  <td data-column="Type">
+                    {a.local_host
+                      ? 'Local execution host'
+                      : label(a.asset_type)}
+                    {a.identity && <small>{label(a.identity)}</small>}
+                  </td>
                   <td data-column="Status">
                     <Badge value={a.status} />
                   </td>
@@ -189,11 +246,16 @@ function InventoryList({
                     {a.health ? <Badge value={a.health} /> : '—'}
                   </td>
                   <td data-column="Hardware">
-                    {[a.manufacturer, a.model].filter(Boolean).join(' · ') ||
-                      'Unknown'}
+                    {[
+                      a.manufacturer || (a.vendor && 'MAC · ' + a.vendor),
+                      a.model,
+                      a.hardware,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ') || 'Unknown'}
                   </td>
                   <td data-column="Operating system">
-                    {a.operating_system || 'Unknown'}
+                    {a.operating_system || '—'}
                   </td>
                   <td data-column="Last seen">
                     <Time value={a.last_seen} />
@@ -207,11 +269,14 @@ function InventoryList({
                 <button onClick={() => set(0)}>
                   Page empty · Return to first page
                 </button>
-              ) : filters.size ? (
+              ) : filters.has('search') ||
+                filters.has('status') ||
+                filters.has('identity') ||
+                filters.has('asset_type') ? (
                 'No matching devices. Clear or change the filters.'
               ) : (
                 <>
-                  No records found. No verified assets yet.{' '}
+                  No records found.{' '}
                   <Link to="/network">View discovered devices</Link>
                 </>
               )}
@@ -240,15 +305,6 @@ function InventoryList({
   )
 }
 
-const network = [
-  'ipv4',
-  'ipv6',
-  'mac_address',
-  'interface',
-  'network_prefix',
-  'hostname',
-  'fqdn',
-]
 const ComputeAsset = lazy(async () => ({
   default: (await import('./Compute')).ComputeAsset,
 }))
@@ -262,20 +318,71 @@ export function AssetDetails() {
   return (
     <div className="ops" key={path}>
       <Heading title="Asset details">
-        <Link to="/assets">← All assets</Link>
+        <Link to="/assets">Infrastructure</Link>
+        <Link to="/assets?view=all">All Assets</Link>
       </Heading>
-      <Panel schema={Asset} path={path} title="Device overview">
-        {(a) => (
+      <Panel
+        schema={Asset}
+        path={path}
+        title="Device overview"
+        summary={(a) => (
+          <span className="collapsed-only">
+            {device(a)} · {label(a.status)}
+          </span>
+        )}
+        related={(a) => (
           <>
-            <div className="bar">
-              <h2>
-                <span className="device">
-                  <DeviceIcon kind={a.asset_type} />
-                  {device(a)}
-                </span>
-              </h2>
-              <Badge value={a.status} />
-            </div>
+            {!!a.interfaces?.length && <Interfaces ports={a.interfaces} />}
+            <Pages
+              title="Network identity"
+              path={path + '/identifiers'}
+              schema={Identifier.array()}
+              initial={false}
+            >
+              {(rows) => (
+                <>
+                  {a.interfaces?.length ? (
+                    !!a.unassociated?.length && (
+                      <details>
+                        <summary>
+                          Unassociated identifiers · {a.unassociated.length}
+                        </summary>
+                        <Unassociated rows={a.unassociated} />
+                      </details>
+                    )
+                  ) : (
+                    <>
+                      <small>
+                        Identifiers without an interface association
+                      </small>
+                      <Unassociated
+                        rows={rows.filter((i) =>
+                          [
+                            'ipv4',
+                            'ipv6',
+                            'mac_address',
+                            'hostname',
+                            'fqdn',
+                            'interface',
+                          ].includes(i.identifier_type),
+                        )}
+                      />
+                    </>
+                  )}
+                  <Technical>
+                    {rows.map((i, n) => (
+                      <div key={n}>
+                        <IdentifierValue
+                          name={label(i.identifier_type)}
+                          value={i.value}
+                        />
+                        <small>Scope · {i.scope ?? 'Unspecified'}</small>
+                      </div>
+                    ))}
+                  </Technical>
+                </>
+              )}
+            </Pages>
             {a.kubernetes && (
               <>
                 <p>
@@ -294,10 +401,56 @@ export function AssetDetails() {
                 </Suspense>
               </>
             )}
+          </>
+        )}
+      >
+        {(a) => (
+          <>
+            <div className="bar">
+              <h2>
+                <span className="device">
+                  <DeviceIcon kind={a.asset_type} />
+                  {device(a)}
+                </span>
+              </h2>
+              <Badge value={a.status} />
+              {a.identity && <Badge value={a.identity} />}
+              {a.kubernetes && <small>Kubernetes object identity</small>}
+              <Rename key={a.revision} asset={a} />
+            </div>
+            {a.alias && a.alias !== a.discovered_name && (
+              <small>Discovered · {a.discovered_name}</small>
+            )}
+            {a.address_context && <small>{a.address_context}</small>}
+            {a.kubernetes && !!a.address_count && (
+              <small>
+                Kubernetes-reported addresses · independent verification
+                required
+              </small>
+            )}
+            <AddressPreview
+              addresses={a.addresses}
+              count={a.address_count}
+              name={device(a)}
+              secondary={a.alias ? a.discovered_name : null}
+            />
+            <Associations asset={a} />
+            {a.network_key && !a.associations?.length && (
+              <p>
+                Passive cache evidence does not establish availability.{' '}
+                <Link to={'/network?device_key=' + a.network_key}>
+                  Inspect network evidence
+                </Link>
+              </p>
+            )}
             <dl className="metadata">
               {Object.entries({
-                Type: label(a.asset_type),
+                Type: a.local_host
+                  ? 'Local execution host'
+                  : label(a.asset_type),
+                ...(a.hardware ? { 'MAC address': a.hardware } : {}),
                 Manufacturer: a.manufacturer,
+                ...(a.vendor ? { 'MAC assignee': a.vendor } : {}),
                 Model: a.model,
                 'Operating system': a.operating_system,
                 'First seen': <Time value={a.first_seen} />,
@@ -319,42 +472,9 @@ export function AssetDetails() {
         )}
       </Panel>
       <Pages
-        schema={Identifier.array()}
-        path={path + '/identifiers'}
-        title="Network identity"
-      >
-        {(rows) => (
-          <>
-            {rows.some((i) => network.includes(i.identifier_type)) ? (
-              rows
-                .filter((i) => network.includes(i.identifier_type))
-                .map((i, n) => (
-                  <IdentifierValue
-                    key={n}
-                    name={label(i.identifier_type)}
-                    value={i.value}
-                  />
-                ))
-            ) : (
-              <p>No network identifiers reported on this page.</p>
-            )}
-            <Technical>
-              {rows.map((i, n) => (
-                <div key={n}>
-                  <IdentifierValue
-                    name={label(i.identifier_type)}
-                    value={i.value}
-                  />
-                  <small>Scope · {i.scope ?? 'Unspecified'}</small>
-                </div>
-              ))}
-            </Technical>
-          </>
-        )}
-      </Pages>
-      <Pages
         schema={Observation.array()}
         path={path + '/observations'}
+        initial={false}
         title="Observation history"
       >
         {(rows) =>
@@ -363,6 +483,7 @@ export function AssetDetails() {
               <div className="bar">
                 <strong>{source(o)}</strong>
                 <Badge value={o.status} />
+                <small>Confidence · {o.confidence ?? 'unspecified'}</small>
                 <Time value={o.observed_at} />
                 {o.discovery_run_id && (
                   <Link to={'/history/' + o.discovery_run_id}>
@@ -379,15 +500,19 @@ export function AssetDetails() {
                     value={o.discovery_run_id}
                   />
                 )}
-                {o.identifiers.map((i, n) => (
-                  <IdentifierValue
-                    key={n}
-                    name={
-                      label(i.identifier_type) + ' · ' + (i.scope ?? 'Unscoped')
-                    }
-                    value={i.value}
-                  />
-                ))}
+                {[...o.identifiers, ...(o.reported_addresses ?? [])].map(
+                  (i, n) => (
+                    <IdentifierValue
+                      key={n}
+                      name={
+                        label(i.identifier_type) +
+                        ' · ' +
+                        (i.scope ?? 'Unscoped')
+                      }
+                      value={i.value}
+                    />
+                  ),
+                )}
               </Technical>
             </article>
           ))

@@ -40,13 +40,42 @@ function List({
   const all = sources.flatMap((s) =>
     s.items.map((a) => ({ ...a, source: s.id })),
   )
-  if (!sources.length) return <p>Alertmanager disabled</p>
+  if (!sources.length)
+    return compact ? (
+      <Link to="/alerts">Alertmanager disabled</Link>
+    ) : (
+      <div className="integration-notice">
+        <strong>Alertmanager not configured</strong>
+        <p>
+          Add an alertmanager source with read access to the private JSON file
+          referenced by OPS_TELEMETRY_FILE and restart the backend. Demo mode
+          ignores external sources.
+        </p>
+        <Link to="/history">Review recorded discovery outcomes</Link>
+      </div>
+    )
+  const complete = sources.every((s) => s.state === 'available')
+  if (sources.every((s) => s.state === 'unavailable'))
+    return (
+      <p>
+        Alertmanager configured but unreachable or access denied. Active alert
+        count unknown. Check the endpoint, TLS and API permissions.
+      </p>
+    )
   const active = all.filter((r) => r.state === 'active' && !r.flags.length)
   const levels = [...new Set(all.map((r) => r.severity))].sort()
   const summary = (
     <>
+      {!complete && (
+        <p className="text-amber-300">
+          Partial coverage · some alert data could not be read.
+        </p>
+      )}
       <p>
-        {active.length} active · {all.length} reported
+        {!active.length && complete
+          ? 'No active alerts'
+          : active.length + ' active'}{' '}
+        · {all.length} reported
       </p>
       <div className="bar">
         {levels.map((l) => (
@@ -62,7 +91,7 @@ function List({
       ))}
     </>
   )
-  if (compact) return summary
+  if (compact || !all.length) return summary
   const change = (k: string, v: string) => {
     filters.set(k, v)
     set(0)

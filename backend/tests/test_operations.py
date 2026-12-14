@@ -21,6 +21,7 @@ BODY = {"provider_id": "simulated", "provider_instance_id": "one"}
 
 
 def application(path, provider=None, enabled=True):
+    """Keep synthetic API reads independent of operator integrations in the root .env."""
     registry = DiscoveryProviderRegistry()
     registry.register(provider or SimulatedProvider("one"))
     token = secrets.token_urlsafe()
@@ -30,9 +31,8 @@ def application(path, provider=None, enabled=True):
             registry, SQLiteStore(path), {("simulated", "one"): Policy(enabled=enabled)}
         )
 
-    return create_app(Settings(api_token=token, database_path=path), factory), {
-        "Authorization": f"Bearer {token}"
-    }
+    settings = Settings(_env_file=None, api_token=token, database_path=path, telemetry_file=None)
+    return create_app(settings, factory), {"Authorization": f"Bearer {token}"}
 
 
 @pytest.fixture

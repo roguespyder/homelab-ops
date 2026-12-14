@@ -190,3 +190,12 @@ local users and processes. The server adds a shared bearer token to a
 fixed set of operations. Never publish either listener. Simulation uses
 the same authorization checks. Production needs independent browser
 identity, authorization, CSRF protection, TLS, auditing and secret rotation.
+
+### Inventory display names
+
+The authenticated [display name write](api.md) changes only local operator
+metadata. The same-origin proxy accepts a bounded JSON body with a name
+and revision. The backend verifies editability and concurrency independently.
+Never use a label as an authorization decision, provider parameter or identity
+claim. Treat it as untrusted display text. Labels are visible to all operators
+with inventory access. Production still needs individual access and auditing.

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+export const IdentityState = z.enum(['verified', 'provisional', 'ambiguous'])
 export const AssetStatus = z.enum([
   'unknown',
   'online',
@@ -102,7 +103,70 @@ export const Summary = z.object({
   registered: count,
   enabled: count,
 })
+export const NameUpdate = z.strictObject({
+  alias: text.max(80).nullable(),
+  revision: count,
+})
+export const Identifier = z.object({
+  identifier_type: IdentifierType,
+  value: text,
+  scope: text.nullish(),
+})
+export const NetworkInterface = z.object({
+  name: text,
+  scope: text,
+  category: text,
+  kind: text.nullable(),
+  state: text.nullable(),
+  mac: text.nullable(),
+  addresses: text.array(),
+  defaults: count.array(),
+  route_observations: id.array().optional(),
+  observation: id,
+  observed_at: time,
+  run: id.nullable(),
+})
+export const AddressClaim = z.object({
+  address: text,
+  role: text,
+  instance: text,
+  asset_id: id.nullable(),
+  observation: id,
+  observed_at: time,
+  historical: z.boolean(),
+})
 export const Asset = z.object({
+  interfaces: NetworkInterface.array().optional(),
+  unassociated: Identifier.array().optional(),
+  address_context: text.nullish(),
+  possible_match: z.boolean().optional(),
+  associations: z
+    .array(
+      z.object({
+        key: text,
+        scope: text,
+        alias: text.nullable(),
+        confirmed_address: text.nullable(),
+        binding_source: text.nullish(),
+        possible: id.array(),
+        claims: AddressClaim.array(),
+      }),
+    )
+    .optional(),
+  alias_conflict: z.boolean().optional(),
+  held_alias: text.nullish(),
+  display_name: text.optional(),
+  discovered_name: text.optional(),
+  alias: text.nullish(),
+  revision: count.optional(),
+  editable: z.boolean().optional(),
+  identity: IdentityState.optional(),
+  network_key: text.nullish(),
+  local_host: z.boolean().optional(),
+  addresses: text.array().optional(),
+  address_count: count.optional(),
+  hardware: text.nullish(),
+  vendor: text.nullish(),
   health: text.nullish(),
   kubernetes: z.boolean().optional(),
   id,
@@ -119,11 +183,6 @@ export const AssetPage = z.object({
   items: Asset.array().max(100),
   total: count,
 })
-export const Identifier = z.object({
-  identifier_type: IdentifierType,
-  value: text,
-  scope: text.nullish(),
-})
 export const RequestBody = z.object({
   provider_id: text,
   provider_instance_id: text,
@@ -138,6 +197,7 @@ export const Observation = RequestBody.extend({
   confidence: z.number().nullable(),
   status: AssetStatus,
   identifiers: Identifier.array(),
+  reported_addresses: Identifier.array().optional(),
 })
 export const Provider = RequestBody.extend({
   description: text.nullish(),
@@ -191,6 +251,14 @@ export const NetworkPageData = z.object({
   items: z.array(
     z.object({
       id: z.string().regex(/^[a-f0-9]{64}$/),
+      inventory_id: id.optional(),
+      historical: text.array().optional(),
+      claims: AddressClaim.array().optional(),
+      possible: id.array().optional(),
+      confirmed_address: text.nullish(),
+      neighbor: z.boolean().optional(),
+      interface_category: text.nullish(),
+      display_name: text.nullish(),
       scope: text,
       hardware: text.nullable(),
       addresses: z.array(text),
@@ -199,7 +267,7 @@ export const NetworkPageData = z.object({
       name_count: count,
       vendor: text.nullable(),
       asset_id: id.nullable(),
-      identity: z.enum(['provisional', 'ambiguous', 'verified']),
+      identity: IdentityState,
       states: z.array(text),
       first_seen: time,
       last_seen: time,
@@ -208,6 +276,7 @@ export const NetworkPageData = z.object({
   ),
 })
 export const NetworkEvidence = z.object({
+  historical: z.boolean().optional(),
   id,
   run: id.nullable(),
   provider: text,
@@ -247,7 +316,7 @@ export const Relation = z.object({
     .string()
     .regex(/^[a-f0-9]{64}$/)
     .nullable(),
-  identity: z.enum(['provisional', 'verified', 'ambiguous']).nullish(),
+  identity: IdentityState.nullish(),
   certainty: z.enum(['observed', 'inferred', 'unknown']),
   evidence: z
     .array(

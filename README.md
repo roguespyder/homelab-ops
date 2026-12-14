@@ -15,3 +15,12 @@ The default registry is empty. Enable simulation or opt into manual Linux
 [application](docs/phase-09.md) and [network](docs/phase-10.md)
 integrations are optional. See [installation](docs/installation.md)
 for local evaluation and the Helm chart. Keep access private.
+
+**Assets** starts with infrastructure, including unverified passive devices.
+Search across inventory or select **All Assets** for application objects.
+See [local host discovery and operator names](docs/configuration.md#local-inventory).
+
+Open **AI Assistant** for [read-only health findings](docs/architecture/intelligence.md)
+with dated evidence and recommendations. No model is required. Review the
+[configuration](docs/configuration.md#assistant) before opting into Ollama
+or OpenAI. See [Phase 14 acceptance](docs/phase-14.md).

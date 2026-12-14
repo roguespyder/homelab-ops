@@ -1,3 +1,4 @@
+import { PanelControls } from './Section'
 import { createPortal } from 'react-dom'
 import { RouteSlot } from '../../components/layout/routeSlot'
 import { useState, useContext, type ReactNode } from 'react'
@@ -21,6 +22,7 @@ import {
 import { timestamp } from '../../lib/display'
 const icons: Record<string, LucideIcon> = {
   router: Router,
+  network_device: Network,
   switch: Network,
   access_point: Wifi,
   physical_host: Server,
@@ -60,6 +62,7 @@ export function Heading({
           {description && <small>{description}</small>}
         </div>
         {children}
+        <PanelControls />
       </>,
       target,
     )

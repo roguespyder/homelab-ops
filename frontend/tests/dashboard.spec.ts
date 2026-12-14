@@ -94,11 +94,15 @@ test.beforeEach(async () => {
         let body = ''
         for await (const chunk of req) body += chunk
         posts.push(body)
-        await new Promise((r) => setTimeout(r, 150))
-        res.writeHead(202)
-        data = {
-          status: body ? 'requested' : 'cancelling',
-          discovery_run_id: id,
+        // Assistant fixtures return a synchronous answer or their own HTTP
+        // error. Only discovery submissions start a simulated background job.
+        if (route !== 'intelligence/ask') {
+          await new Promise((r) => setTimeout(r, 150))
+          res.writeHead(202)
+          data = {
+            status: body ? 'requested' : 'cancelling',
+            discovery_run_id: id,
+          }
         }
       } else if (route.endsWith('/status')) {
         polls++
@@ -135,6 +139,9 @@ test('summary, connectivity and empty inventory', async ({ page }) => {
   await page.goto(base)
   await expect(page.getByText('12 online', { exact: false })).toBeVisible()
   await expect(page.getByText('API Connected')).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: /Verified assets/ }),
+  ).toHaveAttribute('href', '/assets?view=all&identity=verified')
   await page.getByText('Browse assets').click()
   await expect(page.getByText('No records found.')).toBeVisible()
 })
@@ -177,6 +184,8 @@ test('filters, pagination and escaped evidence', async ({ page }) => {
   await expect(page.getByText('Page 2', { exact: false })).toBeVisible()
   await page.getByText('Previous').click()
   await page.getByText(asset.name).first().click()
+  await page.getByLabel('Expand Network identity', { exact: true }).click()
+  await page.getByLabel('Expand Observation history', { exact: true }).click()
   await page.locator('.timeline summary').click()
   await expect(page.locator('.timeline code')).toContainText(['fixture', 'one'])
   await expect(
@@ -990,7 +999,9 @@ test('automatic refresh keeps scroll, expanded resource and cached data on failu
   expect(await page.evaluate(() => scrollY)).toBe(y)
   fixtures['inventory/resources'] = 503
   await page.clock.fastForward(16000)
-  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Service unavailable' }),
+  ).toBeVisible()
   await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   expect(posts).toEqual([])
 })
@@ -1505,4 +1516,408 @@ test('managed groups retain ambiguous LLDP evidence and scope', async ({
     }
   }
   expect(posts).toEqual([])
+})
+
+test('Assistant retains evidence on AI failure', async ({ page }) => {
+  const provider = {
+    provider: 'ollama',
+    availability: 'unavailable',
+    deterministic: true,
+    max_question_length: 500,
+  }
+  const assessment = {
+    status: 'critical',
+    summary: 'Review availability',
+    collected_at: time,
+    total: 1,
+    omitted: 0,
+    partial: false,
+    gaps: [],
+    evidence: [
+      {
+        id,
+        resource: id,
+        source: 'monitor',
+        instance: id,
+        run: null,
+        freshness: 'fresh',
+        metric: null,
+        percent: null,
+        observed_at: time,
+        signal: 'critical',
+        kind: 'application',
+      },
+    ],
+    findings: [
+      {
+        evidence: id,
+        severity: 'critical',
+        explanation: 'Check failed',
+        uncertainty: 'Cause unknown',
+        recommendation: 'Inspect the check',
+      },
+    ],
+  }
+  fixtures['intelligence/status'] = provider
+  fixtures['intelligence/health'] = assessment
+  fixtures['intelligence/ask'] = {
+    provider,
+    assessment,
+    fallback: true,
+    fallback_reason: 'provider',
+    interpretation: null,
+    intent: 'summary',
+    context_omitted: 0,
+  }
+  await page.goto(base + '/assistant')
+  await expect(page.getByText('Cause unknown')).toBeVisible()
+  await expect(page.getByLabel('Send question')).toBeDisabled()
+  await page
+    .getByText('Summarize the current health of my infrastructure.')
+    .click()
+  await page.getByLabel('Send question').click()
+  await expect(page.getByText(/AI interpretation unavailable/)).toBeVisible()
+  await expect(page.getByText('Inspect the check')).toBeVisible()
+  expect(posts.map((body) => JSON.parse(body))).toEqual([
+    { question: 'Summarize the current health of my infrastructure.' },
+  ])
+})
+
+test('Assistant displays safe cited responses and partial coverage', async ({
+  page,
+}) => {
+  const provider = {
+    provider: 'openai',
+    availability: 'available',
+    deterministic: true,
+    max_question_length: 32,
+  }
+  const assessment = {
+    status: 'degraded',
+    collected_at: time,
+    summary: '<b>Untrusted text</b>',
+    total: 2,
+    omitted: 1,
+    partial: true,
+    gaps: ['Missing measurements'],
+    evidence: [
+      {
+        id,
+        resource: id,
+        instance: id,
+        run: id,
+        kind: 'workload',
+        source: 'kubernetes',
+        freshness: 'stale',
+        observed_at: time,
+        signal: 'stale',
+        metric: null,
+        percent: null,
+      },
+    ],
+    findings: [
+      {
+        evidence: id,
+        severity: 'warning',
+        explanation: 'Stale workload',
+        uncertainty: 'Current state unknown',
+        recommendation: 'Verify timestamp',
+      },
+    ],
+  }
+  fixtures['intelligence/status'] = provider
+  fixtures['intelligence/health'] = assessment
+  fixtures['intelligence/ask'] = {
+    provider,
+    assessment,
+    fallback: false,
+    fallback_reason: null,
+    intent: 'workload',
+    context_omitted: 1,
+    interpretation: { focus: 'refresh evidence', references: [id] },
+  }
+  await page.goto(base + '/assistant')
+  await expect(page.getByText('<b>Untrusted text</b>')).toBeVisible()
+  await page.getByText('Are there unhealthy or unavailable workloads?').click()
+  await expect(page.getByLabel('Send question')).toBeDisabled()
+  await page.getByLabel('Infrastructure question').fill('workloads')
+  await page.getByLabel('Send question').click()
+  await expect(page.getByText(/AI suggestion from openai/)).toBeVisible()
+  const citation = page.locator('a[href="#' + id + '"]')
+  await expect(citation).toHaveText('Evidence 1')
+  await expect(page.locator('.signal')).toBeHidden()
+  await citation.click()
+  await expect(page.locator('.signal')).toBeVisible()
+  await page.locator('.signal summary').click()
+  await expect(page.locator('.signal code')).toHaveText(id)
+  await expect(page.getByText(/Limited AI context/)).toBeVisible()
+  await expect(page.getByText(/Assessment truncated/)).toBeVisible()
+  await expect(page.getByText(/Partial coverage/)).toBeVisible()
+  fixtures['intelligence/ask'] = 503
+  await page.getByLabel('Send question').click()
+  await expect(page.getByText('Service unavailable')).toBeVisible()
+  await expect(page.getByText('Verify timestamp')).toBeVisible()
+})
+
+test('inventory scopes, persistent panel keyboard controls and responsive density', async ({
+  page,
+}) => {
+  fixtures['inventory/assets'] = [
+    {
+      ...asset,
+      identity: 'provisional',
+      addresses: ['192.0.2.1', '2001:db8::1'],
+      address_count: 24,
+      display_name: 'Name' + 'x'.repeat(76),
+    },
+  ]
+  const initial = page.waitForRequest((r) =>
+    r.url().includes('view=infrastructure'),
+  )
+  await page.goto(base + '/assets')
+  await initial
+  await expect(page.getByText('+22 more')).toBeVisible()
+  await expect(page.locator('tbody').getByText('Provisional')).toBeVisible()
+  const expanded = page.waitForRequest((r) => r.url().includes('view=all'))
+  await page.getByRole('button', { name: 'All Assets', exact: true }).click()
+  await expanded
+  await page.getByLabel('Identity', { exact: true }).selectOption('provisional')
+  const filtered = page.waitForRequest((r) =>
+    r.url().includes('identity=provisional'),
+  )
+  await page.getByText('Apply filters').click()
+  await filtered
+  await page.getByLabel('Collapse Assets', { exact: true }).press('Enter')
+  await expect(page.locator('table')).toBeHidden()
+  await page.reload()
+  await expect(
+    page.getByLabel('Expand Assets', { exact: true }),
+  ).toHaveAttribute('aria-expanded', 'false')
+  await page.getByLabel('Expand all panels').click()
+  await expect(page.locator('table')).toBeVisible()
+  for (const [width, height] of [
+    [1920, 1080],
+    [1440, 900],
+    [1280, 720],
+    [768, 900],
+  ]) {
+    await page.setViewportSize({ width, height })
+    for (const mode of ['compact', 'comfortable', 'expanded']) {
+      await page.getByLabel('Display density').selectOption(mode)
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () =>
+              document.documentElement.scrollWidth <= innerWidth &&
+              [
+                ...document.querySelectorAll('header button,header select'),
+              ].every((c) => c.getBoundingClientRect().right <= innerWidth),
+          ),
+        )
+        .toBe(true)
+    }
+  }
+})
+
+test('expanding a dual-stack device shows additional historical addresses', async ({
+  page,
+}) => {
+  const key = 'e'.repeat(64)
+  const addresses = ['192.0.2.5', '2001:db8::1', 'fe80::1']
+  fixtures['network/devices'] = {
+    total: 1,
+    discovered: 1,
+    items: [
+      {
+        id: key,
+        inventory_id: id,
+        scope: 'local/test',
+        hardware: null,
+        vendor: null,
+        asset_id: null,
+        addresses,
+        address_count: 3,
+        names: [],
+        name_count: 0,
+        identity: 'provisional',
+        states: ['STALE'],
+        observations: 1,
+        first_seen: time,
+        last_seen: time,
+      },
+    ],
+  }
+  fixtures['network/devices/' + key + '/observations'] = []
+  await page.goto(base + '/network')
+  await expect(page.getByText('+1 more')).toBeVisible()
+  await expect(page.getByText(/fe80::1/)).toHaveCount(0)
+  await page.getByText('Show evidence (1)').click()
+  await expect(page.getByText(/fe80::1/)).toBeVisible()
+  await expect(page.getByText('View asset')).toHaveAttribute(
+    'href',
+    '/assets/' + id,
+  )
+})
+
+test('interface details expand by family, retain panel preference and keep unassociated identifiers separate', async ({
+  page,
+}) => {
+  const path = 'inventory/assets/' + id
+  const port = {
+    name: 'port-a',
+    scope: 'local/port-a',
+    category: 'Physical',
+    kind: 'device-backed',
+    state: 'UP',
+    mac: null,
+    addresses: ['192.0.2.5', '2001:db8::1', '2001:db8::2'],
+    defaults: [4],
+    observation: id,
+    observed_at: time,
+    run: null,
+  }
+  const unassociated = [{ identifier_type: 'ipv4', value: '203.0.113.1' }]
+  fixtures[path] = {
+    ...asset,
+    interfaces: [
+      port,
+      {
+        ...port,
+        name: 'port-b',
+        scope: 'local/port-b',
+        observation: randomUUID(),
+        category: 'Virtual bridges',
+        kind: 'bridge',
+        addresses: [],
+      },
+    ],
+    unassociated,
+  }
+  fixtures[path + '/observations'] = []
+  fixtures[path + '/identifiers'] = unassociated
+  await page.goto(base + '/assets/' + id)
+  await expect(page.getByText('port-a', { exact: true }).first()).toBeVisible()
+  await expect(
+    page.locator('strong').filter({ hasText: 'port-b' }),
+  ).toBeHidden()
+  const more = page.getByText('+1 more IPv6')
+  await more.press('Enter')
+  await expect(page.getByLabel('Copy port-a IPv6')).toBeVisible()
+  await page.getByText('Virtual bridges · 1').click()
+  await expect(
+    page.locator('strong').filter({ hasText: 'port-b' }),
+  ).toBeVisible()
+  await page.getByLabel('Expand Network identity', { exact: true }).click()
+  await page.getByText('Unassociated identifiers · 1').click()
+  await expect(page.locator('.independent-identifiers')).toContainText(
+    '203.0.113.1',
+  )
+  await page.getByLabel('Collapse Network interfaces', { exact: true }).click()
+  await page.reload()
+  await expect(
+    page.getByLabel('Expand Network interfaces', { exact: true }),
+  ).toBeVisible()
+})
+
+test('effective zoom widths keep filters, pagination and refresh controls inside the shell', async ({
+  page,
+}) => {
+  fixtures['inventory/assets'] = Array.from({ length: 26 }, () => ({
+    ...asset,
+    id: randomUUID(),
+    display_name: 'Wide ' + 'x'.repeat(70),
+    alias: 'Wide ' + 'x'.repeat(70),
+    discovered_name: '192.0.2.1',
+    addresses: ['192.0.2.1', '2001:db8::1'],
+    address_count: 2,
+  }))
+  await page.goto(base + '/assets')
+  await expect(
+    page.getByRole('button', { name: 'Next', exact: true }),
+  ).toBeEnabled()
+  await expect(
+    page.locator('tbody tr').first().getByText('192.0.2.1', { exact: true }),
+  ).toHaveCount(1)
+  for (const width of [1600, 1200, 1138, 1067, 1024, 960, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 750 })
+    for (const collapsed of width >= 1024 ? [true, false] : [false]) {
+      if (width >= 1024)
+        await page
+          .getByLabel(collapsed ? 'Collapse sidebar' : 'Expand sidebar')
+          .click()
+      await page
+        .getByLabel('Display density')
+        .selectOption(collapsed ? 'compact' : 'expanded')
+      await expect
+        .poll(
+          () =>
+            page.evaluate(() => {
+              const root = document.documentElement
+              const controls = [
+                ...document.querySelectorAll<HTMLElement>(
+                  'header button,header select, main form.bar :is(input,button,select,a), .section-heading button, .section-body > .bar :is(button,select)',
+                ),
+              ]
+              const fits = controls.every((el) => {
+                if (!el.getClientRects().length) return true
+                const { left, right, width } = el.getBoundingClientRect()
+                return left >= 0 && right <= root.clientWidth + 0.5 && width > 0
+              })
+              return (
+                fits &&
+                root.scrollWidth <= root.clientWidth &&
+                [...document.querySelectorAll('.table-frame')].every(
+                  (el) =>
+                    el.scrollWidth <= el.clientWidth ||
+                    getComputedStyle(el).overflowX === 'auto',
+                )
+              )
+            }),
+          { message: 'Toolbar and document bounds at ' + width },
+        )
+        .toBe(true)
+    }
+  }
+  await page.getByText('Apply filters').click()
+  await page.getByRole('button', { name: 'Next', exact: true }).click()
+  await expect(page.getByText('Page 2', { exact: true })).toBeVisible()
+  await page.getByLabel('Refresh Assets', { exact: true }).click()
+})
+
+test('expanded table content keeps width classification stable at desktop widths', async ({ page }) => {
+  fixtures['inventory/resources'] = {
+    storage: { PersistentVolume: 0, PersistentVolumeClaim: 0, StorageClass: 0, bound: 0 },
+    items: [{ kind: 'Pod', name: 'example', instance: 'one', namespace: 'team', health: 'Running', observed_at: time, observation: id, run: id, cluster_asset: id, cluster: 'Sample', asset_id: id, facts: { uid: id }, links: [] }],
+    total: 1,
+    coverage: {},
+    kinds: ['Pod'],
+    namespaces: ['team'],
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto(base + '/workloads')
+  const frame = page.locator('.table-frame').first()
+  await expect(frame).toHaveClass(/fits/)
+  await page.locator('.table-frame table').evaluate((table) => {
+    const row = document.createElement('tr')
+    const cell = document.createElement('td')
+    cell.textContent = 'expanded asynchronous evidence'
+    cell.style.minWidth = '1200px'
+    row.append(cell)
+    table.querySelector('tbody')?.append(row)
+  })
+  await page.getByText('▸ example').click()
+  await expect(frame).toHaveClass(/wide/)
+  await expect(frame).toHaveCSS('overflow-x', 'auto')
+  await expect
+    .poll(() => frame.evaluate((element) => element.scrollWidth > element.clientWidth))
+    .toBe(true)
+  await page.setViewportSize({ width: 1600, height: 800 })
+  await expect
+    .poll(() =>
+      frame.evaluate((element) =>
+        element.classList.contains('wide') ===
+        (element.querySelector('table')!.scrollWidth > element.clientWidth),
+      ),
+    )
+    .toBe(true)
 })

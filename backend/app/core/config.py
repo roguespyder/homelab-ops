@@ -10,6 +10,8 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 
 class Settings(BaseSettings):
+    """Read backend configuration once at startup unless a caller supplies test settings."""
+
     model_config = SettingsConfigDict(
         env_prefix="OPS_",
         env_file=PROJECT_ROOT / ".env",
@@ -28,13 +30,31 @@ class Settings(BaseSettings):
     ieee_file: Path | None = None
     hostname_mappings: Path | None = None
     demo_enabled: bool = False
+    local_host_enabled: bool = False
     interfaces_enabled: bool = False
     routes_enabled: bool = False
     neighbors_enabled: bool = False
+    reverse_dns_networks: tuple[IPNetwork, ...] = ()
+    reverse_dns_timeout_seconds: float = Field(1, gt=0, le=5)
+    reverse_dns_concurrency: int = Field(3, ge=1, le=8)
+    reverse_dns_ttl_seconds: int = Field(300, ge=1, le=86400)
     passive_excluded_networks: tuple[IPNetwork, ...] = ()
     demo_database_path: Path | None = None
     api_token: SecretStr | None = None
     scheduling_enabled: bool = False
+    # Invalid resource limits fail startup. Missing provider details only
+    # disable inference so an operator can still inspect recorded evidence.
+    intelligence_enabled: bool = False
+    intelligence_provider: str = "disabled"
+    intelligence_model: str = ""
+    intelligence_timeout_seconds: float = Field(15, gt=0, le=60)
+    intelligence_max_evidence_items: int = Field(100, ge=1, le=500)
+    intelligence_max_context_size: int = Field(24000, ge=512, le=256000)
+    intelligence_max_output_size: int = Field(4096, ge=256, le=16384)
+    intelligence_max_question_length: int = Field(500, ge=1, le=1000)
+    intelligence_concurrency: int = Field(2, ge=1, le=8)
+    ollama_base_url: str = Field("", repr=False, exclude=True)
+    openai_api_key: SecretStr | None = Field(None, repr=False, exclude=True)
     provider_slots: int = Field(default=4, ge=1)
     app_name: str = "RogueSpyder Ops"
     app_description: str = "Homelab Infrastructure Operations Center"
@@ -51,4 +71,5 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
+    """Restart the backend to pick up configuration or rotated provider credentials."""
     return Settings()

@@ -7,12 +7,15 @@ from uuid import UUID, uuid5
 from app.discovery.providers.kube_nodes import NodeFacts
 from app.domain.assets import AssetIdentifier
 from app.domain.relationships import AssetRelationship
+from app.inventory.catalog import inventory_id
 from app.inventory.kube_health import Assessment
 from app.inventory.network import project
 
 
 class Node(NodeFacts):
     name: str
+    display_name: str | None = None
+    representative: list[str] = []
     instance: str
     cluster: str
     observed_at: datetime
@@ -23,6 +26,8 @@ class Node(NodeFacts):
     machine: UUID | None = None
     machine_status: str = "unresolved"
     passive_candidates: list[str] = []
+    candidate_links: list[dict] = []
+    confirmed_links: list[dict] = []
     assessment: Assessment | None = None
     pods: list[dict] = []
 
@@ -65,8 +70,15 @@ def latest(repo):
     for obs in history:
         names[obs.provider_instance_id, obs.discovery_run_id, obs.name] += 1
     addresses = defaultdict(set)
+    candidates = {}
+    confirmed = defaultdict(list)
     if history:
         for device in project(repo):
+            candidates[device.id] = device
+            if device.confirmed_address:
+                confirmed[device.asset_id].append(
+                    dict(key=device.id, scope=device.scope, address=device.confirmed_address)
+                )
             for address in device.addresses:
                 addresses[address].add(device.id)
     nodes = []
@@ -118,8 +130,26 @@ def latest(repo):
                 for group in row.addresses.values()
                 for address in group
                 for key in addresses[address]
+                if not (
+                    candidates[key].confirmed_address and candidates[key].asset_id == row.asset_id
+                )
             }
         )[:20]
+        row.confirmed_links = confirmed[row.asset_id]
+        for key in row.passive_candidates:
+            device = candidates[key]
+            row.candidate_links.append(
+                dict(
+                    asset_id=inventory_id(device),
+                    scope=device.scope,
+                    identity=device.identity,
+                    addresses=sorted(
+                        device.addresses.intersection(
+                            ip for values in row.addresses.values() for ip in values
+                        )
+                    ),
+                )
+            )
         if row.system_uuid:
             claims[row.system_uuid].add(row.observation)
         nodes.append(row)

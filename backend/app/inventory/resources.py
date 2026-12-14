@@ -233,6 +233,58 @@ def snapshots(repo):
     return result, coverage, {key: root.name for key, root in roots.items()}
 
 
+def pod_context(repo):
+    """Follow resolved links. Pod names and selector matches cannot prove ownership."""
+    rows, _, _ = repo.cached(snapshots)
+    index = {r["observation"]: r for r in rows}
+    context = {}
+    for pod in rows:
+        if pod["kind"] != "Pod" or not pod["asset_id"]:
+            continue
+        child = pod
+        parents = []
+        visited = {pod["observation"]}
+        # Standard chains include Pod → ReplicaSet → Deployment and Pod → Job → CronJob.
+        for _ in range(2):
+            controllers = [ref for ref in child["facts"]["owners"] if ref["controller"]]
+            if len(controllers) != 1:
+                break
+            matches = [
+                link
+                for link in child["links"]
+                if link["reason"] == "owner UID"
+                and link["basis"] == "uid"
+                and link["observation"] in index
+                and link["observation"] not in visited
+                and link["name"] == controllers[0]["name"]
+                and link["kind"] == controllers[0]["kind"]
+                and index[link["observation"]]["facts"]["uid"] == controllers[0]["uid"]
+            ]
+            if len(matches) != 1:
+                break
+            child = index[matches[0]["observation"]]
+            visited.add(child["observation"])
+            parents.append({k: child[k] for k in ("name", "kind", "asset_id")})
+        context[pod["observation"]] = dict(
+            owners=parents,
+            related=[
+                {k: link[k] for k in ("name", "kind", "asset_id")}
+                for link in pod["links"]
+                if link["reason"] in ("namespace", "claim name")
+            ],
+            slots=[
+                dict(
+                    name=c["name"],
+                    role=c["role"],
+                    requests=c.get("spec", {}).get("requests", {}),
+                    limits=c.get("spec", {}).get("limits", {}),
+                )
+                for c in pod["facts"]["containers"]
+            ],
+        )
+    return context
+
+
 def health_counts(repo, by_asset=None):
     roots, nodes = repo.cached(latest)
     if not roots:

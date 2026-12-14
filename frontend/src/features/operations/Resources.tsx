@@ -103,6 +103,9 @@ function Facts({ facts: f }: { facts: z.infer<typeof row>['facts'] }) {
   const keys = [
     'service',
     'addresses',
+    'external_ips',
+    'load_balancer_ips',
+    'virtual_ips',
     'ingress_class',
     'storage_class',
     'capacity_bytes',
@@ -124,7 +127,7 @@ function Facts({ facts: f }: { facts: z.infer<typeof row>['facts'] }) {
     'succeeded',
     'failed',
     'active',
-  ].filter((k) => f[k] != null)
+  ].filter((k) => f[k] != null && (!Array.isArray(f[k]) || f[k].length > 0))
   return (
     <>
       {keys.length > 0 && (
@@ -226,7 +229,8 @@ function summary({ facts: f }: z.infer<typeof row>) {
   if ('capacity_bytes' in f)
     return (
       <>
-        {bytes(f.requested_bytes)} / {bytes(f.capacity_bytes)}
+        Requested {bytes(f.requested_bytes)} · Provisioned{' '}
+        {bytes(f.capacity_bytes)}
       </>
     )
   if (Array.isArray(f.endpoints))
@@ -332,11 +336,11 @@ function Evidence({
         )}
         <Link to={'/history/' + r.run}>Discovery run</Link>
       </div>
-      <h3>Snapshot relationships</h3>
-      <div className="details-grid">
+      <h3>Snapshot relationships · {r.links.length + r.incoming.length}</h3>
+      <div className="relationship-rows">
         {[r.links, r.incoming].map((group, direction) =>
           group.map((l, i) => (
-            <p className="panel" key={direction + '-' + i}>
+            <p key={direction + '-' + i}>
               {direction ? 'From' : 'To'} ·{' '}
               {l.basis === 'uid' ? 'UID verified' : label(l.basis)} ·{' '}
               {l.namespace && l.namespace + ' / '}

@@ -3,11 +3,14 @@
 from contextlib import nullcontext
 from uuid import uuid4
 
+from app.core.config import Settings
 from app.discovery.providers import kube_auth
 from app.discovery.providers.kube_resources import PATHS
-from app.main import app
+from app.main import create_app
 
-__all__ = ["app"]
+# Only use the synthetic child process environment from frontend/acceptance.ts.
+# Metrics views must never pick up the operator's telemetry sources from .env.
+app = create_app(Settings(_env_file=None))
 
 responses = {
     **{path + "?limit=50": {"items": []} for path in PATHS.values()},

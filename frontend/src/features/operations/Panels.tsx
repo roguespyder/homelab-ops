@@ -1,3 +1,4 @@
+import { Section } from './Section'
 import { useLocation } from 'react-router-dom'
 import { sizes } from './list'
 import {
@@ -27,7 +28,13 @@ export function Panel<T>({
   path,
   title,
   children,
+  initial,
+  summary,
+  related,
 }: {
+  initial?: boolean
+  summary?: (value: T) => ReactNode
+  related?: (value: T) => ReactNode
   schema: z.ZodType<T>
   path: string
   title: string
@@ -39,39 +46,63 @@ export function Panel<T>({
     refetchInterval: (query) => (query.state.error ? false : interval || false),
     refetchIntervalInBackground: false,
   })
+  const data = q.data
+  const count =
+    data &&
+    typeof data === 'object' &&
+    'total' in data &&
+    typeof data.total === 'number'
+      ? data.total
+      : undefined
   return (
-    <section>
-      <div className="bar">
-        <h2 className="mr-auto">{title}</h2>
-        {q.dataUpdatedAt > 0 && (
-          <small>
-            Updated <Time value={new Date(q.dataUpdatedAt).toISOString()} />
-          </small>
+    <>
+      <Section
+        initial={initial}
+        title={title}
+        summary={
+          q.isError
+            ? 'Update failed'
+            : data !== undefined && summary
+              ? summary(data)
+              : count !== undefined
+                ? count + ' records'
+                : null
+        }
+        actions={
+          <>
+            {q.dataUpdatedAt > 0 && (
+              <small>
+                Updated <Time value={new Date(q.dataUpdatedAt).toISOString()} />
+              </small>
+            )}
+            <button
+              aria-label={'Refresh ' + title}
+              disabled={q.isFetching}
+              aria-busy={q.isFetching}
+              onClick={() => q.refetch()}
+            >
+              <RefreshCw size={15} /> Refresh
+            </button>
+          </>
+        }
+      >
+        {q.isError && (
+          <>
+            <p role="alert">{q.error.message}</p>
+            {interval > 0 && (
+              <small>Auto refresh paused. Refresh manually to resume.</small>
+            )}
+          </>
         )}
-        <button
-          aria-label={'Refresh ' + title}
-          disabled={q.isFetching}
-          aria-busy={q.isFetching}
-          onClick={() => q.refetch()}
-        >
-          <RefreshCw size={15} /> Refresh
-        </button>
-      </div>
-      {q.isError && (
-        <>
-          <p role="alert">{q.error.message}</p>
-          {interval > 0 && (
-            <small>Auto refresh paused. Refresh manually to resume.</small>
-          )}
-        </>
-      )}
-      {q.isPending && (
-        <p role="status" className="skeleton">
-          Loading…
-        </p>
-      )}
-      {q.data !== undefined && children(q.data)}
-    </section>
+        {q.isPending && (
+          <p role="status" className="skeleton">
+            Loading…
+          </p>
+        )}
+        {q.data !== undefined && children(q.data)}
+      </Section>
+      {data !== undefined && related?.(data)}
+    </>
   )
 }
 export function Pages<T>({
@@ -79,7 +110,9 @@ export function Pages<T>({
   path,
   title,
   children,
+  initial,
 }: {
+  initial?: boolean
   schema: z.ZodType<T[]>
   path: string
   title: string
@@ -87,7 +120,21 @@ export function Pages<T>({
 }) {
   const [index, set] = useState(0)
   return (
-    <Panel title={title} schema={schema} path={page(path, index)}>
+    <Panel
+      title={title}
+      initial={initial}
+      schema={schema}
+      path={page(path, index)}
+      summary={(rows) =>
+        rows.length
+          ? 'Showing ' +
+            (index * size + 1) +
+            '–' +
+            (index * size + Math.min(size, rows.length)) +
+            (rows.length > size ? ' · more available' : '')
+          : 'Empty'
+      }
+    >
       {(rows) => (
         <>
           {rows.length ? (
@@ -162,20 +209,52 @@ export function Table({
     const element = frame.current!
     const table = element.querySelector('table')!
     const filters = element.closest('.ops')?.querySelector('form.bar')
-    // Horizontal overflow changes the sticky containing block. Only make
-    // a local scroll area when the table actually needs both axes.
-    const observer = new ResizeObserver(() => {
-      element.classList.toggle('wide', table.scrollWidth > element.clientWidth)
+    let scheduled = false
+    const measure = () => {
+      scheduled = false
+      // Measure table demand while it is unconstrained by its own scrolling
+      // mode. Otherwise a scroll container can shrink the table and report a
+      // false fit, causing ResizeObserver to oscillate between both modes.
+      const wasWide = element.classList.contains('wide')
+      if (wasWide) {
+        element.classList.remove('wide')
+        // Force style and layout to reflect the unconstrained state before
+        // reading scrollWidth; otherwise it can still describe the old mode.
+        table.getBoundingClientRect()
+      }
+      const wide = element.scrollWidth > element.clientWidth
+      if (wasWide) element.classList.add('wide')
+      element.classList.toggle('wide', wide)
+      element.classList.toggle('fits', !wide && element.clientWidth > 0)
       element.style.setProperty(
         '--filters',
         (filters?.clientHeight ?? 0) + 'px',
       )
-    })
+    }
+    const schedule = () => {
+      if (scheduled) return
+      scheduled = true
+      requestAnimationFrame(measure)
+    }
+    const observer = new ResizeObserver(schedule)
     observer.observe(element)
     observer.observe(table)
     if (filters) observer.observe(filters)
-    return () => observer.disconnect()
-  }, [search])
+    const mutationObserver = new MutationObserver(measure)
+    mutationObserver.observe(table, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    })
+    const fonts = document.fonts
+    fonts.addEventListener('loadingdone', schedule)
+    schedule()
+    return () => {
+      observer.disconnect()
+      mutationObserver.disconnect()
+      fonts.removeEventListener('loadingdone', schedule)
+    }
+  }, [search, children])
   return (
     <div className="table-frame" ref={frame} tabIndex={0}>
       <table>

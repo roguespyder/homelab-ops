@@ -45,3 +45,18 @@ networkPolicy:
   dnsPodLabels: {k8s-app: kube-dns}
   frontendFrom: []
   backendEgress: []
+# These settings control inference. Recorded health remains available with
+# inference off. Disable demo and review backend egress before enabling it.
+intelligence:
+  enabled: false
+  provider: disabled
+  model: ""
+  timeoutSeconds: 15
+  maxQuestionLength: 500
+  maxEvidenceItems: 100
+  # Both size limits count UTF-8 bytes.
+  maxContextSize: 24000
+  maxOutputSize: 4096
+  concurrency: 2
+  ollamaBaseUrl: "" # Trusted origin only. This value is visible in the ConfigMap.
+  openaiSecret: "" # Existing Secret name only, key openai_api_key

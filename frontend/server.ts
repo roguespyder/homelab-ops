@@ -1,3 +1,5 @@
+// This is the browser's credential boundary. Only allowlisted requests
+// reach the configured backend with the server's operations token.
 import { timingSafeEqual } from 'node:crypto'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
@@ -8,9 +10,19 @@ const submission = z.strictObject({
   provider_id: identity,
   provider_instance_id: identity,
 })
+// Keep provider selection, limits and any future tool arguments out of the
+// browser contract. The backend also applies the configured question limit.
+const question = z.strictObject({
+  question: z.string().trim().min(1).max(1000),
+})
 const reads =
-  /^(health|telemetry\/(status|targets|measurements|alerts)|network\/(management|topology|devices(\/[a-f0-9]{64}(\/(observations|names))?)?)|inventory\/(summary|clusters|nodes|applications|resources|assets(\/[\da-f-]{36}(\/(identifiers|observations))?)?)|discovery\/(providers(\/[\w.%-]+\/[\w.%-]+(\/health)?)?|runs(\/[\da-f-]{36}(\/status)?)?))$/
-const writes = /^discovery\/runs(\/[\da-f-]{36}\/cancel)?$/
+  /^(health|intelligence\/(status|health)|telemetry\/(status|targets|measurements|alerts)|network\/(management|topology|devices(\/[a-f0-9]{64}(\/(observations|names|addresses))?)?)|inventory\/(summary|clusters|nodes|applications|resources|assets(\/[\da-f-]{36}(\/(identifiers|observations))?)?)|discovery\/(providers(\/[\w.%-]+\/[\w.%-]+(\/health)?)?|runs(\/[\da-f-]{36}(\/status)?)?))$/
+const displayName = z.strictObject({
+  alias: z.string().max(80).nullable(),
+  revision: z.int().nonnegative(),
+})
+const writes =
+  /^(inventory\/assets\/[\da-f-]{36}\/display-name|intelligence\/ask|discovery\/runs(\/[\da-f-]{36}\/cancel)?)$/
 const host = '127.0.0.1'
 const types = {
   js: 'text/javascript',
@@ -19,6 +31,7 @@ const types = {
   html: 'text/html',
 }
 
+/** Serve built assets and same-origin API calls for loopback or packaged evaluation. */
 export function dashboard(
   port: number,
   backend: number,
@@ -109,6 +122,7 @@ export function dashboard(
           ))
       )
         return deny()
+      if (route.startsWith('intelligence/') && url !== path) return deny()
       if (route !== 'health' && !token?.trim()) return deny()
       let body: string | undefined
       if (method === 'POST') {
@@ -125,9 +139,18 @@ export function dashboard(
           raw += chunk
           if (raw.length > 2048) return deny(413)
         }
-        if (route === 'discovery/runs') {
+        if (
+          route.endsWith('/display-name') ||
+          route === 'intelligence/ask' ||
+          route === 'discovery/runs'
+        ) {
           try {
-            body = JSON.stringify(submission.parse(JSON.parse(raw)))
+            const schema = route.endsWith('/display-name')
+              ? displayName
+              : route === 'intelligence/ask'
+                ? question
+                : submission
+            body = JSON.stringify(schema.parse(JSON.parse(raw)))
           } catch {
             return deny(422)
           }
@@ -143,8 +166,14 @@ export function dashboard(
         method,
         body,
         redirect: 'error',
+        // Allow the backend to return a deterministic fallback after the
+        // maximum 60-second inference deadline, before the browser times out.
         signal: AbortSignal.timeout(
-          route.startsWith('telemetry/') ? 34000 : 8000,
+          route === 'intelligence/ask'
+            ? 68000
+            : route.startsWith('telemetry/')
+              ? 34000
+              : 8000,
         ),
         headers: {
           'Content-Type': 'application/json',

@@ -4,7 +4,7 @@ from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel
 
 from app.api.v1.operations import Limit, Offset, Service, authorize, read
@@ -12,7 +12,7 @@ from app.discovery.providers.kube_resources import APPLICATIONS
 from app.discovery.providers.kubernetes import Kubernetes
 from app.inventory import kube_health as health
 from app.inventory.compute import Node, latest
-from app.inventory.resources import snapshots
+from app.inventory.resources import pod_context, snapshots
 from app.ordering import order
 
 router = APIRouter(dependencies=[Depends(authorize)])
@@ -98,6 +98,8 @@ class NodePage(BaseModel):
 
 
 def node_value(row, field):
+    if field == "name":
+        return row.display_name or row.name
     if field == "health":
         return row.assessment.status
     if field == "role":
@@ -142,6 +144,7 @@ def restart_count(facts):
 
 @router.get("/inventory/nodes")
 async def nodes(
+    request: Request,
     service: Service,
     limit: Limit = 10,
     offset: Offset = 0,
@@ -167,12 +170,18 @@ async def nodes(
 ) -> NodePage:
     def select(repo):
         _, rows = repo.cached(latest)
+        catalog = repo.cached(request.app.state.catalog)
         now = datetime.now(UTC)
         matches = [
             row.model_copy(
-                update={"assessment": health.assess(health.node(row), row.observed_at, now)}
+                update={
+                    "assessment": health.assess(health.node(row), row.observed_at, now),
+                    "display_name": preview.get("display_name", row.name),
+                    "representative": preview.get("addresses", []),
+                }
             )
             for row in rows
+            for preview in [catalog[row.asset_id].preview if row.asset_id in catalog else {}]
             if (not instance or row.instance == instance)
             and (not asset_id or row.asset_id == asset_id)
             and (not readiness or row.readiness == readiness)
@@ -180,6 +189,7 @@ async def nodes(
             in " ".join(
                 [
                     row.name,
+                    preview.get("display_name", ""),
                     row.cluster,
                     *row.roles,
                     row.image or "",
@@ -198,7 +208,12 @@ async def nodes(
         counts = Counter(r.assessment.status for r in matches)
         if status:
             matches = [r for r in matches if r.assessment.status == status]
-        return NodePage(counts=counts, items=matches[offset : offset + limit], total=len(matches))
+        page = matches[offset : offset + limit]
+        if any(row.pods for row in page):
+            context = repo.cached(pod_context)
+            for row in page:
+                row.pods = [{**pod, **context.get(pod["observation"], {})} for pod in row.pods]
+        return NodePage(counts=counts, items=page, total=len(matches))
 
     return await read(service, select)
 

@@ -4,6 +4,7 @@ import { Composition } from '../operations/Composition'
 import { Network, Boxes, Radar, Power, Activity } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { MetricCard } from '../../components/ui/MetricCard'
+import { Section } from '../operations/Section'
 import { Panel } from '../operations/Panels'
 import { Results } from '../operations/History'
 import { Summary, Run } from '../../lib/api/contracts'
@@ -31,7 +32,7 @@ export function DashboardPage() {
                   description="View network evidence →"
                 />
               </Link>
-              <Link to="/assets">
+              <Link to="/assets?view=all&identity=verified">
                 <MetricCard
                   icon={Boxes}
                   label="Verified assets"
@@ -43,7 +44,7 @@ export function DashboardPage() {
                   }
                 />
               </Link>
-              <Link to="/assets?status=online">
+              <Link to="/assets?view=all&identity=verified&status=online">
                 <MetricCard
                   icon={Activity}
                   label="Online"
@@ -76,8 +77,10 @@ export function DashboardPage() {
               generic availability. Kubernetes readiness is assessed separately.
             </p>
             {s.kubernetes && (
-              <div className="space-y-2">
-                <h2>Kubernetes health · latest snapshots</h2>
+              <Section
+                title="Kubernetes health · latest snapshots"
+                summary={Object.keys(s.kubernetes).length + ' groups'}
+              >
                 <div className="snapshot-grid health-grid">
                   {Object.entries(s.kubernetes).map(([kind, values]) => {
                     const path = ['clusters', 'nodes'].includes(kind)
@@ -97,23 +100,30 @@ export function DashboardPage() {
                     )
                   })}
                 </div>
-              </div>
+              </Section>
             )}
             <div className="asset-summary">
-              <div className="panel">
-                <h2>Asset availability · historical inventory</h2>
-                <Distribution values={s.by_status} path="/assets" />
-              </div>
-              <div className="space-y-2 min-w-0">
+              <Section
+                title="Asset availability · historical inventory"
+                summary={s.total + ' verified'}
+              >
+                <Distribution
+                  values={s.by_status}
+                  path="/assets?view=all&identity=verified"
+                />
+              </Section>
+              <Section
+                title="Verified asset types"
+                summary={Object.keys(s.by_type).length + ' types'}
+              >
                 <div className="bar">
-                  <h2 className="mr-auto">Verified asset types</h2>
                   {!!(s.by_type.cluster || s.by_type.compute_node) && (
                     <Link to="/compute">
                       Compute · {s.by_type.cluster ?? 0} clusters ·{' '}
                       {s.by_type.compute_node ?? 0} node objects
                     </Link>
                   )}
-                  <Link to="/assets">Browse assets</Link>
+                  <Link to="/assets?view=all">Browse assets</Link>
                   <Link to="/discovery">Manage discovery</Link>
                 </div>
                 {s.total ? (
@@ -121,7 +131,10 @@ export function DashboardPage() {
                     {Object.entries(s.by_type)
                       .sort(([a], [b]) => a.localeCompare(b))
                       .map(([kind, n]) => (
-                        <Link key={kind} to={'/assets?asset_type=' + kind}>
+                        <Link
+                          key={kind}
+                          to={'/assets?identity=verified&asset_type=' + kind}
+                        >
                           <DeviceIcon kind={kind} />
                           {label(kind)}
                           <strong>{n}</strong>
@@ -131,11 +144,11 @@ export function DashboardPage() {
                   </div>
                 ) : (
                   <Empty>
-                    Passive devices appear on Network until independently
-                    verified.
+                    Passive devices appear in Assets with their identity
+                    confidence.
                   </Empty>
                 )}
-              </div>
+              </Section>
             </div>
           </>
         )}

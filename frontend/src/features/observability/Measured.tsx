@@ -1,3 +1,4 @@
+import { Section } from '../operations/Section'
 import { useContext, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -257,12 +258,16 @@ export function Measured({
   device,
   only,
   compact = false,
+  explain = false,
+  standalone = false,
 }: {
   group?: string
   asset?: string | null
   device?: string
   only?: string
   compact?: boolean
+  explain?: boolean
+  standalone?: boolean
 }) {
   const interval = useContext(IntervalContext)
   const q = useQuery({
@@ -283,9 +288,24 @@ export function Measured({
     () => sessionStorage.getItem(preference + '.filter') || '',
   )
   const data = q.data
+  if ((explain || standalone) && q.isPending)
+    return <small role="status">Loading {group} measurements…</small>
+  if (explain && q.isError && !data)
+    return <small>Measurements unavailable</small>
+  if (
+    explain &&
+    data?.sources.length &&
+    data.sources.every((s) => s.state === 'unavailable')
+  )
+    return <small>Measurement source unavailable</small>
   if (q.isError && !asset && !device && !data)
     return <p role="alert">{group} measurements unavailable</p>
-  if (!data?.sources.length || asset === null) return null
+  if (standalone && !data?.sources.length)
+    return <small>Measurement history requires Prometheus.</small>
+  if (!data?.sources.length || asset === null)
+    return explain ? (
+      <small>No measured {group} utilization available</small>
+    ) : null
   const rows = data.sources
     .flatMap((s) => s.items)
     .filter(
@@ -294,7 +314,8 @@ export function Measured({
         (!asset || r.match.asset === asset) &&
         (!only || r.metric === only),
     )
-  if ((asset || device) && !rows.length) return null
+  if ((asset || device) && !rows.length)
+    return explain ? <small>No matching {group} measurements</small> : null
   const reading = (r: Row) => (
     <Reading thresholds={data.thresholds} row={r} unit={data.units[r.metric]} />
   )
@@ -336,7 +357,10 @@ export function Measured({
     )
   if (compact) {
     return (
-      <article className="panel p-3">
+      <Section
+        title={group[0].toUpperCase() + group.slice(1)}
+        summary={rows.length + ' series'}
+      >
         <h3>
           <Link to={group === 'availability' ? '/applications' : '/compute'}>
             {group} →
@@ -397,7 +421,7 @@ export function Measured({
             </div>
           )
         })}
-      </article>
+      </Section>
     )
   }
   const grouped = rows.filter(
@@ -409,6 +433,7 @@ export function Measured({
   if (asset || device)
     return (
       <div className="metadata">
+        {q.isError && <small>Update failed · retained measurements</small>}
         {grouped.map((r, i) => (
           <div key={i}>
             <small>
@@ -457,8 +482,7 @@ export function Measured({
   })
   const index = Math.min(page, Math.max(0, Math.ceil(filtered.length / 10) - 1))
   return (
-    <section>
-      <h2>Measured {group}</h2>
+    <Section title={'Measured ' + group} summary={rows.length + ' series'}>
       <div className="bar">
         <label>
           Filter {group}{' '}
@@ -485,9 +509,14 @@ export function Measured({
       {q.isError && (
         <p role="alert">Update failed. Showing previous readings.</p>
       )}
+      {data.sources.some((s) => s.state !== 'available') && (
+        <p>Partial coverage · check source access and exporter support.</p>
+      )}
       {data.sources.map((s) => (
         <small key={s.name}>
-          {s.name} · {s.state} · {s.items.length} series{' '}
+          {s.name} · {s.state} · {s.items.length} series ·{' '}
+          {s.items.filter((r) => r.points[0]?.state === 'stale').length}{' '}
+          stale{' '}
         </small>
       ))}
       {rows.length ? (
@@ -570,8 +599,12 @@ export function Measured({
           />
         </>
       ) : (
-        <p>No measurements available</p>
+        <p>
+          {data.sources.every((s) => s.state === 'unavailable')
+            ? 'Prometheus unavailable. Check source connectivity.'
+            : 'No measurements returned for this family. Check exporter coverage.'}
+        </p>
       )}
-    </section>
+    </Section>
   )
 }

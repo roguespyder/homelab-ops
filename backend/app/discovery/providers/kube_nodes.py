@@ -95,7 +95,18 @@ def node(item, cluster_uid, provenance):
         "ready" if conditions == ["True"] else "not_ready" if conditions == ["False"] else "unknown"
     )
     addresses = {"InternalIP": [], "ExternalIP": []}
+    dns = []
     for address in state.get("addresses", []):
+        if address["type"] in {"Hostname", "InternalDNS", "ExternalDNS"}:
+            value = address.get("address")
+            if isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}", value):
+                dns.append(
+                    AssetIdentifier(
+                        identifier_type="hostname" if address["type"] == "Hostname" else "fqdn",
+                        value=value,
+                        scope=f"Kubernetes · {address['type']} · {cluster_uid}",
+                    )
+                )
         if address["type"] in addresses and "%" not in address["address"]:
             addresses[address["type"]].append(str(ip_address(address["address"])))
     taints = [
@@ -131,7 +142,7 @@ def node(item, cluster_uid, provenance):
         **provenance,
         name=name,
         asset_type="compute_node",
-        identifiers=[key],
+        identifiers=[key, *dns],
         operating_system=facts.image or facts.os,
         attributes=facts.model_dump(),
     )

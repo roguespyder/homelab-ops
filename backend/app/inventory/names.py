@@ -1,6 +1,5 @@
-"""Offline hostname evidence. No resolver or name service calls."""
+"""Read persisted name hints and offline mappings without querying a resolver."""
 
-import re
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -8,6 +7,7 @@ from ipaddress import ip_address
 from uuid import UUID
 
 from app.core.config import Settings
+from app.domain.hostnames import hostname
 from app.inventory.network import Device
 
 
@@ -22,15 +22,6 @@ class Name:
     observation: UUID | None = None
 
 
-def hostname(raw: str) -> str | None:
-    name = raw.removesuffix(".").lower()
-    if len(name) <= 253 and all(
-        re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", part) for part in name.split(".")
-    ):
-        return name
-    return None
-
-
 def load_names(settings: Settings) -> dict[str, list[Name]]:
     records = defaultdict(list)
     if settings.demo_enabled:
@@ -39,9 +30,14 @@ def load_names(settings: Settings) -> dict[str, list[Name]]:
         if not path:
             continue
         try:
-            with path.open(encoding="utf-8") as stream:
+            # Cache a bounded snapshot at startup. Reject an oversized file
+            # as a unit instead of choosing a hostname from a partial mapping.
+            with path.open("rb") as stream:
+                payload = stream.read(1024 * 1024 + 1)
+                if len(payload) > 1024 * 1024:
+                    continue
                 stamp = datetime.fromtimestamp(path.stat().st_mtime, UTC)
-                for line in stream:
+                for line in payload.decode("utf-8").splitlines():
                     parts = line.partition("#")[0].split()
                     scoped = source == "operator"
                     if len(parts) < 2 + scoped:
@@ -66,6 +62,19 @@ def load_names(settings: Settings) -> dict[str, list[Name]]:
 def names(device: Device, records: dict[str, list[Name]]) -> list[Name]:
     evidence = {}
     for event in device.named:
+        hint = event.attributes.get("reverse_dns")
+        if isinstance(hint, dict) and hint.get("address") in device.addresses:
+            try:
+                stamp = datetime.fromisoformat(hint["observed_at"])
+                value = hostname(hint["name"])
+            except (KeyError, ValueError, TypeError, AttributeError):
+                continue
+            if value and stamp.tzinfo:
+                ip = hint["address"]
+                evidence.setdefault(
+                    (value, "resolver", device.scope, ip),
+                    Name(value, "resolver", device.scope, stamp, 0.3, ip, event.id),
+                )
         for item in event.identifiers:
             if item.identifier_type in ("hostname", "fqdn") and item.scope in (None, device.scope):
                 if name := hostname(item.value):

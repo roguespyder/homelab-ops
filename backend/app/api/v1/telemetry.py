@@ -1,3 +1,5 @@
+"""Serve authenticated telemetry views and retain recent instant evidence on cache misses."""
+
 import asyncio
 import time
 from typing import Any
@@ -6,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import TypeAdapter
 
 from app.api.v1.operations import Service, authorize, read
+from app.domain.base import utc_now
 from app.telemetry.alerts import alerts
 from app.telemetry.catalog import CATALOG, GROUPS, weighted
 from app.telemetry.client import Unavailable
@@ -21,6 +24,7 @@ router = APIRouter(prefix="/telemetry", dependencies=[Depends(authorize)])
 async def telemetry(
     view: str, request: Request, service: Service, metric: str = "scrape", duration: int = 0
 ):
+    """Share source reads across callers without letting cache hits renew sample age."""
     if (
         view not in ("status", "targets", "measurements", "alerts")
         or (
@@ -34,12 +38,13 @@ async def telemetry(
     state = request.app.state
 
     async def bounded(client):
+        started = time.monotonic_ns()
         try:
             async with asyncio.timeout(31):
-                return await fetch(client)
+                row = await fetch(client)
         except TimeoutError:
             c = client.config
-            return dict(
+            row = dict(
                 id=c.id,
                 name=c.name,
                 items=[],
@@ -48,6 +53,19 @@ async def telemetry(
                 version=None,
                 capabilities=[],
             )
+        # Record each source as it finishes. A slow peer mustn't make an
+        # earlier status check appear newer. History never replaces an instant.
+        if view == "status":
+            state.telemetry_cache.status[row["id"]] = (utc_now(), row.get("connected", False))
+        elif view == "measurements" and not duration:
+            state.telemetry_cache.remember(
+                row["id"],
+                GROUPS.get(metric, (metric,)),
+                row["items"],
+                row["state"] == "available",
+                started=started,
+            )
+        return row
 
     async def fetch(client):
         config = client.config

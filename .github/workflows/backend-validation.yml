@@ -42,5 +42,10 @@ jobs:
       - name: Check formatting
         run: python -m ruff format --check .
 
+      # Exercise the launcher with stand-ins for builds and test suites.
+      - name: Check application validator
+        working-directory: .
+        run: python -m unittest -v scripts.validation.test_validator
+
       - name: Run backend tests
         run: python -m pytest -v -o faulthandler_timeout=15
