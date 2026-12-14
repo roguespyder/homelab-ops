@@ -152,11 +152,40 @@ def publish(root, repo, sha, version):
         remote = f"ghcr.io/{owner}/{package}"
         path = f"users/{owner}/packages/container/{package}"
         info = api(path, optional=True)
-        if info and (
-            info["visibility"] != "private"
-            or (info.get("repository") or {}).get("full_name") != repo
-        ):
-            raise ValueError("Unverified package ownership or visibility")
+        if info is not None:
+            # Package metadata can differ between user and workflow tokens.
+            # Verify the immutable repository ID rather than display names.
+            expected_repo = api("repos/" + repo)
+            linked_repo = info.get("repository") or {}
+            package_owner = info.get("owner") or {}
+
+            print(
+                "Package verification:",
+                json.dumps(
+                    {
+                        "package": package,
+                        "visibility": info.get("visibility"),
+                        "owner": package_owner.get("login"),
+                        "owner_id": package_owner.get("id"),
+                        "linked_repository": linked_repo.get("full_name"),
+                        "linked_repository_id": linked_repo.get("id"),
+                        "expected_repository_id": expected_repo["id"],
+                    },
+                    sort_keys=True,
+                ),
+                flush=True,
+            )
+
+            if info.get("visibility") != "private":
+                raise ValueError(f"{package}: private visibility required")
+
+            if package_owner.get("id") != expected_repo["owner"]["id"]:
+                raise ValueError(f"{package}: package owner mismatch or missing")
+
+            if linked_repo.get("id") != expected_repo["id"]:
+                raise ValueError(
+                    f"{package}: repository association mismatch or missing"
+                )
         layout = root / service
         index, platform = inspect(layout, sha, version)
         tags = run(ctl, "tag", "ls", remote).splitlines() if info else []
