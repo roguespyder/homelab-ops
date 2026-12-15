@@ -193,8 +193,6 @@ def publish(root, repo, sha, version):
                         f"{package}: repository association mismatch"
                     )
             else:
-                import os
-
                 expected_package = (
                     repo.split("/", 1)[1] + "-" + service
                 )
