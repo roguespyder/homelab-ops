@@ -29,6 +29,12 @@ intelligence:
   enabled: true
   provider: ollama
   model: qwen3.5:4b
+  timeoutSeconds: 180
+  concurrency: 1
+  ollamaThink: false
+  ollamaNumCtx: 8192
+  ollamaNumPredict: 512
+  ollamaKeepAlive: 5m
   ollamaBaseUrl: ""
   ollamaAllowedOrigins: []
   allowOpenAI: false

@@ -18,8 +18,13 @@ data:
   OPS_OLLAMA_ALLOWED_ORIGINS: {{ $ai.ollamaAllowedOrigins | toJson | quote }}
   OPS_INTELLIGENCE_PROVIDER: {{ $ai.provider | quote }}
   OPS_INTELLIGENCE_TIMEOUT_SECONDS: {{ $ai.timeoutSeconds | quote }}
+  OPS_OLLAMA_THINK: {{ $ai.ollamaThink | quote }}
+  OPS_OLLAMA_NUM_CTX: {{ $ai.ollamaNumCtx | quote }}
+  OPS_OLLAMA_NUM_PREDICT: {{ $ai.ollamaNumPredict | quote }}
+  OPS_OLLAMA_KEEP_ALIVE: {{ $ai.ollamaKeepAlive | quote }}
   OPS_INTELLIGENCE_MAX_QUESTION_LENGTH: {{ $ai.maxQuestionLength | quote }}
   OPS_INTELLIGENCE_MAX_EVIDENCE_ITEMS: {{ $ai.maxEvidenceItems | quote }}
+  OPS_INTELLIGENCE_HEALTH_MAX_EVIDENCE_ITEMS: {{ $ai.healthMaxEvidenceItems | quote }}
   OPS_INTELLIGENCE_MAX_CONTEXT_SIZE: {{ $ai.maxContextSize | quote }}
   OPS_INTELLIGENCE_MAX_OUTPUT_SIZE: {{ $ai.maxOutputSize | quote }}
   OPS_INTELLIGENCE_CONCURRENCY: {{ $ai.concurrency | quote }}

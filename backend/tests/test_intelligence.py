@@ -78,8 +78,16 @@ def test_contracts():
         Interpretation(focus="verify availability", references=[])
     with pytest.raises(ValidationError):
         settings(intelligence_max_context_size=0)
+    assert settings(intelligence_timeout_seconds=300).intelligence_timeout_seconds == 300
     with pytest.raises(ValidationError):
-        settings(intelligence_timeout_seconds=61)
+        settings(intelligence_timeout_seconds=301)
+    for invalid in (
+        {"ollama_num_ctx": 511},
+        {"ollama_num_predict": 0},
+        {"ollama_keep_alive": "forever"},
+    ):
+        with pytest.raises(ValidationError):
+            settings(**invalid)
 
 
 def test_conversation_lifecycle_and_authorization():
@@ -244,11 +252,14 @@ def test_inference_projection_and_redaction(monkeypatch, provider):
         if provider == "ollama":
             assert request.url.path == "/api/chat" and "authorization" not in request.headers
             assert not body["stream"] and body["format"]["additionalProperties"] is False
+            assert body["think"] is False and body["keep_alive"] == "5m"
+            assert body["options"] == {"num_ctx": 8192, "num_predict": 512}
             data = body["messages"][1]["content"]
         else:
             assert str(request.url) == "https://api.openai.com/v1/responses"
             assert request.headers["authorization"] == "Bearer " + PRIVATE
             assert body["store"] is False and body["text"]["format"]["strict"]
+            assert not ({"think", "keep_alive", "options"} & body.keys())
             data = body["input"]
         [item] = json.loads(data)["evidence"]
         assert set(item) == {"id", "source", "kind", "metric", "signal"}
@@ -323,6 +334,26 @@ def test_fallback(mode, monkeypatch, caplog):
         assert data["fallback_reason"] == "provider"
         assert data["assessment"]["findings"][0]["evidence"] == str(obs.id)
         assert PRIVATE not in result.text + caplog.text
+        failure = next(
+            record for record in caplog.records if record.getMessage() == "health inference failed"
+        )
+        expected = {
+            "unknown_id": "invalid_evidence_citation",
+            "duplicate": "invalid_evidence_citation",
+            "extra": "invalid_response",
+            "wrong_focus": "invalid_interpretation",
+            "malformed": "invalid_json",
+            "timeout": "timeout",
+            "exception": "connectivity",
+            "redirect": "provider_http_error",
+            "oversize": "response_size_violation",
+            "envelope": "response_size_violation",
+            "tool": "incomplete_generation",
+            "truncated": "incomplete_generation",
+            "duplicate_key": "invalid_json",
+        }
+        assert failure.failure == expected[mode]
+        assert failure.request_id
         assert client.get(BASE + "status").json()["availability"] == "unavailable"
         assert client.get("/api/v1/inventory/summary").json()["total"] == 1
 
@@ -441,7 +472,9 @@ def test_truncated_reference_rejected(monkeypatch):
         result = client.post(BASE + "ask", json={"question": "health"}).json()
         assert 0 < len(seen[0]) < 6
         assert result["fallback"] and result["context_omitted"] == 8 - len(seen[0])
-        assert result["assessment"]["omitted"] == 2
+        # Assessment coverage is independent of the smaller provider context.
+        assert result["assessment"]["omitted"] == 0
+        assert result["assessment"]["total"] == 8
 
 
 def test_telemetry_status_ages_without_new_requests(tmp_path, monkeypatch):

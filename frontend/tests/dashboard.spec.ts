@@ -2062,6 +2062,7 @@ test('conversation evidence, decisions and cancellation stay scoped at narrow wi
   expect(await section.evaluate((e) => e.scrollWidth)).toBeLessThanOrEqual(390)
   await input.fill('Wait for evidence')
   await section.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(section.getByRole('status').filter({ hasText: /Inference in progress · \d+s elapsed/ })).toBeVisible()
   await expect(section.getByRole('button', { name: 'Cancel inference' })).toBeVisible()
   await expect.poll(() => slowStarted).toBe(true)
   await section.getByRole('button', { name: 'Other conversation', exact: true }).click()

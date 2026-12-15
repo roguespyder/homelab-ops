@@ -202,7 +202,7 @@ export function dashboard(
       res.once('close', onClose)
       const timeout = AbortSignal.timeout(
         route === 'intelligence/ask' || messages.test(route)
-          ? 68000
+          ? 310000
           : route.startsWith('telemetry/')
             ? 34000
             : 8000,

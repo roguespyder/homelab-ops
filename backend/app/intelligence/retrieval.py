@@ -20,7 +20,7 @@ from app.inventory.network import build
 from app.inventory.resources import snapshots
 from app.telemetry.catalog import CATALOG, GROUPS
 
-type Topic = Literal["assets", "kubernetes", "alerts", "discovery", "evidence"]
+type Topic = Literal["assets", "kubernetes", "compute", "alerts", "discovery", "evidence"]
 
 
 class Reference(DomainModel):
@@ -105,6 +105,7 @@ def catalog_entries(repo, state, question, topic, limit, asset_id):
             for key, e in catalog.items()
             if (asset_id is None or key == asset_id)
             and (topic != "kubernetes" or e.kubernetes)
+            and (topic != "compute" or e.asset.asset_type == "compute_node")
             and (
                 topic != "assets"
                 or asset_id is not None
@@ -222,6 +223,15 @@ def kubernetes_facts(obs, row, now):
     for key in ("kind", "namespace", "readiness"):
         if isinstance(attrs.get(key), str):
             yield f"{key.capitalize()}: {attrs[key]}"
+    roles = attrs.get("roles")
+    if isinstance(roles, list):
+        safe_roles = [
+            role
+            for role in islice(roles, 16)
+            if isinstance(role, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", role)
+        ]
+        if safe_roles:
+            yield "Roles: " + ", ".join(safe_roles)
     if row:
         yield f"Snapshot health: {assess(row['evidence'], row['observed_at'], now).status}"
     for key in ("capacity", "allocatable"):
@@ -232,7 +242,9 @@ def kubernetes_facts(obs, row, now):
                 for kind, value in islice(resources.items(), 64)
                 if (kind in ("cpu", "memory", "ephemeral-storage") or kind.endswith("/gpu"))
                 and isinstance(value, str)
-                and re.fullmatch(r"[0-9.]{1,40}", value)
+                and re.fullmatch(
+                    r"[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?(?:m|Ki|Mi|Gi|Ti|Pi|Ei)?", value
+                )
             ]
             if fields:
                 yield f"Advertised {key}: {', '.join(fields[:8])}"
@@ -380,7 +392,22 @@ async def retrieve(state, question, *, topic: Topic = "evidence", asset_id=None,
         except Exception:
             gaps.append(gap)
 
-    if topic in ("evidence", "assets", "kubernetes"):
+    compute_question = bool(
+        re.search(r"\b(compute|nodes?|cpu|memory|biggest|capacity)\b", question, re.I)
+    )
+    if topic == "evidence" and compute_question and asset_id is None:
+        await read(
+            lambda r: inventory(r, state, now, "", "compute", min(limit, 100), None),
+            "Compute inventory unavailable",
+        )
+        # A node's current reconciled Kubernetes record is authoritative here;
+        # omit older sightings and retain one record per asset.
+        current = {}
+        for row in rows:
+            if row.freshness == "current":
+                current.setdefault(row.record or row.id, row)
+        rows = list(current.values())
+    elif topic in ("evidence", "assets", "kubernetes"):
         await read(
             lambda r: inventory(r, state, now, question, topic, min(limit, 20), asset_id),
             "Inventory or Kubernetes snapshot unavailable",

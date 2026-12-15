@@ -18,6 +18,7 @@ from app.domain.assets import Asset, AssetIdentifier
 from app.domain.base import utc_now
 from app.domain.observations import AssetObservation
 from app.intelligence.conversation import Message, context_for
+from app.intelligence.retrieval import retrieve
 from app.intelligence.tools import Action, ActionError, Classification, save
 from app.main import create_app
 from app.persistence.sqlite import SQLiteStore
@@ -98,6 +99,55 @@ def seed(client, name="edge-a"):
 
     client.portal.call(client.app.state.discovery.store.transact, write)
     return asset, obs
+
+
+def test_compute_question_returns_all_current_nodes_without_duplicate_history():
+    app = create_app(settings(intelligence_enabled=False))
+    with TestClient(app, headers=HEADERS) as client:
+        now = utc_now()
+        assets = [Asset(name=f"worker-{index}", asset_type="compute_node") for index in range(6)]
+        observations = [
+            AssetObservation(
+                name=asset.name,
+                asset_id=asset.id,
+                provider_id="kubernetes",
+                provider_instance_id="cluster-a",
+                asset_type="compute_node",
+                status="online",
+                identifiers=[AssetIdentifier(identifier_type="hostname", value=asset.name)],
+                observed_at=now,
+                attributes={
+                    "kind": "Node",
+                    "roles": ["worker"],
+                    "readiness": "ready",
+                    "capacity": {"cpu": f"{index + 1}", "memory": f"{index + 2}Gi"},
+                },
+            )
+            for index, asset in enumerate(assets)
+        ]
+
+        def write(repo):
+            for asset, observation in zip(assets, observations, strict=True):
+                repo.save(asset)
+                repo.append(observation)
+                if asset == assets[0]:
+                    repo.append(
+                        observation.model_copy(
+                            update={"id": uuid4(), "observed_at": now - timedelta(days=2)}
+                        )
+                    )
+
+        client.portal.call(app.state.discovery.store.transact, write)
+        rows, _ = client.portal.call(retrieve, app.state, "List the Kubernetes compute nodes")
+        assert {row.label for row in rows} == {asset.name for asset in assets}
+        assert len(rows) == len(assets)
+        assert all("Readiness: ready" in row.facts for row in rows)
+        assert all("Roles: worker" in row.facts for row in rows)
+        assert all(row.source == "kubernetes / cluster-a" for row in rows)
+        for index, row in enumerate(sorted(rows, key=lambda item: item.label)):
+            capacity = next(fact for fact in row.facts if fact.startswith("Advertised capacity:"))
+            assert f"cpu {index + 1}" in capacity
+            assert f"memory {index + 2}Gi" in capacity
 
 
 @pytest.mark.parametrize("provider", ["ollama", "openai"])

@@ -20,6 +20,7 @@ Use this index to find the operational guide for the task at hand.
 | Configure Helm or Fleet | [Helm](helm.md), [installation and Fleet](installation.md) |
 | Run tests and validation | [Development guide](development.md#validation), [validation scripts](../rs_validate_app.sh) |
 | Review release and production readiness | [Phase 17A release readiness](17-Release-Readiness-and-Production-Deployment.md), [private releases](releases.md) |
+| Review local inference stabilization | [Phase 17C](17C-Local-AI-Inference-and-Deployment-Stabilization.md) |
 | Review file and symbol coverage | [Coverage report](coverage/report.md), [CSV ledger](coverage/ledger.csv), [coverage tooling](../scripts/docs/coverage.py) |
 | Understand implementation history | [Phase documents](#development-phases) |
 
@@ -60,3 +61,4 @@ Phase records describe implementation history, not a runtime sequence. Phase
 - [Phase 15 — Conversational AI and Integration Management](15-Conversational-AI-and-Integration-Management.md): persistent assistant conversations and integration workflows.
 - [Phase 16 — Application Hardening](16-Application-Hardening.md): verified corrections and documentation housekeeping; comprehensive source documentation and the proposed automated documentation engine are deferred.
 - [Phase 17A — Release readiness](17-Release-Readiness-and-Production-Deployment.md): automated release and deployment evidence, with live acceptance requirements retained for Phase 17B.
+- [Phase 17C — Local AI inference and deployment stabilization](17C-Local-AI-Inference-and-Deployment-Stabilization.md): bounded local inference, compute evidence retrieval and retained deployment gates; live acceptance remains outstanding.

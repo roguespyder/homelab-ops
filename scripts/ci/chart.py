@@ -147,6 +147,9 @@ def render(helm, env):
         "intelligence.enabled=true,intelligence.provider=openai,intelligence.model=fixture,intelligence.openaiSecret=external",
         "demo=false,intelligence.enabled=true,intelligence.provider=openai,intelligence.openaiSecret=external",
         "intelligence.maxContextSize=0",
+        "intelligence.timeoutSeconds=301",
+        "intelligence.ollamaNumCtx=511",
+        "intelligence.ollamaKeepAlive=forever",
         "demo=false,intelligence.enabled=true,intelligence.provider=openai,intelligence.model=fixture",
         "demo=false,intelligence.enabled=true,intelligence.provider=ollama,intelligence.model=fixture",
         "intelligence.ollamaBaseUrl=http://user:pass@example.invalid",
@@ -308,24 +311,32 @@ def render(helm, env):
                             }
                         ]
             if kind == "ConfigMap" and not live:
-                inference = profile in ("ollama", "openai")
+                inference = profile in ("ollama", "openai", "homelab")
+                homelab = profile == "homelab"
                 expected = {
                     "OPS_INTELLIGENCE_ENABLED": str(inference).lower(),
                     "OPS_INTELLIGENCE_ALLOW_OPENAI": "false",
                     "OPS_OLLAMA_ALLOWED_ORIGINS": "[]",
                     "OPS_INTELLIGENCE_PROVIDER": profile if inference else "disabled",
-                    "OPS_INTELLIGENCE_TIMEOUT_SECONDS": "15",
+                    "OPS_INTELLIGENCE_TIMEOUT_SECONDS": "180" if homelab else "15",
+                    "OPS_OLLAMA_THINK": "false",
+                    "OPS_OLLAMA_NUM_CTX": "8192",
+                    "OPS_OLLAMA_NUM_PREDICT": "512",
+                    "OPS_OLLAMA_KEEP_ALIVE": "5m",
                     "OPS_INTELLIGENCE_MAX_QUESTION_LENGTH": "500",
                     "OPS_INTELLIGENCE_MAX_EVIDENCE_ITEMS": "100",
+                    "OPS_INTELLIGENCE_HEALTH_MAX_EVIDENCE_ITEMS": "500",
                     "OPS_INTELLIGENCE_MAX_CONTEXT_SIZE": "24000",
                     "OPS_INTELLIGENCE_MAX_OUTPUT_SIZE": "4096",
-                    "OPS_INTELLIGENCE_CONCURRENCY": "2",
+                    "OPS_INTELLIGENCE_CONCURRENCY": "1" if homelab else "2",
                     "OPS_DEMO_ENABLED": str(not inference).lower(),
                     "OPS_SCHEDULING_ENABLED": "false",
                 }
                 if inference:
-                    expected["OPS_INTELLIGENCE_MODEL"] = "fixture"
+                    expected["OPS_INTELLIGENCE_MODEL"] = "qwen3.5:4b" if homelab else "fixture"
                 if profile == "ollama":
+                    expected["OPS_OLLAMA_BASE_URL"] = "https://example.invalid"
+                if homelab:
                     expected["OPS_OLLAMA_BASE_URL"] = "https://example.invalid"
                 assert obj["data"] == expected
             if kind == "PersistentVolumeClaim":
