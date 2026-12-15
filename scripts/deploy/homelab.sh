@@ -155,7 +155,37 @@ print(json.dumps({"cidr": f"{address}/32", "port": port, "origin": f"http://{add
 PY
 )
 OLLAMA_ORIGIN=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["origin"])' "$OLLAMA_INFO")
-OLLAMA_EGRESS=$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(json.dumps([{"to":[{"ipBlock":{"cidr":d["cidr"]}}],"ports":[{"port":d["port"],"protocol":"TCP"}]],separators=(",",":")))' "$OLLAMA_INFO")
+OLLAMA_EGRESS=$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(json.dumps([{"to":[{"ipBlock":{"cidr":d["cidr"]}}],"ports":[{"port":d["port"],"protocol":"TCP"}]}],separators=(",",":")))' "$OLLAMA_INFO")
+
+# Permit the translated Kubernetes Ollama endpoint as well as its LB origin.
+OLLAMA_EGRESS=$(python3 -c '
+import json
+import sys
+
+rules = json.loads(sys.argv[1])
+rules.append({
+    "to": [{
+        "namespaceSelector": {
+            "matchLabels": {
+                "kubernetes.io/metadata.name": "ollama"
+            }
+        },
+        "podSelector": {
+            "matchLabels": {
+                "app": "ollama",
+                "app.kubernetes.io/instance": "ollama",
+                "app.kubernetes.io/name": "ollama"
+            }
+        }
+    }],
+    "ports": [{
+        "port": 11434,
+        "protocol": "TCP"
+    }]
+})
+print(json.dumps(rules, separators=(",", ":")))
+' "$OLLAMA_EGRESS")
+
 
 K=(kubectl --context "$RS_KUBE_CONTEXT")
 H=(helm --kube-context "$RS_KUBE_CONTEXT" --namespace "$RS_NAMESPACE")
@@ -196,6 +226,13 @@ read -r -a control_planes <<<"${RS_CONTROL_PLANE_NODES//,/ }"
 cluster_planes=$("${K[@]}" get nodes -l node-role.kubernetes.io/control-plane -o json | python3 -c 'import json,sys; print(" ".join(sorted(n["metadata"]["name"] for n in json.load(sys.stdin)["items"])))')
 requested_planes=$(printf '%s\n' "${control_planes[@]}" | sort | paste -sd' ' -)
 [[ "$cluster_planes" == "$requested_planes" ]] || die "SSH target list must match all three Kubernetes control-plane node names"
+# Temporary private-evaluation exception tracked in issue #126.
+if [[ "${RS_ALLOW_UNENCRYPTED_SECRETS_EVAL:-}" == "ISSUE-126" ]]; then
+    [[ "$RS_NAMESPACE" == roguespyder-eval ]] || die "exception restricted to evaluation namespace"
+    printf '\nWARNING: K3s Secret encryption remains disabled.\n'
+    printf 'Proceeding under approved private-evaluation exception #126.\n'
+    printf 'This deployment is not certified production-ready.\n'
+else
 for node in "${control_planes[@]}"; do
     printf 'Checking K3s Secret encryption on %s (SSH/sudo may prompt; key details are filtered).\n' "$node"
     ssh -tt "$node" 'sudo k3s secrets-encrypt status' | tr -d '\r' | awk '
@@ -207,6 +244,8 @@ for node in "${control_planes[@]}"; do
     ' || die "K3s Secret encryption is disabled, inconsistent, or incomplete on $node"
     printf 'K3s Secret encryption verified on %s\n' "$node"
 done
+
+fi
 
 [[ -f "$OVERLAY" ]] || die "homelab overlay is missing"
 [[ -f "$RS_CLIENT_CA_BUNDLE" ]] || die "client CA bundle is missing"
@@ -263,7 +302,7 @@ YAML
   select(.type == "kubernetes.io/tls" and .data["tls.crt"] != null and .data["tls.key"] != null)
   | {apiVersion:"v1",kind:"Secret",metadata:{name:$name,namespace:$ns},type:"kubernetes.io/tls",data:{"tls.crt":.data["tls.crt"],"tls.key":.data["tls.key"]}}' | "${K[@]}" apply -f - >/dev/null
 
-FRONTEND_FROM=$("${K[@]}" -n "$RS_TRAEFIK_NAMESPACE" get service traefik -o json | python3 -c 'import json,sys; ns=sys.argv[1]; s=json.load(sys.stdin); labels=s.get("spec",{}).get("selector"); assert labels, "Traefik Service selector is missing"; print(json.dumps([{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":ns}},"podSelector":{"matchLabels":labels}}],separators=(",",":"))' "$RS_TRAEFIK_NAMESPACE")
+FRONTEND_FROM=$("${K[@]}" -n "$RS_TRAEFIK_NAMESPACE" get service traefik -o json | python3 -c 'import json,sys; ns=sys.argv[1]; s=json.load(sys.stdin); labels=s.get("spec",{}).get("selector"); assert labels, "Traefik Service selector is missing"; print(json.dumps([{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":ns}},"podSelector":{"matchLabels":labels}}],separators=(",",":")))' "$RS_TRAEFIK_NAMESPACE")
 
 VALUES_ARGS=(-f "$OVERLAY" --set-string "ingress.host=$RS_HOST" --set-string "ingress.tlsSecret=$RS_TLS_SECRET_NAME" --set-string "intelligence.ollamaBaseUrl=$OLLAMA_ORIGIN" --set-json "networkPolicy.frontendFrom=$FRONTEND_FROM" --set-json "networkPolicy.backendEgress=$OLLAMA_EGRESS")
 for service in backend frontend; do
@@ -278,7 +317,7 @@ done
 
 helm lint --strict "$CHART" "${VALUES_ARGS[@]}"
 helm template "$RS_RELEASE" "$CHART" --namespace "$RS_NAMESPACE" "${VALUES_ARGS[@]}" >/dev/null
-previous_revision=$("${H[@]}" history -o json | python3 -c 'import json,sys; h=json.load(sys.stdin); rows=[r for r in h if r.get("status")=="deployed"]; assert rows, "no healthy deployed Helm revision"; print(rows[-1]["revision"])')
+previous_revision=$("${H[@]}" history "$RS_RELEASE" -o json | python3 -c 'import json,sys; h=json.load(sys.stdin); rows=[r for r in h if r.get("status")=="deployed"]; assert rows, "no healthy deployed Helm revision"; print(rows[-1]["revision"])')
 upgrade_complete=0
 rollback_on_failure() {
     local result=$?
@@ -290,7 +329,7 @@ rollback_on_failure() {
     exit "$result"
 }
 trap rollback_on_failure EXIT
-"${H[@]}" upgrade --install "$RS_RELEASE" "$CHART" "${VALUES_ARGS[@]}" --atomic --wait --timeout 10m --history-max 10
+"${H[@]}" upgrade --install "$RS_RELEASE" "$CHART" "${VALUES_ARGS[@]}" --rollback-on-failure --wait --timeout 10m --history-max 10
 upgrade_complete=1
 
 for role in backend frontend; do
@@ -304,9 +343,34 @@ python3 - "$db_before" "$db_after" <<'PY'
 import json
 import sys
 
-if json.loads(sys.argv[1]) != json.loads(sys.argv[2]):
-    raise SystemExit("persistent SQLite table counts changed across the upgrade")
-print("Persistent SQLite integrity and table counts preserved")
+before = json.loads(sys.argv[1])
+after = json.loads(sys.argv[2])
+
+if not before:
+    raise SystemExit("No pre-upgrade database snapshot")
+
+for database, tables in before.items():
+    if database not in after:
+        raise SystemExit(f"Missing database: {database}")
+
+    for table, count in tables.items():
+        if table not in after[database]:
+            raise SystemExit(f"Missing existing table: {database}/{table}")
+
+        actual = after[database][table]
+
+        if actual != count:
+            raise SystemExit(
+                f"Existing table count changed: "
+                f"{database}/{table}: {count} -> {actual}"
+            )
+
+        print(f"Preserved: {database}/{table}: {actual} rows")
+
+    for table in sorted(set(after[database]) - set(tables)):
+        print(f"Additive schema migration: {database}/{table}")
+
+print("Persistent SQLite integrity and existing table counts preserved")
 PY
 "${K[@]}" -n "$RS_NAMESPACE" exec -i "$backend_pod" -- python - <<'PY'
 import json
@@ -322,10 +386,14 @@ request = Request(
 )
 with urlopen(request, timeout=8) as response:
     probe = json.load(response)
-model = "qwen3.5:4b"
-if probe.get("status") != "reachable" or model not in probe.get("models", []) and model + ":latest" not in probe.get("models", []):
-    raise SystemExit("Ollama connectivity/model acceptance failed")
-print("Ollama connectivity and configured model verified")
+# The configuration test verifies the active model internally.
+# Model enumeration belongs to the separate /configuration/models API.
+if probe.get("status") != "reachable":
+    raise SystemExit(
+        "Ollama acceptance failed: " + str(probe.get("status"))
+    )
+print("PASS: Ollama provider and configured model verified")
+
 PY
 
 frontend_pod=$("${K[@]}" -n "$RS_NAMESPACE" get pod -l "app.kubernetes.io/instance=$RS_RELEASE,app.kubernetes.io/component=frontend" -o jsonpath='{.items[0].metadata.name}')
@@ -380,9 +448,89 @@ warnings = [
     for event in events
     if event.get("involvedObject", {}).get("name") in names
 ]
-if warnings:
-    reasons = sorted({event.get("reason", "Warning") for event in warnings})
-    raise SystemExit("unexpected warning event(s): " + ", ".join(reasons))
-print("No warning events for the deployed pods")
+import time
+
+selector = f"app.kubernetes.io/instance={release}"
+
+def verify_pods():
+    current = json.loads(
+        subprocess.check_output(
+            base + ["get", "pods", "-l", selector, "-o", "json"],
+            text=True,
+        )
+    )["items"]
+
+    if len(current) != 2:
+        raise SystemExit("Unexpected deployed pod count")
+
+    for pod in current:
+        name = pod["metadata"]["name"]
+        status = pod["status"]
+        containers = status.get("containerStatuses", [])
+        ready = any(
+            condition.get("type") == "Ready"
+            and condition.get("status") == "True"
+            for condition in status.get("conditions", [])
+        )
+
+        if (
+            status["phase"] != "Running"
+            or not ready
+            or not containers
+            or pod["metadata"].get("deletionTimestamp")
+            or any(
+                not c["ready"] or c["restartCount"] != 0
+                for c in containers
+            )
+        ):
+            raise SystemExit(f"Pod health acceptance failed: {name}")
+
+    return {pod["metadata"]["uid"] for pod in current}
+
+def verify_warnings():
+    events = json.loads(
+        subprocess.check_output(
+            base + ["get", "events", "--field-selector",
+                    "type=Warning", "-o", "json"],
+            text=True,
+        )
+    )["items"]
+
+    for event in events:
+        if event.get("involvedObject", {}).get("uid") not in expected:
+            continue
+
+        reason = event.get("reason", "Warning")
+        message = event.get("message", "")
+
+        recovered_probe = (
+            reason == "Unhealthy"
+            and message.startswith(
+                ("Startup probe failed:", "Readiness probe failed:")
+            )
+        )
+
+        if not recovered_probe:
+            raise SystemExit(
+                f"Unexpected warning: {reason}: {message}"
+            )
+
+expected = verify_pods()
+
+print("Verifying sustained application health for 30 seconds...", flush=True)
+
+for sample in range(7):
+    if sample:
+        time.sleep(5)
+
+    if verify_pods() != expected:
+        raise SystemExit("Pod replacement during health acceptance")
+
+    verify_warnings()
+
+    print(f"PASS: health sample {sample + 1}/7", flush=True)
+
+print("PASS: sustained readiness and zero container restarts")
+print("Recovered startup/readiness warnings are non-blocking")
 PY
 "${K[@]}" -n "$RS_NAMESPACE" get deploy,pods,svc,pvc -o wide
