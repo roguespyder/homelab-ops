@@ -29,7 +29,7 @@ export async function apiRequest<T>(
   const inferenceTurn = asking || conversationTurn
   const {
     timeoutMs = inferenceTurn
-      ? 70000
+      ? 310000
       : normalizedPath.startsWith('/telemetry/')
         ? 35000
         : providerSettings ? 9000 : DEFAULT_TIMEOUT_MS,

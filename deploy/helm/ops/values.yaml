@@ -54,10 +54,15 @@ intelligence:
   timeoutSeconds: 15
   maxQuestionLength: 500
   maxEvidenceItems: 100
+  healthMaxEvidenceItems: 500
   # Both size limits count UTF-8 bytes.
   maxContextSize: 24000
   maxOutputSize: 4096
   concurrency: 2
+  ollamaThink: false
+  ollamaNumCtx: 8192
+  ollamaNumPredict: 512
+  ollamaKeepAlive: 5m
   ollamaBaseUrl: "" # Trusted origin only. This value is visible in the ConfigMap.
   ollamaAllowedOrigins: [] # Additional origins operators may select at runtime.
   allowOpenAI: false # Permit selection from Settings with another deployment default.

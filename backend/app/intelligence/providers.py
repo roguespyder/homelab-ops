@@ -1,10 +1,13 @@
 """Confine inference to one structured choice over an allowlist of evidence fields."""
 
 import json
+import logging
 import re
+import time
+from contextvars import ContextVar
 from typing import Literal, Protocol
 from urllib.parse import quote, urlsplit
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx2
 from pydantic import Field
@@ -27,6 +30,8 @@ class ContextItem(DomainModel):
 
 
 MODEL_PATTERN = r"[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127}"
+logger = logging.getLogger(__name__)
+inference_request_id: ContextVar[str | None] = ContextVar("inference_request_id", default=None)
 
 
 def valid_model(value: str) -> bool:
@@ -122,12 +127,14 @@ def validate(result: Interpretation, context: Context):
     # The model may prioritize observations, never reverse their assessment.
     refs = set(result.references)
     supported = {i.id for i in context.evidence if PRIORITIES[i.signal] == result.focus}
-    if len(refs) != len(result.references) or not refs <= supported:
-        raise ValueError
+    if len(refs) != len(result.references) or not refs <= {i.id for i in context.evidence}:
+        raise InvalidEvidenceCitation
+    if not refs <= supported:
+        raise InvalidInterpretation
     if result.focus == "continue monitoring" and (
         context.partial or context.omitted or len(supported) != len(context.evidence)
     ):
-        raise ValueError
+        raise InvalidInterpretation
 
 
 INSTRUCTIONS = (
@@ -140,7 +147,18 @@ INSTRUCTIONS = (
 
 
 class ProviderUnavailable(Exception):
-    """Safe boundary for errors that may carry headers, server text or request data."""
+    """Safe provider failure label without the underlying body or credentials."""
+
+    def __init__(self, category="invalid_response"):
+        self.category = category
+
+
+class InvalidEvidenceCitation(ValueError):
+    """The response referred to evidence outside the bounded provider context."""
+
+
+class InvalidInterpretation(ValueError):
+    """The priority conflicts with evidence or the completeness of its context."""
 
 
 class HTTPProvider:
@@ -156,19 +174,25 @@ class HTTPProvider:
             return Interpretation.model_validate(
                 await self._request(context, INSTRUCTIONS, Interpretation.model_json_schema())
             )
+        except ProviderUnavailable:
+            raise
         except Exception:
             # Never pass transport errors, invalid response bodies or validation inputs upstream.
-            raise ProviderUnavailable from None
+            raise ProviderUnavailable("invalid_response") from None
 
     async def converse(self, context, instructions: str) -> dict:
         """Use the same bounded transport with a separate conversational output contract."""
         try:
             return await self._request(context, instructions)
+        except ProviderUnavailable:
+            raise
         except Exception:
-            raise ProviderUnavailable from None
+            raise ProviderUnavailable("invalid_response") from None
 
     async def _request(self, context, instructions: str, schema: dict | None = None):
         s = self.settings
+        started = time.monotonic()
+        request_id = inference_request_id.get() or str(uuid4())
         if not configured(s):
             raise ValueError
         limit = s.intelligence_max_output_size
@@ -207,7 +231,9 @@ class HTTPProvider:
                 model=s.intelligence_model,
                 stream=False,
                 format=schema or "json",
-                options={"num_predict": limit // 4},
+                think=s.ollama_think,
+                keep_alive=s.ollama_keep_alive,
+                options={"num_ctx": s.ollama_num_ctx, "num_predict": s.ollama_num_predict},
                 messages=[
                     dict(role="system", content=instructions),
                     dict(role="user", content=content),
@@ -223,8 +249,14 @@ class HTTPProvider:
                 or data.get("done_reason", "stop") != "stop"
                 or data["message"].get("tool_calls")
             ):
-                raise ValueError
+                raise ProviderUnavailable("incomplete_generation")
             answer = data["message"]["content"]
+            # Ollama may return hidden reasoning separately; it is never exposed
+            # to callers or logs, but provider token accounting includes it.
+            if data.get("done_reason") in ("length", "load"):
+                raise ProviderUnavailable("response_size_violation")
+            if not isinstance(answer, str) or not answer.strip():
+                raise ValueError
         else:
             if data["status"] != "completed" or any(
                 entry["type"] not in ("message", "reasoning") for entry in data["output"]
@@ -238,8 +270,48 @@ class HTTPProvider:
                 raise ValueError
             answer = part["text"]
         if len(answer.encode()) > limit:
-            raise ValueError
-        return json.loads(answer, object_pairs_hook=unique)
+            raise ProviderUnavailable("response_size_violation")
+        try:
+            parsed = json.loads(answer, object_pairs_hook=unique)
+        except (ValueError, TypeError):
+            raise ProviderUnavailable("invalid_json") from None
+        if s.intelligence_provider == "ollama":
+            stats = {
+                key: data.get(key)
+                for key in (
+                    "prompt_eval_count",
+                    "eval_count",
+                    "total_duration",
+                    "load_duration",
+                    "prompt_eval_duration",
+                    "eval_duration",
+                )
+                if type(data.get(key)) is int and data[key] >= 0
+            }
+        else:
+            usage = data.get("usage", {})
+            stats = (
+                {
+                    f"{key}_tokens": usage[key]
+                    for key in ("input", "output", "total")
+                    if isinstance(usage, dict) and type(usage.get(key)) is int and usage[key] >= 0
+                }
+                if isinstance(usage, dict)
+                else {}
+            )
+        logger.info(
+            "provider inference completed",
+            extra={
+                "provider": s.intelligence_provider,
+                "model": s.intelligence_model,
+                "request_id": request_id,
+                "prompt_bytes": len(content.encode()),
+                "evidence_count": len(context.evidence),
+                "elapsed_ms": round((time.monotonic() - started) * 1000),
+                **stats,
+            },
+        )
+        return parsed
 
     async def installed_models(self) -> list:
         origin = ollama_origin(self.settings.ollama_base_url)
@@ -277,18 +349,33 @@ class HTTPProvider:
         async with self.transport or httpx2.AsyncHTTPTransport(
             trust_env=False, retries=0
         ) as transport:
-            response = await transport.handle_async_request(request)
+            try:
+                response = await transport.handle_async_request(request)
+            except TimeoutError:
+                raise ProviderUnavailable("timeout") from None
+            except Exception:
+                raise ProviderUnavailable("connectivity") from None
             try:
                 if (
                     response.status_code != 200
                     or response.headers.get("content-encoding", "identity") != "identity"
                 ):
-                    raise ValueError
+                    raise ProviderUnavailable("provider_http_error")
                 raw = bytearray()
-                async for chunk in response.stream:
-                    if len(raw) + len(chunk) > limit:
-                        raise ValueError
-                    raw.extend(chunk)
+                try:
+                    async for chunk in response.stream:
+                        if len(raw) + len(chunk) > limit:
+                            raise ProviderUnavailable("response_size_violation")
+                        raw.extend(chunk)
+                except ProviderUnavailable:
+                    raise
+                except TimeoutError:
+                    raise ProviderUnavailable("timeout") from None
+                except Exception:
+                    raise ProviderUnavailable("connectivity") from None
             finally:
                 await response.aclose()
-        return json.loads(raw, object_pairs_hook=unique)
+        try:
+            return json.loads(raw, object_pairs_hook=unique)
+        except (ValueError, TypeError):
+            raise ProviderUnavailable("invalid_json") from None

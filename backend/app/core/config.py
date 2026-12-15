@@ -47,12 +47,17 @@ class Settings(BaseSettings):
     intelligence_enabled: bool = False
     intelligence_provider: str = "disabled"
     intelligence_model: str = ""
-    intelligence_timeout_seconds: float = Field(15, gt=0, le=60)
+    intelligence_timeout_seconds: float = Field(15, gt=0, le=300)
     intelligence_max_evidence_items: int = Field(100, ge=1, le=500)
     intelligence_max_context_size: int = Field(24000, ge=512, le=256000)
     intelligence_max_output_size: int = Field(4096, ge=256, le=16384)
     intelligence_max_question_length: int = Field(500, ge=1, le=1000)
     intelligence_concurrency: int = Field(2, ge=1, le=8)
+    ollama_think: bool = False
+    ollama_num_ctx: int = Field(8192, ge=512, le=131072)
+    ollama_num_predict: int = Field(512, ge=1, le=16384)
+    ollama_keep_alive: str = Field("5m", pattern=r"^[0-9]+(ns|us|ms|s|m|h)?$")
+    intelligence_health_max_evidence_items: int = Field(500, ge=1, le=2000)
     ollama_base_url: str = Field("", repr=False, exclude=True)
     ollama_allowed_origins: list[str] = Field(default_factory=list, max_length=32)
     intelligence_allow_openai: bool = False

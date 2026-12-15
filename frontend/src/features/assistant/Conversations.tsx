@@ -47,7 +47,7 @@ const conversation = summary.extend({
 })
 type Reference = z.infer<typeof reference>
 type Action = z.infer<typeof action>
-type Pending = { conversation: string; turn: string; controller: AbortController }
+type Pending = { conversation: string; turn: string; controller: AbortController; startedAt: number }
 
 function time(value: string) {
   return new Date(value).toLocaleString()
@@ -127,6 +127,7 @@ export function Conversations({ limit }: { limit: number }) {
   const [selected, setSelected] = useState<string | null>(null)
   const [question, setQuestion] = useState('')
   const [pending, setPending] = useState<Pending | null>(null)
+  const [clock, setClock] = useState(0)
   const [error, setError] = useState<{ id: string | null; text: string } | null>(null)
   const [notice, setNotice] = useState<{ id: string; text: string } | null>(null)
   const active = useRef<Pending | null>(null)
@@ -143,6 +144,12 @@ export function Conversations({ limit }: { limit: number }) {
   })
 
   useEffect(() => () => { active.current?.controller.abort() }, [])
+  useEffect(() => {
+    if (!pending) return
+    const timer = window.setInterval(() => setClock(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [pending])
+  const elapsed = pending ? Math.max(0, Math.floor((clock - pending.startedAt) / 1000)) : 0
 
   function fail(id: string | null, reason: unknown) {
     setError({ id, text: reason instanceof Error ? reason.message : 'Conversation request failed' })
@@ -204,7 +211,7 @@ export function Conversations({ limit }: { limit: number }) {
 
   async function send() {
     if (!selected || active.current || !question.trim()) return
-    const job = { conversation: selected, turn: crypto.randomUUID(), controller: new AbortController() }
+    const job = { conversation: selected, turn: crypto.randomUUID(), controller: new AbortController(), startedAt: Date.now() }
     active.current = job
     setPending(job)
     setError(null)
@@ -303,6 +310,7 @@ export function Conversations({ limit }: { limit: number }) {
                 className="min-w-32 flex-1 rounded border border-ops-border bg-ops-background p-2"
               />
               <button disabled={!question.trim() || sending}>{sending ? 'Sending…' : 'Send'}</button>
+              {sending && <span role="status" aria-live="polite">Inference in progress · {elapsed}s elapsed</span>}
               {sending && <button type="button" onClick={cancel}>Cancel inference</button>}
             </form>
             {actions.length > 0 && (

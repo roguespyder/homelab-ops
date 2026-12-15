@@ -2,6 +2,8 @@
 
 import asyncio
 import json
+import logging
+import time
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from dataclasses import dataclass, field
@@ -14,6 +16,11 @@ from pydantic import Field, ValidationError
 
 from app.domain.base import DomainModel, utc_now
 from app.intelligence.privacy import safe_text
+from app.intelligence.providers import (
+    InvalidInterpretation,
+    ProviderUnavailable,
+    inference_request_id,
+)
 from app.intelligence.retrieval import Reference, retrieve
 from app.intelligence.tools import (
     MAX_PENDING,
@@ -35,6 +42,19 @@ MESSAGE_BYTES = 2000
 HISTORY_BYTES = 4800
 MAX_PROPOSALS = 2
 MAX_TOOLS = 1
+logger = logging.getLogger(__name__)
+ACTION_TERMS = (
+    "rename",
+    "change",
+    "update",
+    "edit",
+    "run discovery",
+    "discover",
+    "refresh",
+    "check application",
+    "check the application",
+    "set alias",
+)
 
 
 class Message(DomainModel):
@@ -375,11 +395,26 @@ class Conversations:
             return None, [], False, None
         provider: DialogueProvider = intelligence.provider
         candidates, rejected, audit, executions = [], False, None, 0
+        started = time.monotonic()
+        request_id = str(uuid4())
+        stage = "queue"
         try:
             async with asyncio.timeout(state.settings.intelligence_timeout_seconds):
                 async with intelligence.slots:
-                    instructions = INSTRUCTIONS + TOOL_INSTRUCTIONS + json.dumps(definitions())
-                    raw = await provider.converse(context, instructions)
+                    stage = "inference"
+                    action_request = any(
+                        term in context.question.casefold() for term in ACTION_TERMS
+                    )
+                    instructions = INSTRUCTIONS + (
+                        TOOL_INSTRUCTIONS + json.dumps(definitions())
+                        if action_request
+                        else 'Do not propose actions; return "actions": [].'
+                    )
+                    correlation = inference_request_id.set(request_id)
+                    try:
+                        raw = await provider.converse(context, instructions)
+                    finally:
+                        inference_request_id.reset(correlation)
                     result, proposals, rejected = parse_answer(raw, context)
                     for proposal in proposals:
                         try:
@@ -407,6 +442,7 @@ class Conversations:
                                 state="running",
                             )
                             try:
+                                stage = "tool"
                                 rows, gaps = await read_tool(state, tool, args)
                             except (ActionError, TimeoutError):
                                 audit.state, audit.finished_at = "failed", utc_now()
@@ -425,18 +461,99 @@ class Conversations:
                                 gaps + context.gaps,
                                 context.discovery_providers,
                             )
-                            refined = await provider.converse(
-                                expanded, INSTRUCTIONS + "Return an empty actions array."
-                            )
+                            stage = "refinement"
+                            correlation = inference_request_id.set(request_id)
+                            try:
+                                refined = await provider.converse(
+                                    expanded, INSTRUCTIONS + "Return an empty actions array."
+                                )
+                            finally:
+                                inference_request_id.reset(correlation)
                             result, extra, invalid = parse_answer(refined, expanded)
                             rejected |= bool(extra or invalid)
                         except (ActionError, ValidationError, TimeoutError):
                             rejected = True
             intelligence.status.availability = "available"
+            if rejected:
+                logger.warning(
+                    "inference action proposal rejected",
+                    extra={
+                        "provider": intelligence.status.provider,
+                        "model": intelligence.status.model,
+                        "request_id": request_id,
+                        "stage": "action_validation",
+                        "failure": "invalid_action_proposal",
+                    },
+                )
+            logger.info(
+                "inference completed",
+                extra={
+                    "provider": intelligence.status.provider,
+                    "model": intelligence.status.model,
+                    "request_id": request_id,
+                    "prompt_bytes": len(context.model_dump_json().encode()),
+                    "evidence_count": len(context.evidence),
+                    "elapsed_ms": round((time.monotonic() - started) * 1000),
+                    "stage": "complete",
+                },
+            )
             return result, candidates, rejected, audit
-        except Exception:
+        except asyncio.CancelledError:
+            logger.info(
+                "inference cancelled",
+                extra={
+                    "provider": intelligence.status.provider,
+                    "model": intelligence.status.model,
+                    "request_id": request_id,
+                    "evidence_count": len(context.evidence),
+                    "stage": stage,
+                },
+            )
+            raise
+        except TimeoutError:
             intelligence.status.availability = "unavailable"
             if audit and audit.state == "running":
                 audit.state, audit.finished_at = "failed", utc_now()
                 audit.summary = "Recorded evidence retrieval could not complete."
+            logger.warning(
+                "inference failed",
+                extra={
+                    "provider": intelligence.status.provider,
+                    "model": intelligence.status.model,
+                    "request_id": request_id,
+                    "prompt_bytes": len(context.model_dump_json().encode()),
+                    "evidence_count": len(context.evidence),
+                    "elapsed_ms": round((time.monotonic() - started) * 1000),
+                    "stage": stage,
+                    "failure": "timeout",
+                },
+            )
+            return None, [], rejected, audit
+        except Exception as error:
+            intelligence.status.availability = "unavailable"
+            if audit and audit.state == "running":
+                audit.state, audit.finished_at = "failed", utc_now()
+                audit.summary = "Recorded evidence retrieval could not complete."
+            category = (
+                error.category
+                if isinstance(error, ProviderUnavailable)
+                else "invalid_evidence_citation"
+                if isinstance(error, ValueError) and str(error) == "Unsupported evidence reference"
+                else "invalid_interpretation"
+                if isinstance(error, InvalidInterpretation)
+                else "invalid_json_or_response"
+            )
+            logger.warning(
+                "inference failed",
+                extra={
+                    "provider": intelligence.status.provider,
+                    "model": intelligence.status.model,
+                    "request_id": request_id,
+                    "prompt_bytes": len(context.model_dump_json().encode()),
+                    "evidence_count": len(context.evidence),
+                    "elapsed_ms": round((time.monotonic() - started) * 1000),
+                    "stage": stage,
+                    "failure": category,
+                },
+            )
             return None, [], rejected, audit
