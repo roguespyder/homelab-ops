@@ -188,3 +188,7 @@ separate work. The project does not claim production readiness.
 [ RogueSpyder ](https://roguespyder.com) · [ GitHub ](https://github.com/roguespyder)
 
 </div>
+
+## License
+
+Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE).

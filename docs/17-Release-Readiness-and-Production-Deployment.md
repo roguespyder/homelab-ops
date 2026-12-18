@@ -72,27 +72,41 @@ transactionally; unsupported versions are rejected rather than silently
 downgraded. Existing store tests cover restart, additive schema behavior and
 corruption handling.
 
-### Timing-sensitive test report from PR #144
+### Busy-provider CI regression
 
-The supplied handoff identifies a backend test that failed during PR #144 and
-passed on rerun, but does not name the test or failed workflow run. PR #144's
-available Backend Validation run is green with 469 tests, and its available
-push check is also green. The likely scheduler-sensitive orchestrator test
-`test_shared_limit_and_request_order_across_instances` passed in the focused
-18-test module run; no failure was reproduced. Without the original failing
-test and run log, changing assertions or scheduling semantics would not be
-evidence-based. Phase 17B should obtain that failed run identifier and compare
-its traceback with the green run before making a timing correction.
+The latest main Backend Validation run (50206547446) collected 472 tests and
+failed `test_batch_discovery_preflights_busy_provider`: a fast synthetic
+provider completed before the batch request, so the observed 202 response
+contradicted the test's assumed busy state. The test now uses the existing
+controlled provider and waits for its start event before checking the same 409
+response. The targeted regression test and all 472 local backend tests pass;
+the post-fix remote PR check is pending.
 
 ## Security findings and residual risks
 
 Issue [#118](https://github.com/roguespyder/homelab-ops/issues/118) remains
-open. A fresh local build from the branch's digest-pinned base images scanned
-with the repository's pinned Grype/Syft tools produced 204 backend and 174
-frontend matches, zero critical findings, zero fixable high findings, and
-58 + 57 high matches across 17 advisory IDs. Locked dependencies had zero
-matches and Gitleaks found no secrets. Reports are retained outside Git in a
+open. The latest main-branch Container Validation scan (commit
+`0b0a523413a0391f0168568e070c9da0c30af675`) found 214 backend and 184
+frontend package matches, including two critical and 19 high advisory IDs in
+each image. The counts include repeated package matches; locked dependencies
+had zero matches. The gate failed on one fixable high advisory, CVE-2026-150246
+in Debian `passwd`/`login.defs`. Debian Trixie provides the fixed
+`1:4.17.5-0+deb13u1`; both runtime Dockerfiles now request that security
+update. A fresh local build of both proposed images scanned with the exact
+CI-pinned Grype/Syft versions found 210 backend and 180 frontend matches, two
+critical and 18 high advisory IDs in each, and zero fixable high/critical
+findings. The private workflow's advisory gate passes on these local images;
+the post-fix remote PR check is pending. Reports are retained outside Git in a
 mode-0700 private temporary directory; they are not release artifacts.
+
+The two critical matches are CVE-2026-151128 and CVE-2026-151129 in
+`perl-base`. Debian still lists the Trixie Perl package as vulnerable without
+a fixed version. Their Module::Load paths require attacker-controlled module
+names and Perl execution; the application does not invoke Perl. The affected
+module was not present at the checked standard module path in either local
+image. These source-package matches remain in the image reports, so this
+applicability review does not remove the findings or the private-evaluation
+restriction. No scanner findings were suppressed.
 
 The high matches include `perl-base` [CVE-2026-148636](https://security-tracker.debian.org/tracker/CVE-2026-148636)
 (not-fixed), CVE-2026-82560 and CVE-2026-9538 (wont-fix), plus SQLite
