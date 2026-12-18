@@ -1,6 +1,6 @@
 <div align="center">
-
-<img src="https://github.com/roguespyder.png?size=160" width="100" alt="RogueSpyder logo">
+  
+<img src="https://raw.githubusercontent.com/roguespyder/roguespyder/main/assets/roguespyder-logo.png" width="160" alt="RogueSpyder Technology &amp; Engineering">
 
 # RogueSpyder Ops
 
