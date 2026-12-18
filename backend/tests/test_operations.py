@@ -109,12 +109,17 @@ def test_integrations_status_and_batch_discovery(client):
     assert history["history"][0]["status"] == "success"
 
 
-def test_batch_discovery_preflights_busy_provider(client):
-    first = submit(client)
-    response = client.post(RUNS + "/batch", json={"selection": "all_eligible"})
-    assert response.status_code == 409
-    assert response.json()["detail"] == "An eligible provider is busy"
-    assert wait(client, first) == "success"
+def test_batch_discovery_preflights_busy_provider(tmp_path):
+    provider = Controlled()
+    app, headers = application(tmp_path / "db", provider)
+    with TestClient(app, headers=headers) as client:
+        first = submit(client)
+        client.portal.call(asyncio.wait_for, provider.started.wait(), 1)
+        response = client.post(RUNS + "/batch", json={"selection": "all_eligible"})
+        assert response.status_code == 409
+        assert response.json()["detail"] == "An eligible provider is busy"
+        client.portal.call(provider.release.set)
+        assert wait(client, first) == "success"
 
 
 def test_existing_observation_pagination_remains_in_durable_flow(tmp_path):
