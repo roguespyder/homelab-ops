@@ -1,6 +1,18 @@
+<div align="center">
+
+<img src="https://github.com/roguespyder.png?size=160" width="100" alt="RogueSpyder logo">
+
 # RogueSpyder Ops
 
 **Discover. Observe. Understand. Operate.**
+
+![Status](https://img.shields.io/badge/Status-Active%20Development-a78bfa?style=flat-square) ![Python](https://img.shields.io/badge/Python-FastAPI-0891b2?style=flat-square) ![Frontend](https://img.shields.io/badge/Frontend-React-a78bfa?style=flat-square) ![Deployment](https://img.shields.io/badge/Deployment-Kubernetes-0891b2?style=flat-square) ![AI](https://img.shields.io/badge/AI-Optional-a78bfa?style=flat-square)
+
+[Website](https://roguespyder.com) · [Engineering profile](https://github.com/roguespyder)
+
+</div>
+
+---
 
 RogueSpyder Ops is a self-hosted infrastructure intelligence and observability
 platform. It brings provider evidence, asset identity, workload state,
@@ -17,7 +29,7 @@ analysts who need to understand what was observed, when, and by which source.
 > compatibility, provider acceptance and production readiness are not claimed.
 > Keep deployments private and follow the authorization rules below.
 
-## What it helps you do
+## Capabilities
 
 - Discover infrastructure through modular providers, favoring passive,
   agentless evidence.
@@ -36,7 +48,7 @@ connected network does not authorize scanning it. Active discovery requires an
 explicitly approved target scope. Infrastructure access should be read-only
 and least privilege. The Assistant cannot mutate infrastructure.
 
-## How information flows
+## Architecture & evidence flow
 
 ```mermaid
 flowchart LR
@@ -59,7 +71,7 @@ The flow shows application responsibilities, not historical phase order. Read
 [page-to-service traceability](docs/architecture/application-flows.md) for
 verified details.
 
-## Technology
+## Technology stack
 
 - **Backend:** Python, FastAPI, Pydantic and SQLite.
 - **Frontend:** React, TypeScript, Vite and React Query.
@@ -68,7 +80,7 @@ verified details.
 - **Validation:** Ruff and pytest, ESLint/TypeScript/Playwright, simulated
   full-stack acceptance, chart rendering and supply-chain workflows.
 
-## Quick start
+## Quick start — local evaluation
 
 For local development, prepare the documented Python and Node environments,
 then start the backend and frontend in separate terminals:
@@ -129,7 +141,7 @@ uses synthetic inputs, stores logs outside the checkout and supports focused
 interpretation. Synthetic tests do not establish live device, UI or AI provider
 compatibility.
 
-## Documentation navigation
+## Documentation & engineering history
 
 Use the [documentation index](docs/README.md) to find a guide by task, the
 [operator guide](docs/operator-guide.md) for routine use, and
@@ -164,3 +176,15 @@ provider acceptance ([#128](https://github.com/roguespyder/homelab-ops/issues/12
 [#137](https://github.com/roguespyder/homelab-ops/issues/137)) and release
 readiness ([#129](https://github.com/roguespyder/homelab-ops/issues/129)) remain
 separate work. The project does not claim production readiness.
+
+---
+
+<div align="center">
+
+**RogueSpyder Technology & Engineering**
+
+*Design / Build / Validate / Iterate*
+
+[ RogueSpyder ](https://roguespyder.com) · [ GitHub ](https://github.com/roguespyder)
+
+</div>
