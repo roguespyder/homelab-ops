@@ -229,7 +229,7 @@ wrapper publishes images or deploys to a cluster.
 2. Follow [phase closeout](development.md#phase-closeout) through review
    and an issue-linked PR. Require Backend checks, Frontend checks and
    Container and supply-chain checks on the reviewed revision. Verify all
-   three push workflows on the merged private `main` SHA.
+   three push workflows on the merged canonical `main` SHA.
 3. Follow [Private distribution](releases.md#private-distribution) to dispatch
    [private-release.yml](../.github/workflows/private-release.yml) on that
    SHA using an unused pre-1.0 feature version. The workflow rebuilds
@@ -237,7 +237,7 @@ wrapper publishes images or deploys to a cluster.
    BuildKit provenance subjects, then scans the layouts before copying
    them to private GHCR. Check the Gitleaks result, Syft inventories and
    Grype reports. Fixable high or critical findings block publication.
-   Retain the private artifact, verify `SHA256SUMS`
+   Retain the private evidence archive, verify `SHA256SUMS`
    and compare the manifest revision, version, repositories and registry
    digests. Provenance subject checks do not independently sign the images.
 4. In private values, use the index `digest` for each service under

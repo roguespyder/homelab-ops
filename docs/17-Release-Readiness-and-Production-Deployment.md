@@ -156,8 +156,8 @@ explicitly authorized private evaluation scope.
 1. Review this branch's source and all three successful PR workflows. Keep
    issue #129 and the Phase 17 milestone open.
 2. Rebuild or obtain private release artifacts only through the guarded
-   `private-release.yml` workflow after merge to private `main`. Retain
-   `manifest.json`, `SHA256SUMS`, both SBOMs and both Grype reports privately;
+   `private-release.yml` workflow after merge to canonical `main`. Follow the [private evidence setup](releases.md#operator-setup-for-private-evidence). Retain
+   `manifest.json`, `SHA256SUMS`, all three SBOMs and Grype reports privately;
    verify with `(cd "$PRIVATE_ARTIFACTS" && sha256sum -c SHA256SUMS)` and match
    each registry digest to the manifest. No public release is authorized.
 3. Review #118 against exact image digests and Debian vendor status. Confirm

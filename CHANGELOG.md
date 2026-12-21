@@ -1,5 +1,12 @@
 # Changelog
 
+## Phase 19A — Private distribution compatibility
+
+- Permit canonical public-source manual releases with exact-SHA validation.
+- Require explicit private package ownership and association for both images.
+- Stage checksum-bearing release evidence in a dedicated private repository.
+- Advance chart to 0.1.0-alpha.5 and candidate app version to v0.1.0-alpha.4.
+
 ## Phase 18B — Dashboard polish
 
 - Launchpad-first layout, visible pin and favorite controls and keyboard-accessible service actions.
