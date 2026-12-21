@@ -5,14 +5,12 @@ import {
   Box,
   Check,
   Cloud,
-  Cpu,
   Heart,
   Pin,
   Plus,
   RefreshCw,
   Search,
   Server,
-  Shield,
   Wifi,
   X,
 } from 'lucide-react'
@@ -25,6 +23,8 @@ import { Panel } from '../operations/Panels'
 import { Distribution } from '../../components/ui/Indicators'
 import { Results } from '../operations/History'
 import { Empty } from '../operations/Presentation'
+import { ServiceIcon, ServiceIconOptions } from './ServiceIcon'
+import { ServiceMenu } from './ServiceMenu'
 import { Summary, Run } from '../../lib/api/contracts'
 
 const browserUrl = z.string().refine((value) => {
@@ -74,14 +74,6 @@ function legacyServices() {
   }
 }
 const path = '/dashboard/services'
-const icons: Record<string, typeof Server> = {
-  server: Server,
-  shield: Shield,
-  wifi: Wifi,
-  cloud: Cloud,
-  cpu: Cpu,
-  box: Box,
-}
 
 function ServiceDialog({
   initial,
@@ -114,7 +106,14 @@ function ServiceDialog({
   const [url, setUrl] = useState(initial?.url || '')
   const [category, setCategory] = useState(initial?.category || 'Applications')
   const [description, setDescription] = useState(initial?.description || '')
-  const [icon, setIcon] = useState(initial?.icon || 'server')
+  const [icon, setIcon] = useState(initial?.icon || 'auto')
+  const [customIcon, setCustomIcon] = useState(
+    initial?.icon.startsWith('custom:') ? initial.icon.slice(7) : '',
+  )
+  const [rasterIcon, setRasterIcon] = useState(
+    initial?.icon.startsWith('png:') ? initial.icon : '',
+  )
+  const [iconLoading, setIconLoading] = useState(false)
   const [endpointKind, setEndpointKind] = useState(
     initial?.endpoint_type || 'browser',
   )
@@ -122,6 +121,61 @@ function ServiceDialog({
   const [hostname, setHostname] = useState(initial?.hostname || '')
   const [tags, setTags] = useState(initial?.tags?.join(', ') || '')
   const [error, setError] = useState('')
+  async function uploadIcon(file?: File) {
+    if (!file) return
+    setError('')
+    setIconLoading(true)
+    try {
+      if (
+        !['image/png', 'image/jpeg', 'image/webp'].includes(file.type) ||
+        file.size > 1024 * 1024
+      )
+        throw new Error('Choose a PNG, JPEG or WebP under 1 MB.')
+      const signature = new Uint8Array(await file.slice(0, 12).arrayBuffer())
+      const png =
+        signature[0] === 137 &&
+        signature[1] === 80 &&
+        signature[2] === 78 &&
+        signature[3] === 71
+      const jpeg =
+        signature[0] === 255 && signature[1] === 216 && signature[2] === 255
+      const webp =
+        String.fromCharCode(...signature.slice(0, 4)) === 'RIFF' &&
+        String.fromCharCode(...signature.slice(8, 12)) === 'WEBP'
+      if (!(png || jpeg || webp)) throw new Error('Unsupported image format.')
+      const bitmap = await createImageBitmap(file)
+      try {
+        const canvas = document.createElement('canvas')
+        canvas.width = canvas.height = 32
+        const scale = Math.min(32 / bitmap.width, 32 / bitmap.height)
+        const width = bitmap.width * scale
+        const height = bitmap.height * scale
+        canvas
+          .getContext('2d')
+          ?.drawImage(
+            bitmap,
+            (32 - width) / 2,
+            (32 - height) / 2,
+            width,
+            height,
+          )
+        const data = 'png:' + canvas.toDataURL('image/png').split(',')[1]
+        if (data.length > 4096) throw new Error('Choose a simpler icon.')
+        setRasterIcon(data)
+      } finally {
+        bitmap.close()
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load icon.')
+    } finally {
+      setIconLoading(false)
+    }
+  }
+  const chosenIcon = icon.startsWith('custom')
+    ? 'custom:' + customIcon
+    : icon === 'image' || icon.startsWith('png:')
+      ? rasterIcon
+      : icon
   function submit(e: React.FormEvent) {
     e.preventDefault()
     try {
@@ -144,13 +198,17 @@ function ServiceDialog({
       setError('Enter a display name.')
       return
     }
+    if (!chosenIcon || iconLoading) {
+      setError('Choose an icon first.')
+      return
+    }
     save({
       id: initial?.id || crypto.randomUUID(),
       name: name.trim(),
       url,
       category,
       description: description.trim(),
-      icon,
+      icon: chosenIcon,
       favorite: initial?.favorite || false,
       pinned: initial?.pinned || false,
       hidden: initial?.hidden || false,
@@ -252,14 +310,49 @@ function ServiceDialog({
           </label>
           <label>
             Icon
-            <select value={icon} onChange={(e) => setIcon(e.target.value)}>
-              {Object.keys(icons).map((v) => (
-                <option key={v} value={v}>
-                  {v[0].toUpperCase() + v.slice(1)}
-                </option>
-              ))}
+            <select
+              aria-label="Icon"
+              value={
+                icon.startsWith('custom:')
+                  ? 'custom'
+                  : icon.startsWith('png:')
+                    ? 'image'
+                    : icon
+              }
+              onChange={(e) => setIcon(e.target.value)}
+            >
+              <option value="auto">Automatic</option>
+              <ServiceIconOptions />
+              <option value="custom">Custom initials</option>
+              <option value="image">Upload image</option>
             </select>
           </label>
+          {icon.startsWith('custom') && (
+            <label>
+              Custom initials
+              <input
+                required
+                maxLength={4}
+                pattern="[A-Za-z0-9]{1,4}"
+                value={customIcon}
+                onChange={(e) => setCustomIcon(e.target.value)}
+              />
+            </label>
+          )}
+          {(icon === 'image' || icon.startsWith('png:')) && (
+            <label>
+              Icon image
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={(event) => void uploadIcon(event.target.files?.[0])}
+              />
+              <small>PNG, JPEG or WebP, up to 1 MB.</small>
+            </label>
+          )}
+          <span className="service-icon">
+            <ServiceIcon icon={chosenIcon} name={name} />
+          </span>
           <label>
             Description <span className="muted">(optional)</span>
             <input
@@ -302,7 +395,11 @@ function ServiceDialog({
             <button type="button" onClick={close}>
               Cancel
             </button>
-            <button className="primary" type="submit" disabled={busy}>
+            <button
+              className="primary"
+              type="submit"
+              disabled={busy || iconLoading}
+            >
               <Check size={16} />
               Save service
             </button>
@@ -416,13 +513,11 @@ export function DashboardPage() {
     <div className="ops dashboard-home">
       <div className="dashboard-heading">
         <div>
-          <span className="eyebrow">ROGUESPYDER · HOME</span>
           <h1>Dashboard</h1>
-          <p>Your services and infrastructure, at a glance.</p>
         </div>
         <div className="bar">
           <button
-            title="Refresh infrastructure summary"
+            title="Refresh dashboard"
             disabled={data.isFetching || busy}
             onClick={() => void refresh()}
           >
@@ -440,8 +535,254 @@ export function DashboardPage() {
           </button>
         </div>
       </div>
+      <section className="launchpad" aria-busy={data.isFetching || busy}>
+        {(problem || data.isError) && (
+          <p role="alert">{problem || 'Unable to load services'}</p>
+        )}
+        {legacy.length > 0 && (
+          <button disabled={busy || !data.isSuccess} onClick={importLegacy}>
+            Import {legacy.length} browser bookmarks
+          </button>
+        )}
+        <div className="launchpad-head">
+          <div>
+            <h2>Service launchpad</h2>
+          </div>
+          <div className="service-tools">
+            <label className="service-search">
+              <Search size={16} />
+              <input
+                aria-label="Search services"
+                placeholder="Search services"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              {query && (
+                <button aria-label="Clear search" onClick={() => setQuery('')}>
+                  <X size={14} />
+                </button>
+              )}
+            </label>
+          </div>
+        </div>
+        <div className="bar">
+          <button
+            aria-pressed={favorites}
+            onClick={() => setFavorites(!favorites)}
+          >
+            Favorites
+          </button>
+          <button
+            aria-pressed={showHidden}
+            onClick={() => setShowHidden(!showHidden)}
+          >
+            Show hidden
+          </button>
+        </div>
+        {services.length > 0 && (
+          <div className="service-filters" aria-label="Service categories">
+            {categories.map((c) => (
+              <button
+                key={c}
+                aria-pressed={category === c}
+                className={category === c ? 'selected' : ''}
+                onClick={() => setCategory(c)}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+        )}
+        {data.isPending ? (
+          <p role="status">Loading services…</p>
+        ) : visible.length ? (
+          <div className="service-grid">
+            {visible.map((service) => {
+              const sample = health.data?.[service.health_target || '']
+              return (
+                <article
+                  className="service-card"
+                  key={service.id}
+                  draggable={!busy}
+                  onDragStart={() => setDragging(service.id)}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault()
+                    const item = services.find((s) => s.id === dragging)
+                    if (item) move(item, service)
+                    setDragging(null)
+                  }}
+                >
+                  <a
+                    className="service-launch"
+                    href={service.url || undefined}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={
+                      service.url
+                        ? `Open ${service.name} in a new tab`
+                        : service.name
+                    }
+                  >
+                    <span className="service-icon">
+                      <ServiceIcon icon={service.icon} name={service.name} />
+                    </span>
+                    <span className="service-title">
+                      {service.name}
+                      {service.url && <ArrowUpRight size={15} />}
+                    </span>
+                    <small>
+                      {service.category} ·{' '}
+                      {service.endpoint_type === 'api' ? 'API · ' : ''}{' '}
+                      {service.source === 'manual'
+                        ? 'Unverified'
+                        : service.url
+                          ? 'Inferred'
+                          : 'Internal'}
+                    </small>
+                    {sample && (
+                      <p>
+                        {sample.available
+                          ? 'Monitor available'
+                          : 'Monitor unavailable'}{' '}
+                        · {new Date(sample.checked_at).toLocaleString()}
+                      </p>
+                    )}
+                    {service.description && <p>{service.description}</p>}
+                  </a>
+                  <div className="service-actions">
+                    <button
+                      disabled={busy}
+                      title={service.pinned ? 'Unpin service' : 'Pin service'}
+                      aria-label={
+                        service.pinned
+                          ? `Unpin ${service.name}`
+                          : `Pin ${service.name}`
+                      }
+                      aria-pressed={service.pinned}
+                      onClick={() =>
+                        update({ ...service, pinned: !service.pinned })
+                      }
+                    >
+                      <Pin
+                        size={16}
+                        fill={service.pinned ? 'currentColor' : 'none'}
+                      />
+                    </button>
+                    <button
+                      disabled={busy}
+                      title={
+                        service.favorite ? 'Remove favorite' : 'Add favorite'
+                      }
+                      aria-label={
+                        service.favorite
+                          ? `Unfavorite ${service.name}`
+                          : `Favorite ${service.name}`
+                      }
+                      aria-pressed={service.favorite}
+                      onClick={() =>
+                        update({ ...service, favorite: !service.favorite })
+                      }
+                    >
+                      <Heart
+                        size={16}
+                        fill={service.favorite ? 'currentColor' : 'none'}
+                      />
+                    </button>
+                    <ServiceMenu
+                      name={service.name}
+                      disabled={busy}
+                      actions={[
+                        {
+                          label: `Edit ${service.name}`,
+                          run: () => {
+                            setProblem('')
+                            setEditing(service)
+                          },
+                        },
+                        {
+                          label: `${service.hidden ? 'Show' : 'Hide'} ${service.name}`,
+                          run: () =>
+                            update({ ...service, hidden: !service.hidden }),
+                        },
+                        {
+                          label: `Move ${service.name} earlier`,
+                          disabled:
+                            visible[visible.indexOf(service) - 1]?.pinned !==
+                            service.pinned,
+                          run: () =>
+                            move(
+                              service,
+                              visible[visible.indexOf(service) - 1],
+                            ),
+                        },
+                        {
+                          label: `Move ${service.name} later`,
+                          disabled:
+                            visible[visible.indexOf(service) + 1]?.pinned !==
+                            service.pinned,
+                          run: () =>
+                            move(
+                              service,
+                              visible[visible.indexOf(service) + 1],
+                            ),
+                        },
+                        {
+                          label: `Remove ${service.name}`,
+                          destructive: true,
+                          run: () => remove(service),
+                        },
+                      ]}
+                    />
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        ) : (
+          <div className="launchpad-empty">
+            <span className="empty-icon">
+              <Server size={23} />
+            </span>
+            <h3>
+              {services.length
+                ? 'No matching services'
+                : 'Make this dashboard yours'}
+            </h3>
+            <p>
+              {services.length
+                ? 'Try another search or category.'
+                : 'Add a browser link to an application, firewall, NAS, printer or any device you use.'}
+            </p>
+            {!services.length && (
+              <button
+                disabled={busy || data.isError || data.isPending}
+                className="primary"
+                onClick={() => {
+                  setProblem('')
+                  setAdding(true)
+                }}
+              >
+                <Plus size={16} /> Add your first service
+              </button>
+            )}
+          </div>
+        )}
+        <div className="launchpad-foot">
+          <span>
+            Availability uses configured monitor evidence; links are never
+            probed automatically.
+          </span>
+          <span>
+            {data.dataUpdatedAt
+              ? new Date(data.dataUpdatedAt).toLocaleString()
+              : 'Not refreshed'}
+          </span>
+        </div>
+      </section>
       <Panel
         title="Infrastructure at a glance"
+        refreshControl={false}
         schema={Summary}
         path="/inventory/summary"
       >
@@ -524,248 +865,6 @@ export function DashboardPage() {
           </>
         )}
       </Panel>
-      <section className="launchpad" aria-busy={data.isFetching || busy}>
-        {(problem || data.isError) && (
-          <p role="alert">{problem || 'Unable to load services'}</p>
-        )}
-        {legacy.length > 0 && (
-          <button disabled={busy || !data.isSuccess} onClick={importLegacy}>
-            Import {legacy.length} browser bookmarks
-          </button>
-        )}
-        <div className="launchpad-head">
-          <div>
-            <h2>Service launchpad</h2>
-            <p>Open your applications and devices.</p>
-          </div>
-          <div className="service-tools">
-            <label className="service-search">
-              <Search size={16} />
-              <input
-                aria-label="Search services"
-                placeholder="Search services"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-              {query && (
-                <button aria-label="Clear search" onClick={() => setQuery('')}>
-                  <X size={14} />
-                </button>
-              )}
-            </label>
-          </div>
-        </div>
-        <div className="bar">
-          <button
-            aria-pressed={favorites}
-            onClick={() => setFavorites(!favorites)}
-          >
-            Favorites
-          </button>
-          <button
-            aria-pressed={showHidden}
-            onClick={() => setShowHidden(!showHidden)}
-          >
-            Show hidden
-          </button>
-        </div>
-        {services.length > 0 && (
-          <div className="service-filters" aria-label="Service categories">
-            {categories.map((c) => (
-              <button
-                key={c}
-                aria-pressed={category === c}
-                className={category === c ? 'selected' : ''}
-                onClick={() => setCategory(c)}
-              >
-                {c}
-              </button>
-            ))}
-          </div>
-        )}
-        {data.isPending ? (
-          <p role="status">Loading services…</p>
-        ) : visible.length ? (
-          <div className="service-grid">
-            {visible.map((service) => {
-              const Icon = icons[service.icon] || Server
-              const sample = health.data?.[service.health_target || '']
-              return (
-                <article
-                  className="service-card"
-                  key={service.id}
-                  draggable={!busy}
-                  onDragStart={() => setDragging(service.id)}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={(e) => {
-                    e.preventDefault()
-                    const item = services.find((s) => s.id === dragging)
-                    if (item) move(item, service)
-                    setDragging(null)
-                  }}
-                >
-                  <a
-                    className="service-launch"
-                    href={service.url || undefined}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={
-                      service.url
-                        ? `Open ${service.name} in a new tab`
-                        : service.name
-                    }
-                  >
-                    <span className="service-icon">
-                      <Icon size={20} />
-                    </span>
-                    <span className="service-title">
-                      {service.name}
-                      {service.url && <ArrowUpRight size={15} />}
-                    </span>
-                    <small>
-                      {service.category} ·{' '}
-                      {service.endpoint_type === 'api' ? 'API · ' : ''}{' '}
-                      {service.source === 'manual'
-                        ? 'Unverified'
-                        : service.url
-                          ? 'Inferred'
-                          : 'Internal'}
-                    </small>
-                    {sample && (
-                      <p>
-                        {sample.available
-                          ? 'Monitor available'
-                          : 'Monitor unavailable'}{' '}
-                        · {new Date(sample.checked_at).toLocaleString()}
-                      </p>
-                    )}
-                    {service.description && <p>{service.description}</p>}
-                  </a>
-                  <div className="service-actions">
-                    <button
-                      disabled={
-                        busy ||
-                        visible.indexOf(service) === 0 ||
-                        visible[visible.indexOf(service) - 1]?.pinned !==
-                          service.pinned
-                      }
-                      aria-label={`Move ${service.name} earlier`}
-                      onClick={() =>
-                        move(service, visible[visible.indexOf(service) - 1])
-                      }
-                    >
-                      ↑
-                    </button>
-                    <button
-                      disabled={busy}
-                      title={service.pinned ? 'Unpin service' : 'Pin service'}
-                      aria-label={
-                        service.pinned
-                          ? `Unpin ${service.name}`
-                          : `Pin ${service.name}`
-                      }
-                      aria-pressed={service.pinned}
-                      onClick={() =>
-                        update({ ...service, pinned: !service.pinned })
-                      }
-                    >
-                      <Pin
-                        size={16}
-                        fill={service.pinned ? 'currentColor' : 'none'}
-                      />
-                    </button>
-                    <button
-                      disabled={busy}
-                      title={
-                        service.favorite ? 'Remove favorite' : 'Add favorite'
-                      }
-                      aria-label={
-                        service.favorite
-                          ? `Unfavorite ${service.name}`
-                          : `Favorite ${service.name}`
-                      }
-                      aria-pressed={service.favorite}
-                      onClick={() =>
-                        update({ ...service, favorite: !service.favorite })
-                      }
-                    >
-                      <Heart
-                        size={16}
-                        fill={service.favorite ? 'currentColor' : 'none'}
-                      />
-                    </button>
-                    <button
-                      disabled={busy}
-                      aria-label={`Edit ${service.name}`}
-                      onClick={() => {
-                        setProblem('')
-                        setEditing(service)
-                      }}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      disabled={busy}
-                      aria-label={`${service.hidden ? 'Show' : 'Hide'} ${service.name}`}
-                      onClick={() =>
-                        update({ ...service, hidden: !service.hidden })
-                      }
-                    >
-                      {service.hidden ? 'Show' : 'Hide'}
-                    </button>
-                    <button
-                      disabled={busy}
-                      aria-label={`Remove ${service.name}`}
-                      onClick={() => remove(service)}
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </article>
-              )
-            })}
-          </div>
-        ) : (
-          <div className="launchpad-empty">
-            <span className="empty-icon">
-              <Server size={23} />
-            </span>
-            <h3>
-              {services.length
-                ? 'No matching services'
-                : 'Make this dashboard yours'}
-            </h3>
-            <p>
-              {services.length
-                ? 'Try another search or category.'
-                : 'Add a browser link to an application, firewall, NAS, printer or any device you use.'}
-            </p>
-            {!services.length && (
-              <button
-                disabled={busy || data.isError || data.isPending}
-                className="primary"
-                onClick={() => {
-                  setProblem('')
-                  setAdding(true)
-                }}
-              >
-                <Plus size={16} /> Add your first service
-              </button>
-            )}
-          </div>
-        )}
-        <div className="launchpad-foot">
-          <span>
-            Availability uses configured monitor evidence; links are never
-            probed automatically.
-          </span>
-          <span>
-            {data.dataUpdatedAt
-              ? new Date(data.dataUpdatedAt).toLocaleString()
-              : 'Not refreshed'}
-          </span>
-        </div>
-      </section>
       <div className="dashboard-lower">
         <section className="quick-links">
           <h2>Explore RogueSpyder</h2>
@@ -784,13 +883,10 @@ export function DashboardPage() {
             </Link>
           </div>
         </section>
-        <p className="passive-note">
-          Service health reflects configured evidence. Manual bookmarks are not
-          probed automatically.
-        </p>
       </div>
       <Panel
         title="Recent executions"
+        refreshControl={false}
         path="/discovery/runs?limit=5"
         schema={Run.array()}
       >

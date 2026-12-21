@@ -21,7 +21,7 @@ export function PendingPage({ title }: { title: string }) {
           to="/"
           className="mt-5 inline-block text-sm text-ops-accent hover:underline"
         >
-          Return to overview
+          Return to dashboard
         </Link>
       </div>
     </div>

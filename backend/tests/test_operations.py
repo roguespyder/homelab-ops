@@ -421,7 +421,16 @@ def test_dashboard_service_persistence(tmp_path):
     with TestClient(app, headers=headers) as client:
         assert client.get(route).json() == []
         assert client.put(route, json={**service, "url": "file:///etc/passwd"}).status_code == 422
-        saved = client.put(route, json=service)
+        assert (
+            client.put(route, json={**service, "icon": "<svg/onload=alert(1)>"}).status_code == 422
+        )
+        assert client.put(route, json={**service, "icon": "png:AAAA"}).status_code == 422
+        png = (
+            "png:iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwC"
+            "AAAAC0lEQVR42mP8/x8AAwMCAO+cN2sAAAAASUVORK5CYII="
+        )
+        assert client.put(route, json={**service, "icon": png}).status_code == 200
+        saved = client.put(route, json={**service, "icon": "custom:AB"})
         assert saved.status_code == 200
         assert client.put(route, json={**saved.json(), "favorite": True}).status_code == 200
     app, headers = application(path)
@@ -429,5 +438,6 @@ def test_dashboard_service_persistence(tmp_path):
         rows = client.get(route).json()
         assert len(rows) == 1
         assert rows[0]["favorite"]
+        assert rows[0]["icon"] == "custom:AB"
         assert client.delete(route + "/portal").status_code == 204
         assert client.get(route).json() == []

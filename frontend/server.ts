@@ -35,7 +35,7 @@ const dashboardItem = /^dashboard\/services\/[\w-]{1,64}$/
 const dashboardService = z.strictObject({
   id: z.string().regex(/^[\w-]{1,64}$/), name: z.string().min(1).max(120),
   url: z.string().max(2048), category: z.string().min(1).max(64),
-  description: z.string().max(240), icon: z.enum(["server", "shield", "wifi", "cloud", "cpu", "box"]),
+  description: z.string().max(240), icon: z.string().max(4096).regex(/^(auto|server|shield|wifi|cloud|cpu|box|firewall|router|storage|github|proxmox|n8n|ollama|rancher|grafana|prometheus|roguespyder|custom:[A-Za-z0-9]{1,4}|png:[A-Za-z0-9+/]+={0,2})$/),
   favorite: z.boolean(), pinned: z.boolean(), hidden: z.boolean(), order: z.int().nonnegative(),
   source: z.enum(["manual", "kubernetes"]), hostname: z.string().max(253), tags: z.array(z.string().max(64)).max(20), health_target: z.string().max(128).optional(), endpoint_type: z.enum(["browser", "api", "internal"]).optional(),
 })

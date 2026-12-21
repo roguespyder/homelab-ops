@@ -1,5 +1,7 @@
 """Persistent, installation-scoped dashboard bookmarks."""
 
+import base64
+import binascii
 import json
 import re
 from hashlib import sha256
@@ -28,7 +30,11 @@ class DashboardService(BaseModel):
     url: str = Field(default="", max_length=2048)
     category: str = Field(default="Applications", min_length=1, max_length=64)
     description: str = Field(default="", max_length=240)
-    icon: str = Field(default="server", pattern=r"^(server|shield|wifi|cloud|cpu|box)$")
+    icon: str = Field(
+        default="auto",
+        max_length=4096,
+        pattern=r"^(auto|server|shield|wifi|cloud|cpu|box|firewall|router|storage|github|proxmox|n8n|ollama|rancher|grafana|prometheus|roguespyder|custom:[A-Za-z0-9]{1,4}|png:[A-Za-z0-9+/]+={0,2})$",
+    )
     favorite: bool = False
     pinned: bool = False
     hidden: bool = False
@@ -38,6 +44,23 @@ class DashboardService(BaseModel):
     tags: list[Annotated[str, Field(max_length=64)]] = Field(default_factory=list, max_length=20)
     health_target: str = Field(default="", max_length=128)
     endpoint_type: Literal["browser", "api", "internal"] = "browser"
+
+    @field_validator("icon")
+    @classmethod
+    def validate_icon(cls, value: str) -> str:
+        if value.startswith("png:"):
+            try:
+                image = base64.b64decode(value[4:], validate=True)
+            except binascii.Error as exc:
+                raise ValueError("Invalid PNG icon") from exc
+            if (
+                len(image) < 33
+                or image[:16] != bytes.fromhex("89504e470d0a1a0a0000000d49484452")
+                or not 1 <= int.from_bytes(image[16:20], "big") <= 48
+                or not 1 <= int.from_bytes(image[20:24], "big") <= 48
+            ):
+                raise ValueError("Expected a PNG icon no larger than 48 pixels")
+        return value
 
     @field_validator("name", "category", "description", "hostname", "health_target")
     @classmethod
@@ -167,7 +190,7 @@ def discovered_services(repo):
                 endpoint_type=kind,
                 source="kubernetes",
                 category="Kubernetes",
-                icon="cloud",
+                icon="auto",
                 description="Inferred endpoint; reachability unverified"
                 if url
                 else "Internal or no browser endpoint observed",

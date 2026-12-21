@@ -94,3 +94,17 @@ non-clickable. The discovery provider does not currently collect Gateway API
 resources. Card changes never write to Kubernetes. Optional monitor aliases
 display timestamps and existing health samples from explicitly configured
 endpoints. Dashboard input cannot configure new backend probes.
+
+### Service card presentation
+
+The launchpad comes first on the Dashboard route. Infrastructure summary
+collapse state continues to use the existing persistent panel preference.
+Card actions use a native popover with keyboard focus and dismissal support.
+Pin and favorite controls remain visible.
+
+Automatic and named icons use bundled Lucide symbols (ISC and MIT license
+notices in [the frontend assets](../../frontend/public/licenses/lucide-react.txt)).
+They are application-inspired symbols, not vendor logos. Operators can choose
+initials or upload a small raster image they have permission to use. Uploads
+are converted to a bounded PNG and validated before persistence. The UI draws
+the stored raster on a canvas, without remote icon requests or SVG uploads.

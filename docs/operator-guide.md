@@ -38,7 +38,10 @@ backend uses a single SQLite writer; do not scale it to multiple replicas.
 The dashboard is the default landing page. Use **Add service** to save a
 browser bookmark. Entries are stored on the server and survive restarts when
 SQLite persistence is configured. Search and category filters narrow the
-launchpad. Favorite, pin, hide, edit and reorder cards using the card controls.
+launchpad. Favorite and pin cards directly; open the three-dot actions menu
+to edit, hide, remove or reorder them. Choose an automatic or local icon,
+custom initials or a small raster image you have permission to use. Collapse
+the infrastructure summary to retain that preference for future visits.
 
 Kubernetes cards use the latest inventory snapshot. Ingress and supported
 LoadBalancer URLs are inferred from recorded facts. Usable NodePort links use observed node addresses and HTTP or HTTPS ports. Internal services have no

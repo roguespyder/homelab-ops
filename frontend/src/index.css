@@ -692,3 +692,44 @@ main, .app-header, .ops, .ops > *, .ops :is(.panel, section, .section-body, .bar
 .service-actions button { min-height: 32px; }
 .service-dialog { margin:auto; color:var(--color-ops-text); }
 .service-dialog::backdrop { background:#020617aa; }
+
+/* Compact launchpad controls stay visible without crowding the service title. */
+.dashboard-home { padding-top: .5rem; }
+.dashboard-heading { margin-bottom: .65rem; }
+.dashboard-heading h1 { font-size: 1.55rem; }
+.dashboard-home .launchpad { margin-top: 0; margin-bottom: .9rem; }
+.service-card { overflow: visible; }
+.service-card:has(.service-menu-panel) { z-index: 10; }
+.service-launch { min-height: 112px; padding: .8rem; }
+.service-icon { width: 2.35rem; height: 2.35rem; margin-bottom: .45rem; }
+.service-monogram { font-size: .75rem; font-weight: 750; letter-spacing: .02em; }
+.service-actions { justify-content: flex-end; gap: .25rem; padding: .25rem .5rem; }
+.service-actions > button, .service-menu > button {
+  min-width: 36px; min-height: 36px; color: var(--color-ops-muted);
+}
+.service-actions > button[aria-pressed=true] { color: var(--color-ops-accent); }
+.service-menu { position: relative; }
+.service-menu-panel {
+  position: absolute; z-index: 20; right: 0; top: calc(100% + 4px);
+  width: max-content; max-width: min(260px, calc(100vw - 32px));
+  display: grid; gap: 2px; padding: .35rem;
+  background: var(--color-ops-surface); border: 1px solid var(--control-border);
+  border-radius: .55rem; box-shadow: 0 8px 24px #0003;
+}
+.service-menu-panel button {
+  justify-content: flex-start; text-align: left; white-space: normal;
+  overflow-wrap: anywhere; min-height: 36px; padding: .45rem .6rem !important;
+  font-size: .8rem !important; color: var(--color-ops-text);
+}
+.service-menu-panel button:enabled:hover { background: var(--color-ops-hover); }
+.service-menu-panel .service-destructive { color: var(--critical); }
+.dashboard-home .dashboard-lower { margin: .8rem 0; }
+@media (max-width: 700px) {
+  .service-actions > button, .service-menu > button { min-height: 44px; min-width: 44px; }
+  .service-menu-panel button { min-height: 44px; }
+}
+.service-menu-panel[popover] { position: fixed; inset: auto; margin: 0; max-height: calc(100dvh - 16px); overflow: auto; }
+.service-menu-panel[popover]:not(:popover-open) { display: none; }
+.service-raster { width: 28px; height: 28px; object-fit: contain; }
+.service-card { display: flex; flex-direction: column; }
+.service-launch { flex: 1; }
