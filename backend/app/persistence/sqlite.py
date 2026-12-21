@@ -70,6 +70,24 @@ class _Session:
             self.cache[build] = build(self)
         return self.cache[build]
 
+    def dashboard_services(self) -> list[dict]:
+        return [
+            json.loads(data)
+            for (data,) in self.db.execute(
+                "SELECT data FROM dashboard_services ORDER BY updated_at,id"
+            )
+        ]
+
+    def save_dashboard_service(self, key: str, data: str) -> None:
+        self.db.execute(
+            """INSERT INTO dashboard_services VALUES(?,?,?) ON CONFLICT(id)
+            DO UPDATE SET data=excluded.data,updated_at=excluded.updated_at""",
+            (key, data, _stamp(datetime.now(UTC))),
+        )
+
+    def delete_dashboard_service(self, key: str) -> None:
+        self.db.execute("DELETE FROM dashboard_services WHERE id=?", (key,))
+
     def inventory(self) -> Iterator[tuple[Asset, str | None]]:
         # One indexed history lookup per asset. Never expose arbitrary attributes.
         rows = self.db.execute("""SELECT a.id,a.data,
@@ -476,6 +494,8 @@ class SQLiteStore:
             db.execute("""CREATE TABLE IF NOT EXISTS conversation_actions(
                 id TEXT PRIMARY KEY NOT NULL, conversation TEXT NOT NULL, status TEXT NOT NULL,
                 stamp TEXT NOT NULL, data TEXT NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS dashboard_services(
+                id TEXT PRIMARY KEY NOT NULL, data TEXT NOT NULL, updated_at TEXT NOT NULL)""")
             db.execute("""CREATE INDEX IF NOT EXISTS conversation_action_history
                 ON conversation_actions(conversation,stamp DESC,id)""")
             db.execute("""CREATE INDEX IF NOT EXISTS conversation_action_state
