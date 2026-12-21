@@ -33,6 +33,19 @@ backend uses a single SQLite writer; do not scale it to multiple replicas.
 7. Refresh the relevant page after a correction and confirm the new timestamp,
    provider state and evidence match expectations.
 
+### Dashboard service launchpad
+
+The dashboard is the default landing page. Use **Add service** to save a
+browser bookmark. Entries are stored on the server and survive restarts when
+SQLite persistence is configured. Search and category filters narrow the
+launchpad. Favorite, pin, hide, edit and reorder cards using the card controls.
+
+Kubernetes cards use the latest inventory snapshot. Ingress and supported
+LoadBalancer URLs are inferred from recorded facts. Usable NodePort links use observed node addresses and HTTP or HTTPS ports. Internal services have no
+browser link. Endpoint reachability is unverified. Browser links open in a new
+tab. Manual URLs do not grant the backend permission to probe destinations. Select an existing configured monitor alias to display its most recent availability evidence and timestamp.
+
+
 ## Settings and Events
 
 Settings currently manages optional Assistant provider selection and shows

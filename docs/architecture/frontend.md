@@ -78,3 +78,19 @@ reloaded.
 Theme, density and selected layout preferences are client-side presentation
 settings. They do not change backend collection, persisted evidence or API
 configuration. Clearing browser storage resets these preferences only.
+
+## Dashboard launchpad
+
+The root route includes a compact infrastructure summary, inventory drill-downs
+and recent discovery runs. The launchpad reads and writes installation
+bookmarks through the authenticated same-origin dashboard service API. SQLite
+stores manual entries and overrides independently of inventory observations.
+Browser-local bookmarks from the earlier dashboard can be imported explicitly.
+
+Discovery cards project the latest Kubernetes snapshots. Ingress hosts and
+paths, HTTP/HTTPS LoadBalancer ports and NodePort addresses are inferred browser
+endpoints. ClusterIP and services without usable browser endpoints remain
+non-clickable. The discovery provider does not currently collect Gateway API
+resources. Card changes never write to Kubernetes. Optional monitor aliases
+display timestamps and existing health samples from explicitly configured
+endpoints. Dashboard input cannot configure new backend probes.

@@ -363,6 +363,12 @@ def application(kind, item):
         return dict(
             health="Configured",
             routes=routes,
+            tls_hosts=[
+                name(host)
+                for tls in spec.get("tls", [])
+                for host in tls.get("hosts", [])
+                if "*" not in host
+            ],
             ingress_class=word(spec.get("ingressClassName")),
             load_balancer_ips=balancers,
             virtual_ips=virtual,

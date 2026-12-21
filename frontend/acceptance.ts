@@ -154,12 +154,15 @@ test('manual discovery, restart and synthetic Kubernetes inventory', async (t) =
         ]) {
           await page.setViewportSize({ width, height })
           await page.evaluate(() =>
-            Promise.all(
-              document
-                .getAnimations()
-                .filter((a) => a instanceof CSSTransition)
-                .map((a) => a.finished.catch(() => {})),
-            ),
+            Promise.race([
+              Promise.all(
+                document
+                  .getAnimations()
+                  .filter((a) => a instanceof CSSTransition)
+                  .map((a) => a.finished.catch(() => {})),
+              ),
+              new Promise<void>((resolve) => setTimeout(resolve, 1000)),
+            ]),
           )
           await reportLayoutDiagnostic()
         }
@@ -188,7 +191,12 @@ test('manual discovery, restart and synthetic Kubernetes inventory', async (t) =
         await layout()
       }
       await expect(page.getByText('API Connected · Simulated')).toBeVisible()
-      await expect(page.getByText(/No verified assets yet/)).toBeVisible()
+      await expect(page.getByRole('link', { name: 'Verified assets 0' })).toBeVisible()
+      await page.getByRole('button', { name: 'Add service', exact: true }).click()
+      await page.getByLabel('Display name').fill('Synthetic portal')
+      await page.getByLabel('Browser address').fill('https://portal.example.test/')
+      await page.getByRole('button', { name: 'Save service' }).click()
+      await expect(page.getByRole('link', { name: 'Open Synthetic portal in a new tab' })).toHaveAttribute('href', 'https://portal.example.test/')
       const run = async () => {
         await page
           .getByRole('link', { name: 'Discovery', exact: true })
@@ -233,6 +241,7 @@ test('manual discovery, restart and synthetic Kubernetes inventory', async (t) =
       // Follow the same six recorded assets through the authenticated proxy.
       // An answer must be available without model credentials or egress.
       await page
+        .getByRole('navigation', { name: 'Main navigation' })
         .getByRole('link', { name: 'AI Assistant', exact: true })
         .click()
       await expect(page.getByText(/Showing 6 of 6 signals/)).toBeVisible()
@@ -244,7 +253,8 @@ test('manual discovery, restart and synthetic Kubernetes inventory', async (t) =
       await expect(page.getByText(/AI disabled/)).toBeVisible()
       await layout()
       await page.getByText('Overview').click()
-      await expect(page.getByText(/6 online/)).toBeVisible()
+      await expect(page.getByRole('link', { name: 'Online 6' })).toBeVisible()
+      await page.getByText('Verified asset types').click()
       await expect(page.locator('.composition strong')).toHaveText(
         Array(6).fill('1'),
       )
@@ -264,7 +274,7 @@ test('manual discovery, restart and synthetic Kubernetes inventory', async (t) =
       await layout()
       await shot('network')
       await page.getByText('Overview').click()
-      await page.getByText('Browse assets').click()
+      await page.getByRole('link', { name: /Verified assets/ }).click()
       await expect(page.locator('tbody tr')).toHaveCount(6)
       await expect(page.locator('tbody')).not.toContainText(
         /[a-f0-9]{8}-[a-f0-9]{4}-/,
@@ -412,7 +422,8 @@ asyncio.run(seed())
       ).toBeFocused()
       await page.getByRole('button', { name: 'Open navigation' }).click()
       await page.getByRole('link', { name: 'Overview' }).click()
-      await expect(page.getByText(/6 online/)).toBeVisible()
+      await expect(page.getByRole('link', { name: 'Online 6' })).toBeVisible()
+      await expect(page.getByRole('link', { name: 'Open Synthetic portal in a new tab' })).toBeVisible()
       await reportLayoutDiagnostic()
       await page.goto(base + '/network')
       await expect(page.getByText('6 matching · 6 discovered')).toBeVisible()
@@ -580,6 +591,8 @@ asyncio.run(seed())
         page.getByRole('heading', { name: /Kubernetes health/ }),
       ).toBeVisible()
       await layout()
+      await expect(page.getByRole('link', { name: 'Open web-route in a new tab' })).toHaveAttribute('href', 'http://site.invalid/')
+      await expect(page.getByRole('article').filter({ hasText: 'web-service' }).getByRole('link')).toHaveCount(0)
       await shot('snapshots')
       await page.getByRole('link', { name: '11 degraded' }).click()
       await expect(page.getByLabel('Health assessment')).toHaveValue('degraded')

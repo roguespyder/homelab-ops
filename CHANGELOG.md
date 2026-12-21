@@ -1,5 +1,11 @@
 # Changelog
 
+## Phase 18 — Dashboard
+
+- Service launchpad with persistent manual bookmarks, favorites, pins, filters and discovered Kubernetes cards.
+- Infrastructure summary, readiness drill-down and recent activity.
+- Browser URLs remain passive; reachability is not inferred from inventory alone.
+
 ## Unreleased
 
 ### Added

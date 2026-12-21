@@ -42,7 +42,7 @@ Use this index to find the operational guide for the task at hand.
 ## Development phases
 
 Phase records describe implementation history, not a runtime sequence. Phase
-17 is reserved for release evidence; no Phase 18 is defined.
+17 records release evidence. Phase 18 adds the dashboard launchpad.
 
 - [Phase 01 — Initialization](01-Initialization.md): initial project and application foundation.
 - [Phase 02 — Dashboard and Live API Status](02-Dashboard-and-Live-API-Status.md): first dashboard and backend availability display.
@@ -62,3 +62,5 @@ Phase records describe implementation history, not a runtime sequence. Phase
 - [Phase 16 — Application Hardening](16-Application-Hardening.md): verified corrections and documentation housekeeping; comprehensive source documentation and the proposed automated documentation engine are deferred.
 - [Phase 17A — Release readiness](17-Release-Readiness-and-Production-Deployment.md): automated release and deployment evidence, with live acceptance requirements retained for Phase 17B.
 - [Phase 17C — Local AI inference and deployment stabilization](17C-Local-AI-Inference-and-Deployment-Stabilization.md): bounded local inference, compute evidence retrieval and retained deployment gates; live acceptance remains outstanding.
+
+- [Phase 18 — Dashboard and UX](18-Dashboard-UX.md): persistent service launchpad and accessible dashboard controls.

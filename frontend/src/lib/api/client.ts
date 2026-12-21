@@ -90,6 +90,7 @@ export async function apiRequest<T>(
             : 202)
     )
       throw new ApiError('Unexpected acceptance response', response.status)
+    if (response.status === 204) return undefined as T
     return await response.json()
   } catch (error) {
     if (error instanceof ApiError) throw error

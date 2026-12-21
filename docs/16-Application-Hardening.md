@@ -62,7 +62,7 @@ or a prerequisite for proceeding with release readiness.
 
 ## Release boundary
 
-Phase 17 remains the final release phase. It owns release review, private image
+Phase 17 owns the release boundary. It owns release review, private image
 and supply-chain evidence, Compose/Helm/Fleet acceptance, backups, credentials,
 rollback and any deployment authorization. No Phase 17 release or production
-deployment is claimed here. There is no Phase 18.
+deployment is claimed here.
