@@ -32,7 +32,8 @@ with an available fix blocks merge. Review every other finding for
 reachability, exploitability and compensating controls. Track unresolved
 risks in private issues with owner and review date. A scanner failure,
 empty SBOM or missing database fails validation independently of findings.
-Retain private reports for 14 days. Do not publish reports publicly.
+Private-source CI retains reports for 14 days. Public-source CI does not
+upload reports. Do not publish reports publicly.
 
 No blanket exception is permitted. For disputed matches provide the
 exact component, version, advisory, vendor evidence and independent
@@ -57,26 +58,72 @@ for evaluation builds. Record changes under Added, Changed, Fixed,
 Security and Upgrade in CHANGELOG.md. Include compatibility and
 rollback instructions whenever persistent state changes.
 
-Choose an unused version on the latest validated private main.
-The manual workflow checks all three push workflows, verifies OCI
-labels and BuildKit provenance subjects, scans the layouts and uses
-only the job's repository package grant. Tags are sha- followed by
-the full commit and the version including v. Existing different
-digests fail validation. Use digests for deployments. Registry tags
+Choose an unused version on the latest validated canonical main of
+`roguespyder/homelab-ops`, whether public or private. The manual workflow
+requires successful push runs of all three workflows for the exact main SHA,
+verifies OCI labels and BuildKit provenance subjects, and scans the layouts.
+Both existing GHCR packages must be private, owned by the canonical repository
+owner and explicitly associated with its repository ID and name. Missing or
+conflicting metadata blocks publication. Only the workflow token writes images.
+Tags are sha- followed by the full commit and the version including v.
+Existing different digests fail validation. Deploy by digest. Registry tags
 remain mutable to other authorized principals.
+
+### Operator setup for private evidence
+
+- Create a dedicated **private** repository under `roguespyder` with an
+  initialized default branch, restricted membership and no automation that
+  republishes assets. Keep it private for the entire evidence lifetime.
+- Set the source repository Actions variable `RELEASE_EVIDENCE_REPOSITORY`
+  to its exact owner/name, and the Actions secret `RELEASE_EVIDENCE_TOKEN`
+  to a fine-grained PAT restricted to that repository with Contents
+  read/write and Metadata read permissions.
+- If the workflow token omits package association metadata or cannot read
+  it, set `RELEASE_PACKAGE_METADATA_TOKEN` to a classic PAT with
+  `read:packages` from a principal authorized to read both private packages.
+  It must return explicit owner and repository identity for both. The
+  workflow still needs its existing package write authorization.
+- Restrict dispatch and secret administration to trusted maintainers.
+  Confirm the evidence repository remains private before downloading or
+  retaining reports. Review access and rotate credentials per operator policy.
+
+The workflow checks the private destination and stages one checksum-bearing
+archive as a draft prerelease there before copying either image. It finalizes
+the draft only after both image tags and digests are verified. No source
+repository Actions artifact contains release reports. Missing destination
+configuration, inaccessible metadata or failed evidence upload blocks the
+release. Use only evidence from a successful source release workflow;
+a failed run may leave a draft and partially published immutable tags.
+Inspect both tags and the draft before an authorized retry. Remove a failed
+draft and its evidence-repository tag if necessary before retrying, after
+confirming its contents and preserving any required records.
 
 ```sh
 gh workflow run private-release.yml --ref main -f version="<unused-version>"
 gh run list --workflow private-release.yml
 gh run watch "<run-id>" --exit-status
-gh run download "<run-id>" -n "private-release-<commit>" -D "<private-output>"
+gh release download "<version>" --repo "<private-evidence-repository>" \
+  --pattern release-evidence.tar.gz --dir "<private-output>"
+tar -xzf "<private-output>/release-evidence.tar.gz" -C "<private-output>"
 (cd "<private-output>" && sha256sum -c SHA256SUMS)
 ```
 
-Retain manifest.json, SHA256SUMS, notes.md, SPDX documents and Grype
-reports before the 30-day private artifact expires. OCI indexes also
-contain BuildKit provenance. Subject binding is checked but is not a
-signature from an independent authority. No public GitHub Release is
-created. Compare the registry digest with manifest.json before upgrades.
+Retain manifest.json, SHA256SUMS, notes.md and all three SPDX documents and
+Grype reports in restricted storage. The evidence repository has one archive
+per version. Review retention after 30 days, retaining deployed and rollback
+versions and deleting obsolete evidence only after operator review. OCI indexes
+contain BuildKit provenance. Subject binding is checked but is not an independent
+signature. Compare registry digests with manifest.json before upgrades.
 Keep previous private digests and use [backup and rollback](containers.md).
-Do not retry a partially published version without inspecting both tags.
+
+### Vulnerability policy and issue #118
+
+The scanner blocks High and Critical findings whose fix state is `fixed`.
+The deployment preflight blocks every Critical finding regardless of fix state,
+and every High except `wont-fix` and `not-fixed`. Thus a successful release
+scan can still fail deployment, including for unfixed critical findings or
+highs with unknown fix state. Review exact-digest reports under #118 before
+each release and by 2027-01-13. The existing deployment preflight requires
+#118 to remain open and blocks deployment after that date. Resolve findings
+through vendor fixes or a separately reviewed risk-policy decision, preserving
+the current gates in this phase.

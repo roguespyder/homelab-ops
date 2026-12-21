@@ -1,4 +1,4 @@
-"""Private build and distribution. The publish step alone receives a registry token."""
+"""Build and distribute private images from validated canonical source."""
 
 import hashlib
 import json
@@ -6,7 +6,7 @@ import os
 import re
 import subprocess
 import sys
-import urllib.error
+import tarfile
 import urllib.request
 from pathlib import Path
 
@@ -15,30 +15,111 @@ def run(*args):
     return subprocess.check_output(args, text=True).strip()
 
 
-def api(path, optional=False):
+CANONICAL = "roguespyder/homelab-ops"
+SERVICES = ("backend", "frontend")
+
+
+def api(path, token=None):
     request = urllib.request.Request(
         "https://api.github.com/" + path,
-        headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"]},
+        headers={"Authorization": "Bearer " + (token or os.environ["GH_TOKEN"])},
     )
-    try:
-        with urllib.request.urlopen(request, timeout=20) as response:
-            return json.load(response)
-    except urllib.error.HTTPError as exc:
-        if optional and exc.code == 404:
-            return None
-        raise
+    with urllib.request.urlopen(request, timeout=20) as response:
+        return json.load(response)
 
 
 def validate(repo, sha):
+    if (
+        repo != CANONICAL
+        or os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
+        or os.environ.get("GITHUB_REF") != "refs/heads/main"
+    ):
+        raise ValueError("Canonical main workflow dispatch required")
     base = "repos/" + repo
-    if not api(base)["private"] or api(base + "/commits/main")["sha"] != sha:
-        raise ValueError("Private main at the checked revision required")
+    metadata = api(base)
+    if metadata.get("full_name") != repo or api(base + "/commits/main")["sha"] != sha:
+        raise ValueError("Canonical main at the checked revision required")
     for workflow in ("backend-validation", "frontend-validation", "containers"):
         runs = api(
             f"{base}/actions/workflows/{workflow}.yml/runs?event=push&head_sha={sha}&branch=main"
         )["workflow_runs"]
-        if not runs or runs[0]["conclusion"] != "success" or runs[0]["head_sha"] != sha:
+        if (
+            not runs
+            or runs[0].get("conclusion") != "success"
+            or runs[0].get("head_sha") != sha
+            or runs[0].get("event") != "push"
+            or runs[0].get("head_branch") != "main"
+        ):
             raise ValueError("Required push validation missing: " + workflow)
+    return metadata
+
+
+def verify_package(path, package, expected_repo):
+    info = api(path, token=os.environ.get("PACKAGE_METADATA_TOKEN"))
+    owner = info.get("owner") or {}
+    linked = info.get("repository") or {}
+    if (
+        info.get("name") != package
+        or info.get("visibility") != "private"
+        or not expected_repo.get("id")
+        or not expected_repo.get("owner", {}).get("id")
+        or owner.get("id") != expected_repo["owner"]["id"]
+        or owner.get("login") != "roguespyder"
+        or linked.get("id") != expected_repo["id"]
+        or linked.get("full_name") != CANONICAL
+    ):
+        raise ValueError(
+            f"{package}: private package identity or association unverified"
+        )
+
+
+def evidence_destination():
+    repo = os.environ.get("EVIDENCE_REPOSITORY", "")
+    token = os.environ.get("EVIDENCE_TOKEN")
+    if (
+        not token
+        or not re.fullmatch(r"roguespyder/[A-Za-z0-9_.-]+", repo)
+        or repo == CANONICAL
+    ):
+        raise ValueError("Dedicated private evidence repository and token required")
+    info = api("repos/" + repo, token=token)
+    if (
+        info.get("full_name") != repo
+        or info.get("private") is not True
+        or info.get("visibility") != "private"
+        or not info.get("permissions", {}).get("push")
+    ):
+        raise ValueError("Private writable evidence repository required")
+    return repo, token
+
+
+def stage_evidence(root, reports, sha, version):
+    repo, token = evidence_destination()
+    archive = root / "release-evidence.tar.gz"
+    with tarfile.open(archive, "w:gz") as bundle:
+        for file in sorted(reports.iterdir()):
+            bundle.add(file, arcname=file.name)
+    env = {**os.environ, "GH_TOKEN": token}
+    subprocess.run(
+        [
+            "gh",
+            "release",
+            "create",
+            version,
+            str(archive),
+            "--repo",
+            repo,
+            "--title",
+            version,
+            "--notes",
+            "Source revision " + sha,
+            "--prerelease",
+            "--draft",
+        ],
+        env=env,
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
 
 
 def digest(path):
@@ -124,7 +205,8 @@ def build(root, repo, sha, version):
 
 
 def publish(root, repo, sha, version):
-    validate(repo, sha)
+    expected_repo = validate(repo, sha)
+    evidence_destination()
     owner, name = repo.lower().split("/")
     reports = root / "reports"
     manifest = {"revision": sha, "version": version, "images": {}}
@@ -134,6 +216,11 @@ def publish(root, repo, sha, version):
         != "sha256:5d29de7d03b04b50e03d7504bf57430d0d0cb434ffa126989b09960f1b0180e4"
     ):
         raise ValueError("regctl checksum")
+    for service in SERVICES:
+        package = name + "-" + service
+        verify_package(
+            f"users/{owner}/packages/container/{package}", package, expected_repo
+        )
     subprocess.run(
         [
             "docker",
@@ -147,86 +234,46 @@ def publish(root, repo, sha, version):
         text=True,
         check=True,
     )
-    for service in ("backend", "frontend"):
+    prepared = []
+    for service in SERVICES:
         package = name + "-" + service
         remote = f"ghcr.io/{owner}/{package}"
         path = f"users/{owner}/packages/container/{package}"
-        info = api(path, optional=True)
-        if info is not None:
-            # Package metadata can differ between user and workflow tokens.
-            # Verify the immutable repository ID rather than display names.
-            expected_repo = api("repos/" + repo)
-            linked_repo = info.get("repository") or {}
-            package_owner = info.get("owner") or {}
-
-            print(
-                "Package verification:",
-                json.dumps(
-                    {
-                        "package": package,
-                        "visibility": info.get("visibility"),
-                        "owner": package_owner.get("login"),
-                        "owner_id": package_owner.get("id"),
-                        "linked_repository": linked_repo.get("full_name"),
-                        "linked_repository_id": linked_repo.get("id"),
-                        "expected_repository_id": expected_repo["id"],
-                    },
-                    sort_keys=True,
-                ),
-                flush=True,
-            )
-
-            if info.get("visibility") != "private":
-                raise ValueError(f"{package}: private visibility required")
-
-            if package_owner.get("id") != expected_repo["owner"]["id"]:
-                raise ValueError(f"{package}: package owner mismatch or missing")
-
-            # Repository-scoped Actions tokens may omit the linked
-            # repository from otherwise valid private package metadata.
-            # Never accept an explicitly conflicting association.
-            linked_id = linked_repo.get("id")
-
-            if linked_repo:
-                if linked_id != expected_repo["id"]:
-                    raise ValueError(
-                        f"{package}: repository association mismatch"
-                    )
-            else:
-                expected_package = (
-                    repo.split("/", 1)[1] + "-" + service
-                )
-
-                trusted_context = (
-                    os.environ.get("GITHUB_ACTIONS") == "true"
-                    and os.environ.get("GITHUB_REPOSITORY") == repo
-                    and os.environ.get("GITHUB_REPOSITORY_ID")
-                    == str(expected_repo["id"])
-                    and os.environ.get("GITHUB_REF") == "refs/heads/main"
-                    and os.environ.get("GITHUB_SHA") == sha
-                    and os.environ.get("GITHUB_EVENT_NAME")
-                    == "workflow_dispatch"
-                    and expected_repo.get("private") is True
-                    and info.get("name") == expected_package
-                    and package == expected_package
-                )
-
-                if not trusted_context:
-                    raise ValueError(
-                        f"{package}: missing association outside "
-                        "trusted private release context"
-                    )
-
-                print(
-                    f"{package}: linked repository metadata omitted "
-                    "by workflow token; verified private package owner, "
-                    "package name and repository execution context. "
-                    "Registry authorization and digest checks remain required.",
-                    flush=True,
-                )
         layout = root / service
         index, platform = inspect(layout, sha, version)
-        tags = run(ctl, "tag", "ls", remote).splitlines() if info else []
+        tags = run(ctl, "tag", "ls", remote).splitlines()
+        for tag in ("sha-" + sha, version):
+            if tag in tags and run(ctl, "image", "digest", remote + ":" + tag) != index:
+                raise ValueError("Immutable tag conflict")
+        prepared.append((service, package, remote, path, layout, index, platform))
+    for service, _, remote, _, _, index, platform in prepared:
+        manifest["images"][service] = {
+            "repository": remote,
+            "digest": index,
+            "linux_amd64": platform,
+        }
+    for service in (*SERVICES, "dependencies"):
+        for suffix in ("spdx.json", "grype.json"):
+            report = reports / f"{service}.{suffix}"
+            if not report.is_file() or not report.stat().st_size:
+                raise ValueError("Required release evidence missing")
+    (reports / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    notes = run("git", "log", "-10", "--format=- %s (%h)", sha)
+    (reports / "notes.md").write_text("# " + version + "\n\n" + notes + "\n")
+    (reports / "SHA256SUMS").write_text(
+        "".join(
+            digest(p)[7:] + "  " + p.name + "\n"
+            for p in sorted(reports.iterdir())
+            if p.name != "SHA256SUMS"
+        )
+    )
+
+    stage_evidence(root, reports, sha, version)
+    expected_repo = validate(repo, sha)
+    for _, package, _, path, _, _, _ in prepared:
+        verify_package(path, package, expected_repo)
+    for service, package, remote, path, layout, index, platform in prepared:
+        tags = run(ctl, "tag", "ls", remote).splitlines()
         for tag in ("sha-" + sha, version):
             target = remote + ":" + tag
             if tag not in tags:
@@ -239,23 +286,14 @@ def publish(root, repo, sha, version):
                 )
             if run(ctl, "image", "digest", target) != index:
                 raise ValueError("Immutable tag conflict")
-            if api(path)["visibility"] != "private":
-                raise ValueError("Private visibility required")
-        manifest["images"][service] = {
-            "repository": remote,
-            "digest": index,
-            "linux_amd64": platform,
-        }
+            verify_package(path, package, expected_repo)
         print(service, remote + "@" + index, "private")
-    (reports / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    notes = run("git", "log", "-10", "--format=- %s (%h)", sha)
-    (reports / "notes.md").write_text("# " + version + "\n\n" + notes + "\n")
-    (reports / "SHA256SUMS").write_text(
-        "".join(
-            digest(p)[7:] + "  " + p.name + "\n"
-            for p in sorted(reports.iterdir())
-            if p.name != "SHA256SUMS"
-        )
+    evidence_repo, token = evidence_destination()
+    subprocess.run(
+        ["gh", "release", "edit", version, "--repo", evidence_repo, "--draft=false"],
+        env={**os.environ, "GH_TOKEN": token},
+        check=True,
+        stdout=subprocess.DEVNULL,
     )
 
 
