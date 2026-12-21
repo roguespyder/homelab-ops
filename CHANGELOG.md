@@ -1,5 +1,11 @@
 # Changelog
 
+## Phase 18B — Dashboard polish
+
+- Launchpad-first layout, visible pin and favorite controls and keyboard-accessible service actions.
+- Local application-inspired icons, custom initials and bounded raster image uploads.
+- Persistent summary collapse preference and Dashboard navigation label.
+
 ## Phase 18 — Dashboard
 
 - Service launchpad with persistent manual bookmarks, favorites, pins, filters and discovered Kubernetes cards.

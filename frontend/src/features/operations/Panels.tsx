@@ -31,8 +31,10 @@ export function Panel<T>({
   initial,
   summary,
   related,
+  refreshControl = true,
 }: {
   initial?: boolean
+  refreshControl?: boolean
   summary?: (value: T) => ReactNode
   related?: (value: T) => ReactNode
   schema: z.ZodType<T>
@@ -75,14 +77,16 @@ export function Panel<T>({
                 Updated <Time value={new Date(q.dataUpdatedAt).toISOString()} />
               </small>
             )}
-            <button
-              aria-label={'Refresh ' + title}
-              disabled={q.isFetching}
-              aria-busy={q.isFetching}
-              onClick={() => q.refetch()}
-            >
-              <RefreshCw size={15} /> Refresh
-            </button>
+            {refreshControl && (
+              <button
+                aria-label={'Refresh ' + title}
+                disabled={q.isFetching}
+                aria-busy={q.isFetching}
+                onClick={() => q.refetch()}
+              >
+                <RefreshCw size={15} /> Refresh
+              </button>
+            )}
           </>
         }
       >

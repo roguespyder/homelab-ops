@@ -776,7 +776,7 @@ for (const path of ['workloads', 'applications']) {
   )
 }
 
-test('Overview health drill-down keeps availability separate from readiness', async ({
+test('Dashboard health drill-down keeps availability separate from readiness', async ({
   page,
 }) => {
   Object.assign(fixtures['inventory/summary'] as object, {
@@ -2206,6 +2206,7 @@ test('dashboard service CRUD persists through refresh and supports keyboard and 
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(card).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await card.getByRole('button', { name: 'Actions for Example portal' }).click()
   page.once('dialog', dialog => dialog.accept())
   await card.getByRole('button', { name: 'Remove Example portal' }).click()
   await expect(card).toHaveCount(0)
@@ -2223,18 +2224,70 @@ test('discovered cards preserve overrides, hide internal services and show monit
   await expect(portal.getByText(/Monitor available/)).toBeVisible()
   const internal = page.getByRole('article').filter({ hasText: 'Internal service' })
   await expect(internal.getByRole('link')).toHaveCount(0)
+  await portal.getByRole('button', { name: 'Actions for Web portal' }).click()
   await portal.getByRole('button', { name: 'Edit Web portal' }).click()
   await expect(page.getByLabel('Display name')).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  await portal.getByRole('button', { name: 'Actions for Web portal' }).click()
   await portal.getByRole('button', { name: 'Edit Web portal' }).click()
   await page.getByLabel('Display name').fill('Renamed portal')
   await page.getByRole('button', { name: 'Save service' }).click()
   const renamed = page.getByRole('article').filter({ hasText: 'Renamed portal' })
   await expect(renamed).toBeVisible()
+  await renamed.getByRole('button', { name: 'Actions for Renamed portal' }).click()
   await renamed.getByRole('button', { name: 'Hide Renamed portal' }).click()
   await expect(renamed).toHaveCount(0)
   await page.reload()
   await page.getByRole('button', { name: 'Show hidden' }).click()
   await expect(renamed).toBeVisible()
+})
+
+test('dashboard action disclosure, custom icon and persistent summary', async ({ page }) => {
+  await page.goto(base)
+  await expect(page.getByRole('link', { name: 'Dashboard', exact: true })).toHaveAttribute('href', '/')
+  const collapse = page.getByRole('button', { name: 'Collapse Infrastructure at a glance' })
+  await collapse.click()
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Expand Infrastructure at a glance' })).toHaveAttribute('aria-expanded', 'false')
+  await page.getByRole('button', { name: 'Add service', exact: true }).click()
+  await page.getByLabel('Display name').fill('My service')
+  await page.getByLabel('Browser address').fill('https://example.test')
+  await page.getByLabel('Icon', { exact: true }).selectOption('custom')
+  await page.getByLabel('Custom initials').fill('MS')
+  await page.getByRole('button', { name: 'Save service' }).click()
+  const card = page.getByRole('article').filter({ hasText: 'My service' })
+  await expect(card.locator('.service-monogram')).toHaveText('MS')
+  const actions = card.getByRole('button', { name: 'Actions for My service' })
+  await expect(card.getByRole('button', { name: 'Edit My service' })).toHaveCount(0)
+  await actions.focus()
+  await page.keyboard.press('Enter')
+  await expect(card.getByRole('button', { name: 'Edit My service' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(actions).toBeFocused()
+  await expect(actions).toHaveAttribute('aria-expanded', 'false')
+  await actions.click()
+  await page.getByRole('heading', { name: 'Dashboard', exact: true }).click()
+  await expect(actions).toHaveAttribute('aria-expanded', 'false')
+  await page.reload()
+  await expect(card.locator('.service-monogram')).toHaveText('MS')
+  await card.getByRole('button', { name: 'Actions for My service' }).click()
+  await card.getByRole('button', { name: 'Edit My service' }).click()
+  await page.getByLabel('Icon', { exact: true }).selectOption('image')
+  const encoded = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 8
+    const context = canvas.getContext('2d')!
+    context.fillStyle = '#0088cc'
+    context.fillRect(0, 0, 8, 8)
+    return canvas.toDataURL().split(',')[1]
+  })
+  await page.getByLabel('Icon image').setInputFiles({
+    name: 'sample.png', mimeType: 'image/png', buffer: Buffer.from(encoded, 'base64'),
+  })
+  await expect(page.locator('dialog canvas.service-raster')).toBeVisible()
+  await page.getByRole('button', { name: 'Save service' }).click()
+  await expect(card.locator('canvas.service-raster')).toBeVisible()
+  await page.reload()
+  await expect(card.locator('canvas.service-raster')).toBeVisible()
 })

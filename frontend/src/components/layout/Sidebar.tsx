@@ -47,7 +47,7 @@ const navigation = [
   {
     label: 'Operations',
     items: [
-      { label: 'Overview', path: '/', icon: LayoutDashboard },
+      { label: 'Dashboard', path: '/', icon: LayoutDashboard },
       { label: 'Assets', path: '/assets', icon: Boxes },
       { label: 'Discovery', path: '/discovery', icon: Radar },
       { label: 'Run history', path: '/history', icon: List },

@@ -252,7 +252,7 @@ test('manual discovery, restart and synthetic Kubernetes inventory', async (t) =
       await expect(page.getByText('Topic · attention')).toBeVisible()
       await expect(page.getByText(/AI disabled/)).toBeVisible()
       await layout()
-      await page.getByText('Overview').click()
+      await page.getByRole('link', { name: 'Dashboard', exact: true }).click()
       await expect(page.getByRole('link', { name: 'Online 6' })).toBeVisible()
       await page.getByText('Verified asset types').click()
       await expect(page.locator('.composition strong')).toHaveText(
@@ -273,7 +273,7 @@ test('manual discovery, restart and synthetic Kubernetes inventory', async (t) =
         .click()
       await layout()
       await shot('network')
-      await page.getByText('Overview').click()
+      await page.getByRole('link', { name: 'Dashboard', exact: true }).click()
       await page.getByRole('link', { name: /Verified assets/ }).click()
       await expect(page.locator('tbody tr')).toHaveCount(6)
       await expect(page.locator('tbody')).not.toContainText(
@@ -421,7 +421,7 @@ asyncio.run(seed())
         page.getByRole('button', { name: 'Open navigation' }),
       ).toBeFocused()
       await page.getByRole('button', { name: 'Open navigation' }).click()
-      await page.getByRole('link', { name: 'Overview' }).click()
+      await page.getByRole('link', { name: 'Dashboard' }).click()
       await expect(page.getByRole('link', { name: 'Online 6' })).toBeVisible()
       await expect(page.getByRole('link', { name: 'Open Synthetic portal in a new tab' })).toBeVisible()
       await reportLayoutDiagnostic()
