@@ -686,3 +686,9 @@ main, .app-header, .ops, .ops > *, .ops :is(.panel, section, .section-body, .bar
   .ops td:not(:first-child):before { max-width: 100%; }
   .ops .bar > select { flex: 1 1 10rem; }
 }
+.service-actions { flex-wrap: wrap; justify-content: flex-start; }
+.service-title, .service-launch p { overflow-wrap: anywhere; }
+.service-search:focus-within { outline: 2px solid var(--color-ops-accent); outline-offset: 2px; }
+.service-actions button { min-height: 32px; }
+.service-dialog { margin:auto; color:var(--color-ops-text); }
+.service-dialog::backdrop { background:#020617aa; }

@@ -77,6 +77,8 @@ test.beforeEach(async () => {
     'discovery/providers/fixture/one/health': { status: 'healthy' },
     'discovery/runs': [],
     'inventory/assets': [],
+    'dashboard/services': [],
+    'dashboard/services/health': {},
   }
   const api = await listen(
     createServer(async (req, res) => {
@@ -90,6 +92,19 @@ test.beforeEach(async () => {
         return
       }
       let data = fixtures[route]
+      if (req.method === 'PUT' && route === 'dashboard/services') {
+        let body = ''
+        for await (const chunk of req) body += chunk
+        const service = JSON.parse(body)
+        const rows = fixtures[route] as { id: string }[]
+        fixtures[route] = [...rows.filter(row => row.id !== service.id), service]
+        return res.end(JSON.stringify(service))
+      }
+      if (req.method === 'DELETE' && route.startsWith('dashboard/services/')) {
+        fixtures['dashboard/services'] = (fixtures['dashboard/services'] as { id: string }[]).filter(row => row.id !== route.split('/').pop())
+        res.writeHead(204)
+        return res.end()
+      }
       if (req.method === 'POST') {
         let body = ''
         for await (const chunk of req) body += chunk
@@ -163,13 +178,13 @@ test.afterEach(async () => {
 
 test('summary, connectivity and empty inventory', async ({ page }) => {
   await page.goto(base)
-  await expect(page.getByText('12 online', { exact: false })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Online 12' })).toBeVisible()
   await expect(page.getByText('API Connected')).toBeVisible()
   await expect(
     page.getByRole('link', { name: /Verified assets/ }),
   ).toHaveAttribute('href', '/assets?view=all&identity=verified')
-  await page.getByText('Browse assets').click()
-  await expect(page.getByText('No records found.')).toBeVisible()
+  await page.getByRole('link', { name: /Verified assets/ }).click()
+  await expect(page.getByText('No matching devices. Clear or change the filters.')).toBeVisible()
 })
 test('filters, pagination and escaped evidence', async ({ page }) => {
   fixtures['inventory/assets'] = Array.from({ length: 26 }, (_, i) => ({
@@ -2167,4 +2182,59 @@ test('events and integrations show recorded and configured state responsively', 
     await expect(page.getByRole('status').filter({ hasText: 'Check result: healthy' })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   }
+})
+
+test('dashboard service CRUD persists through refresh and supports keyboard and themes', async ({ page }) => {
+  await page.goto(base)
+  await page.getByRole('button', { name: 'Add service', exact: true }).click()
+  await page.getByLabel('Display name').fill('Example portal')
+  await page.getByLabel('Browser address').fill('https://example.com')
+  await page.getByRole('button', { name: 'Save service' }).click()
+  const card = page.getByRole('article').filter({ hasText: 'Example portal' })
+  await expect(card.getByRole('link')).toHaveAttribute('rel', 'noopener noreferrer')
+  await card.getByRole('button', { name: 'Favorite Example portal' }).click()
+  await expect(card.getByRole('button', { name: 'Unfavorite Example portal' })).toHaveAttribute('aria-pressed', 'true')
+  await page.reload()
+  await expect(card).toBeVisible()
+  await page.getByLabel('Theme').selectOption('Daylight')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'Daylight')
+  await page.screenshot({ path: '/tmp/phase18-dashboard-light.png', animations: 'disabled' })
+  await page.getByLabel('Theme').selectOption('RogueSpyder')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'RogueSpyder')
+  await page.screenshot({ path: '/tmp/phase18-dashboard-dark.png', animations: 'disabled' })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(card).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  page.once('dialog', dialog => dialog.accept())
+  await card.getByRole('button', { name: 'Remove Example portal' }).click()
+  await expect(card).toHaveCount(0)
+})
+
+test('discovered cards preserve overrides, hide internal services and show monitor evidence', async ({ page }) => {
+  fixtures['dashboard/services'] = [
+    { id: 'web', name: 'Web portal', url: 'https://portal.example.test/', category: 'Kubernetes', description: 'Inferred endpoint', icon: 'cloud', favorite: false, pinned: false, hidden: false, order: 0, source: 'kubernetes', hostname: '', tags: [], health_target: 'portal' },
+    { id: 'internal', name: 'Internal service', url: '', category: 'Kubernetes', description: 'Internal service', icon: 'cloud', favorite: false, pinned: false, hidden: false, order: 1, source: 'kubernetes', hostname: '', tags: [] },
+  ]
+  fixtures['dashboard/services/health'] = { portal: { available: true, checked_at: time } }
+  await page.goto(base)
+  const portal = page.getByRole('article').filter({ hasText: 'Web portal' })
+  await expect(portal.getByRole('link')).toHaveAttribute('href', 'https://portal.example.test/')
+  await expect(portal.getByText(/Monitor available/)).toBeVisible()
+  const internal = page.getByRole('article').filter({ hasText: 'Internal service' })
+  await expect(internal.getByRole('link')).toHaveCount(0)
+  await portal.getByRole('button', { name: 'Edit Web portal' }).click()
+  await expect(page.getByLabel('Display name')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await portal.getByRole('button', { name: 'Edit Web portal' }).click()
+  await page.getByLabel('Display name').fill('Renamed portal')
+  await page.getByRole('button', { name: 'Save service' }).click()
+  const renamed = page.getByRole('article').filter({ hasText: 'Renamed portal' })
+  await expect(renamed).toBeVisible()
+  await renamed.getByRole('button', { name: 'Hide Renamed portal' }).click()
+  await expect(renamed).toHaveCount(0)
+  await page.reload()
+  await page.getByRole('button', { name: 'Show hidden' }).click()
+  await expect(renamed).toBeVisible()
 })

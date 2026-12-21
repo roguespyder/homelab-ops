@@ -411,3 +411,23 @@ def test_paged_run_order_and_default_compatibility(client):
             assert whole["items"] == original[::-1]
     assert client.get(RUNS + "?paged=true&search=failed").json() == {"items": [], "total": 0}
     assert client.get(RUNS + "?sort=unknown").status_code == 422
+
+
+def test_dashboard_service_persistence(tmp_path):
+    path = tmp_path / "dashboard.db"
+    route = BASE + "/dashboard/services"
+    app, headers = application(path)
+    service = {"id": "portal", "name": "Portal", "url": "https://example.com"}
+    with TestClient(app, headers=headers) as client:
+        assert client.get(route).json() == []
+        assert client.put(route, json={**service, "url": "file:///etc/passwd"}).status_code == 422
+        saved = client.put(route, json=service)
+        assert saved.status_code == 200
+        assert client.put(route, json={**saved.json(), "favorite": True}).status_code == 200
+    app, headers = application(path)
+    with TestClient(app, headers=headers) as client:
+        rows = client.get(route).json()
+        assert len(rows) == 1
+        assert rows[0]["favorite"]
+        assert client.delete(route + "/portal").status_code == 204
+        assert client.get(route).json() == []

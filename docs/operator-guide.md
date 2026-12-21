@@ -36,19 +36,15 @@ backend uses a single SQLite writer; do not scale it to multiple replicas.
 ### Dashboard service launchpad
 
 The dashboard is the default landing page. Use **Add service** to save a
-browser bookmark for an application or device. Enter a display name and an
-HTTP or HTTPS URL; category, icon and a short description are optional. The
-launchpad stores these manual bookmarks in this browser's local storage. They
-survive refreshes in that browser but are not shared with other users or
-devices and are not stored in the server database.
+browser bookmark. Entries are stored on the server and survive restarts when
+SQLite persistence is configured. Search and category filters narrow the
+launchpad. Favorite, pin, hide, edit and reorder cards using the card controls.
 
-Search matches the name, category, description and URL. Category buttons narrow
-the list; favorite and pin controls mark useful links. Edit or remove entries
-from their card. Opening a bookmark launches a new tab. The application
-validates browser URLs, but does not probe manual destinations or infer their
-health. Adding a bookmark grants no backend network access. Kubernetes
-discovery remains available through Discovery and inventory; this launchpad
-does not yet reconcile discovered service endpoints into cards.
+Kubernetes cards use the latest inventory snapshot. Ingress and supported
+LoadBalancer URLs are inferred from recorded facts. Usable NodePort links use observed node addresses and HTTP or HTTPS ports. Internal services have no
+browser link. Endpoint reachability is unverified. Browser links open in a new
+tab. Manual URLs do not grant the backend permission to probe destinations. Select an existing configured monitor alias to display its most recent availability evidence and timestamp.
+
 
 ## Settings and Events
 

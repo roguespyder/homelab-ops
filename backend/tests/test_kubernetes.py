@@ -816,3 +816,42 @@ def test_cached_health_ages_on_read(tmp_path, monkeypatch):
         assert client.get("/api/v1/inventory/summary", headers=headers).json()["kubernetes"][
             "workloads"
         ] == {"stale": 1}
+
+
+def test_dashboard_discovery_reconciliation(tmp_path, monkeypatch):
+    settings, data = fixture(tmp_path, monkeypatch)
+    add(data, "Service", "internal", spec=dict(clusterIP="192.0.2.8", ports=[dict(port=80)]))
+    add(
+        data,
+        "Ingress",
+        "portal",
+        spec=dict(
+            tls=[dict(hosts=["portal.example.test"])],
+            rules=[
+                dict(
+                    host="portal.example.test",
+                    http=dict(
+                        paths=[
+                            dict(
+                                path="/",
+                                pathType="Prefix",
+                                backend=dict(service=dict(name="internal", port=dict(number=80))),
+                            )
+                        ]
+                    ),
+                )
+            ],
+        ),
+    )
+    route = "/api/v1/dashboard/services"
+    with TestClient(create_app(settings), headers=headers) as client:
+        assert discover(client)["status"] == "success"
+        rows = {row["name"]: row for row in client.get(route).json()}
+        assert rows["internal"]["url"] == ""
+        assert rows["portal"]["url"] == "https://portal.example.test/"
+        override = {**rows["portal"], "name": "My portal", "hidden": True}
+        assert client.put(route, json=override).status_code == 200
+        assert discover(client)["status"] == "success"
+        assert override in client.get(route).json()
+    with TestClient(create_app(settings), headers=headers) as client:
+        assert override in client.get(route).json()

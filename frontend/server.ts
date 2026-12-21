@@ -30,6 +30,15 @@ const messages = /^intelligence\/conversations\/[\da-f-]{36}\/messages$/
 const cancelTurn = /^intelligence\/conversations\/[\da-f-]{36}\/messages\/[\da-f-]{36}\/cancel$/
 const decideAction = /^intelligence\/conversations\/[\da-f-]{36}\/actions\/[\da-f-]{36}$/
 const title = z.strictObject({ title: z.string().trim().min(1).max(80) })
+const dashboardRoute = "dashboard/services"
+const dashboardItem = /^dashboard\/services\/[\w-]{1,64}$/
+const dashboardService = z.strictObject({
+  id: z.string().regex(/^[\w-]{1,64}$/), name: z.string().min(1).max(120),
+  url: z.string().max(2048), category: z.string().min(1).max(64),
+  description: z.string().max(240), icon: z.enum(["server", "shield", "wifi", "cloud", "cpu", "box"]),
+  favorite: z.boolean(), pinned: z.boolean(), hidden: z.boolean(), order: z.int().nonnegative(),
+  source: z.enum(["manual", "kubernetes"]), hostname: z.string().max(253), tags: z.array(z.string().max(64)).max(20), health_target: z.string().max(128).optional(),
+})
 const reads =
   /^(health|integrations|intelligence\/(status|health|configuration|conversations(\/[\da-f-]{36}(\/actions)?)?)|telemetry\/(status|targets|measurements|alerts)|network\/(management|topology|devices(\/[a-f0-9]{64}(\/(observations|names|addresses))?)?)|inventory\/(summary|clusters|nodes|applications|resources|assets(\/[\da-f-]{36}(\/(identifiers|observations))?)?)|discovery\/(providers(\/[\w.%-]+\/[\w.%-]+(\/health)?)?|runs(\/[\da-f-]{36}(\/status)?)?))$/
 const displayName = z.strictObject({
@@ -148,18 +157,19 @@ export function dashboard(
       if (route.startsWith('intelligence/') && url !== path) return deny()
       if (route !== 'health' && !token?.trim()) return deny()
       let body: string | undefined
-      if (method === 'POST' || method === 'PATCH' || method === 'DELETE') {
+      if (method === 'POST' || method === 'PATCH' || method === 'DELETE' || method === 'PUT') {
+        const dashboardWrite = (method === "PUT" && route === dashboardRoute) || (method === "DELETE" && dashboardItem.test(route))
         const conversationWrite =
           method === 'POST'
             ? route === 'intelligence/conversations' || messages.test(route) ||
               cancelTurn.test(route) || decideAction.test(route)
-            : conversation.test(route)
+            : (method === "PATCH" || method === "DELETE") && conversation.test(route)
         const settingsWrite =
           (route === configuration && (method === 'POST' || method === 'DELETE')) ||
           (method === 'POST' && (route === configuration + '/test' || route === configuration + '/models'))
         if (
           headers.origin !== origin ||
-          !(settingsWrite || conversationWrite || (method === 'POST' && writes.test(route))) ||
+          !(dashboardWrite || settingsWrite || conversationWrite || (method === 'POST' && writes.test(route))) ||
           url !== path ||
           (method !== 'DELETE' && headers['content-type'] !== 'application/json')
         )
@@ -172,6 +182,7 @@ export function dashboard(
         }
         const schema =
           method === 'DELETE' ? null
+          : dashboardWrite ? dashboardService
           : method === 'PATCH' || route === 'intelligence/conversations' ? title
           : messages.test(route) ? turn
           : decideAction.test(route) ? decision
@@ -183,7 +194,7 @@ export function dashboard(
           : route === 'discovery/runs' ? submission
           : null
         if (schema) {
-          if (raw.length > (messages.test(route) ? 8192 : 2048)) return deny(413)
+          if (raw.length > (messages.test(route) || dashboardWrite ? 8192 : 2048)) return deny(413)
           try {
             body = JSON.stringify(schema.parse(JSON.parse(raw)))
           } catch {
@@ -192,7 +203,8 @@ export function dashboard(
         } else if (raw) return deny(422)
       } else if (
         method !== 'GET' ||
-        !reads.test(route) ||
+        (!reads.test(route) && route !== dashboardRoute && route !== dashboardRoute + "/health") ||
+        (route.startsWith(dashboardRoute) && url !== path) ||
         /%(?!20)|\.\./i.test(route) ||
         route.split('/').includes('.')
       )
@@ -223,6 +235,7 @@ export function dashboard(
         res.off('close', onClose)
       }
       if (!result.ok) return deny(result.status)
+      if (result.status === 204) { res.writeHead(204); res.end(); return }
       const data = JSON.stringify(await result.json())
       if (token && data.includes(JSON.stringify(token).slice(1, -1)))
         return deny(502)
