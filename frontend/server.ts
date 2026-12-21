@@ -37,7 +37,7 @@ const dashboardService = z.strictObject({
   url: z.string().max(2048), category: z.string().min(1).max(64),
   description: z.string().max(240), icon: z.enum(["server", "shield", "wifi", "cloud", "cpu", "box"]),
   favorite: z.boolean(), pinned: z.boolean(), hidden: z.boolean(), order: z.int().nonnegative(),
-  source: z.enum(["manual", "kubernetes"]), hostname: z.string().max(253), tags: z.array(z.string().max(64)).max(20), health_target: z.string().max(128).optional(),
+  source: z.enum(["manual", "kubernetes"]), hostname: z.string().max(253), tags: z.array(z.string().max(64)).max(20), health_target: z.string().max(128).optional(), endpoint_type: z.enum(["browser", "api", "internal"]).optional(),
 })
 const reads =
   /^(health|integrations|intelligence\/(status|health|configuration|conversations(\/[\da-f-]{36}(\/actions)?)?)|telemetry\/(status|targets|measurements|alerts)|network\/(management|topology|devices(\/[a-f0-9]{64}(\/(observations|names|addresses))?)?)|inventory\/(summary|clusters|nodes|applications|resources|assets(\/[\da-f-]{36}(\/(identifiers|observations))?)?)|discovery\/(providers(\/[\w.%-]+\/[\w.%-]+(\/health)?)?|runs(\/[\da-f-]{36}(\/status)?)?))$/

@@ -821,7 +821,7 @@ def test_cached_health_ages_on_read(tmp_path, monkeypatch):
 def test_dashboard_discovery_reconciliation(tmp_path, monkeypatch):
     settings, data = fixture(tmp_path, monkeypatch)
     add(data, "Service", "internal", spec=dict(clusterIP="192.0.2.8", ports=[dict(port=80)]))
-    add(
+    ingress = add(
         data,
         "Ingress",
         "portal",
@@ -853,5 +853,14 @@ def test_dashboard_discovery_reconciliation(tmp_path, monkeypatch):
         assert client.put(route, json=override).status_code == 200
         assert discover(client)["status"] == "success"
         assert override in client.get(route).json()
+        ingress["spec"]["tls"] = []
+        assert discover(client)["status"] == "success"
+        updated = {**override, "url": "http://portal.example.test/"}
+        assert updated in client.get(route).json()
+        explicit = {**updated, "url": "https://override.example.test/"}
+        assert client.put(route, json=explicit).status_code == 200
+        ingress["spec"]["tls"] = [dict(hosts=["portal.example.test"])]
+        assert discover(client)["status"] == "success"
+        assert explicit in client.get(route).json()
     with TestClient(create_app(settings), headers=headers) as client:
-        assert override in client.get(route).json()
+        assert explicit in client.get(route).json()

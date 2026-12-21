@@ -55,6 +55,7 @@ const ServiceSchema = z.object({
   hostname: z.string().default(''),
   tags: z.array(z.string()).default([]),
   health_target: z.string().default(''),
+  endpoint_type: z.enum(['browser', 'api', 'internal']).default('browser'),
 })
 type Service = z.infer<typeof ServiceSchema>
 const HealthSchema = z.record(
@@ -114,6 +115,9 @@ function ServiceDialog({
   const [category, setCategory] = useState(initial?.category || 'Applications')
   const [description, setDescription] = useState(initial?.description || '')
   const [icon, setIcon] = useState(initial?.icon || 'server')
+  const [endpointKind, setEndpointKind] = useState(
+    initial?.endpoint_type || 'browser',
+  )
   const [healthTarget, setHealthTarget] = useState(initial?.health_target || '')
   const [hostname, setHostname] = useState(initial?.hostname || '')
   const [tags, setTags] = useState(initial?.tags?.join(', ') || '')
@@ -154,6 +158,11 @@ function ServiceDialog({
       source: initial?.source || 'manual',
       hostname,
       health_target: healthTarget,
+      endpoint_type: url
+        ? endpointKind === 'api'
+          ? 'api'
+          : 'browser'
+        : 'internal',
       tags: tags
         .split(',')
         .map((tag) => tag.trim())
@@ -204,6 +213,19 @@ function ServiceDialog({
               onChange={(e) => setUrl(e.target.value)}
               placeholder="https://storage.home.arpa"
             />
+          </label>
+          <label>
+            Endpoint type
+            <select
+              value={endpointKind}
+              onChange={(e) =>
+                setEndpointKind(e.target.value as Service['endpoint_type'])
+              }
+            >
+              <option value="browser">Browser portal</option>
+              <option value="api">API endpoint</option>
+              {!url && <option value="internal">Internal service</option>}
+            </select>
           </label>
           <label>
             Category
@@ -602,6 +624,7 @@ export function DashboardPage() {
                     </span>
                     <small>
                       {service.category} ·{' '}
+                      {service.endpoint_type === 'api' ? 'API · ' : ''}{' '}
                       {service.source === 'manual'
                         ? 'Unverified'
                         : service.url
