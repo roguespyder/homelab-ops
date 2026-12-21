@@ -33,6 +33,23 @@ backend uses a single SQLite writer; do not scale it to multiple replicas.
 7. Refresh the relevant page after a correction and confirm the new timestamp,
    provider state and evidence match expectations.
 
+### Dashboard service launchpad
+
+The dashboard is the default landing page. Use **Add service** to save a
+browser bookmark for an application or device. Enter a display name and an
+HTTP or HTTPS URL; category, icon and a short description are optional. The
+launchpad stores these manual bookmarks in this browser's local storage. They
+survive refreshes in that browser but are not shared with other users or
+devices and are not stored in the server database.
+
+Search matches the name, category, description and URL. Category buttons narrow
+the list; favorite and pin controls mark useful links. Edit or remove entries
+from their card. Opening a bookmark launches a new tab. The application
+validates browser URLs, but does not probe manual destinations or infer their
+health. Adding a bookmark grants no backend network access. Kubernetes
+discovery remains available through Discovery and inventory; this launchpad
+does not yet reconcile discovered service endpoints into cards.
+
 ## Settings and Events
 
 Settings currently manages optional Assistant provider selection and shows
