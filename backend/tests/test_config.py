@@ -8,7 +8,7 @@ def test_default_configuration(monkeypatch):
     settings = Settings(_env_file=None)
 
     assert settings.app_name == "RogueSpyder Ops"
-    assert settings.app_version == "0.1.0"
+    assert settings.app_version == "0.1.0-alpha.7"
     assert settings.service_name == "homelab-ops-api"
     assert "http://localhost:5173" in settings.cors_origins
 

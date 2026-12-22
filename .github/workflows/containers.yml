@@ -40,8 +40,12 @@ jobs:
         run: backend/.venv/bin/python scripts/validation/containers.py
       - name: Validate OCI structure and BuildKit provenance
         env:
-          VERSION: v0.0.0-alpha.1
+          EXPECTED_REVISION: ${{ github.sha }}
         run: |
+          VERSION=$(sed -n 's/^appVersion: "\([^"]*\)"$/\1/p' deploy/helm/ops/Chart.yaml)
+          test -n "$VERSION"
+          export VERSION
+          test "$(git rev-parse HEAD)" = "$EXPECTED_REVISION"
           docker buildx create --driver docker-container --use
           backend/.venv/bin/python scripts/ci/release.py build
           docker buildx use default

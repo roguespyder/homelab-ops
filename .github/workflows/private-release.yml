@@ -1,9 +1,16 @@
 name: Private distribution
+run-name: Private ${{ inputs.version }} ${{ inputs.revision }} ${{ inputs.transaction }}
 on:
   workflow_dispatch:
     inputs:
       version:
         description: Unused pre-1.0 semantic version with v prefix
+        required: true
+        type: string
+      revision:
+        required: true
+        type: string
+      transaction:
         required: true
         type: string
 permissions: {}
@@ -20,6 +27,7 @@ jobs:
       contents: read
       packages: write
     env:
+      EXPECTED_REVISION: ${{ inputs.revision }}
       VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

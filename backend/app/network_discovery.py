@@ -83,10 +83,10 @@ class Scan(BaseModel):
     error: str | None = None
 
 
-async def probe_tcp(address: str, timeout: float = 0.35) -> str:
-    """One TCP connect attempt to a fixed HTTPS port; no port enumeration."""
+async def probe_tcp(address: str, timeout: float = 0.35, port: int = 443) -> str:
+    """One bounded TCP connect attempt to a fixed web-service port."""
     try:
-        _, writer = await asyncio.wait_for(asyncio.open_connection(address, 443), timeout)
+        _, writer = await asyncio.wait_for(asyncio.open_connection(address, port), timeout)
         writer.close()
         await writer.wait_closed()
         return "reachable"
@@ -130,7 +130,12 @@ async def discover(network: Network) -> tuple[set[str], dict[str, str], set[str]
 
     async def one(address: str) -> tuple[str, str]:
         async with semaphore:
-            return address, await probe_tcp(address)
+            status = await probe_tcp(address)
+            if status != "reachable":
+                fallback = await probe_tcp(address, port=80)
+                if fallback == "reachable" or fallback == "unknown":
+                    status = fallback
+            return address, status
 
     async with asyncio.timeout(15):
         results = await asyncio.gather(*(one(address) for address in targets))
@@ -184,9 +189,22 @@ class NetworkDiscovery:
             self.devices = {x.id: x for x in map(Device.model_validate, value.get("devices", []))}
             self.scans = list(map(Scan.model_validate, value.get("scans", [])))
             self.baselined = {uuid.UUID(x) for x in value.get("baselined", [])}
+            for run in self.scans:
+                if run.status == "running":
+                    run.status = "cancelled"
+                    run.error = "Discovery interrupted by restart"
+                    run.completed_at = now()
+            await self.persist()
 
     async def add(self, network: Network) -> Network:
         async with self.state_lock:
+            if self.lock.locked():
+                raise ValueError("Network configuration cannot change during a scan")
+            previous = self.networks.get(network.id)
+            if previous and previous.cidr != network.cidr:
+                if any(d.network_id == network.id for d in self.devices.values()):
+                    raise ValueError("Network has retained inventory")
+                self.baselined.discard(network.id)
             for existing in self.networks.values():
                 if existing.id != network.id and ipaddress.ip_network(existing.cidr).overlaps(
                     ipaddress.ip_network(network.cidr)
@@ -198,9 +216,12 @@ class NetworkDiscovery:
 
     async def delete(self, key: uuid.UUID) -> None:
         async with self.state_lock:
+            if self.lock.locked():
+                raise RuntimeError("Network configuration cannot change during a scan")
             if any(d.network_id == key for d in self.devices.values()):
                 raise RuntimeError("Network has retained inventory")
             self.networks.pop(key, None)
+            self.baselined.discard(key)
             await self.persist()
 
     async def scan(self, key: uuid.UUID, operation=discover) -> Scan:
@@ -222,6 +243,7 @@ class NetworkDiscovery:
                 id=uuid.uuid4(), network_id=key, status="running", started_at=start.isoformat()
             )
             self.scans.append(run)
+            self.scans = self.scans[-100:]
             await self.persist()
             try:
                 reachable, arp, attempted, unknown = await operation(network)
@@ -247,11 +269,20 @@ class NetworkDiscovery:
                                 None,
                             )
                             if mac
-                            else None
+                            else next(
+                                (
+                                    d
+                                    for d in self.devices.values()
+                                    if d.network_id == key and d.ip == ip
+                                ),
+                                None,
+                            )
                         )
                         if prior:
                             self.devices.pop(prior.id, None)
-                            identity = f"mac:{key}:{mac}"
+                            identity = f"mac:{key}:{mac}" if mac else prior.id
+                            prior.id = identity
+                            self.devices[identity] = prior
                     stamp = now()
                     if prior:
                         prior.ip = ip

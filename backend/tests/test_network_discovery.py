@@ -211,3 +211,25 @@ async def test_deployment_authorization_and_exclusions_apply_to_scans():
     network = await service.add(Network(name="Excluded", cidr="192.168.2.128/25", enabled=True))
     with pytest.raises(PermissionError):
         await service.scan(network.id)
+
+
+@pytest.mark.asyncio
+async def test_mac_upgrade_preserves_device_identity_and_acknowledgment():
+    service = NetworkDiscovery(Store(), False, ("192.168.2.0/24",))
+    network = await service.add(Network(name="Home", cidr="192.168.2.0/30", enabled=True))
+
+    async def ip_only(_):
+        return {"192.168.2.1"}, {}, {"192.168.2.1"}, set()
+
+    async def with_mac(_):
+        return {"192.168.2.1"}, {"192.168.2.1": "aa:bb:cc:dd:ee:ff"}, {"192.168.2.1"}, set()
+
+    await service.scan(network.id, ip_only)
+    await service.acknowledge()
+    await service.scan(network.id, with_mac)
+    await service.scan(network.id, ip_only)
+    assert len(service.devices) == 1
+    key, device = next(iter(service.devices.items()))
+    assert key == device.id
+    assert device.mac == "aa:bb:cc:dd:ee:ff"
+    assert device.acknowledged

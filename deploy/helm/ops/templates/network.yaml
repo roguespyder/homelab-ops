@@ -16,7 +16,14 @@ spec:
               app.kubernetes.io/instance: {{ .Release.Name | quote }}
               app.kubernetes.io/component: frontend
       ports: [{port: 8000, protocol: TCP}]
-  egress: {{ .Values.networkPolicy.backendEgress | toJson }}
+  {{- $egress := .Values.networkPolicy.backendEgress }}
+  {{- if .Values.lanDiscovery.enabled }}
+  {{- $excluded := .Values.lanDiscovery.excludedNetworks }}
+  {{- range .Values.lanDiscovery.authorizedNetworks }}
+  {{- $egress = append $egress (dict "to" (list (dict "ipBlock" (dict "cidr" . "except" $excluded))) "ports" (list (dict "port" 443 "protocol" "TCP") (dict "port" 80 "protocol" "TCP"))) }}
+  {{- end }}
+  {{- end }}
+  egress: {{ $egress | toJson }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

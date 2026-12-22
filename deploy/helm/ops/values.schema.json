@@ -31,6 +31,16 @@
         "openaiSecret": {"type":"string","maxLength":253,"pattern":"^([a-z0-9]([-a-z0-9.]*[a-z0-9])?)?$"}
       }
     },
+    "lanDiscovery":{
+      "type":"object",
+      "additionalProperties":false,
+      "required":["enabled","authorizedNetworks","excludedNetworks"],
+      "properties":{
+        "enabled":{"type":"boolean"},
+        "authorizedNetworks":{"type":"array","items":{"type":"string","pattern":"^(10\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|192\\.168\\.)[0-9.]+/(8|9|[12][0-9]|3[0-2])$"}},
+        "excludedNetworks":{"type":"array","items":{"type":"string"}}
+      }
+    },
     "demo":{"type":"boolean"},
     "scheduling":{"type":"boolean"},
     "telemetry":{"type":"boolean"},

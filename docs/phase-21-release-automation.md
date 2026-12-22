@@ -64,3 +64,42 @@ For a private image publication, after reviewing the merge and authorizing it:
 ```sh
 ./rs_release_app.sh --publish
 ```
+
+## Phase 20 publication and guarded acceptance
+
+Candidate application v0.1.0-alpha.7, chart 0.1.0-alpha.8. Alpha.6 is immutable.
+Run publication from synchronized main after merge. The transaction marker
+binds dispatch to a unique workflow title, commit and version. Repeat
+`./rs_release_app.sh --publish` to resume evidence retrieval. If registration
+never occurs, inspect Actions for the recorded transaction before any retry.
+Never delete a marker merely because a run has not registered.
+
+Review the resulting exact-digest scanner reports and SBOMs against vendor
+advisories. Record an authorized issue #166 comment containing
+`Security reassessment approved`, the version, source revision and both
+image digests only after actual review. Deadline remains January 13, 2027.
+
+Set RS_ARTIFACT_DIR and RS_RELEASE_RUN_ID from the publication output in the
+external configuration. Configure the approved off-node PVC export and
+run `./rs_backup_app.sh`. Set RS_BACKUP_RECEIPT to its resulting JSON receipt.
+Then run `./rs_deploy_homelab.sh` and complete the interactive confirmations.
+Verify authenticated discovery, dashboard counts, network CRUD and manual scan
+only on authorized ranges. Check data after restart. The deployment script
+runs live acceptance and rolls back Helm on failure. For operator rollback,
+use Helm history to identify the previous healthy revision and run
+`helm --kube-context "$RS_KUBE_CONTEXT" -n "$RS_NAMESPACE" rollback "$RS_RELEASE" <revision> --wait --timeout 10m`.
+Restore data only using the separately verified backup recovery procedure.
+
+LAN discovery is disabled by default. To authorize the example private LAN,
+create a private external JSON file and set RS_LAN_VALUES_FILE to its path:
+
+```json
+{"enabled":true,"authorizedNetworks":["192.168.2.0/24"],"excludedNetworks":[]}
+```
+
+The chart grants TCP 443 and 80 only to authorized CIDRs. Excluded CIDRs
+must be contained within each authorized CIDR for Kubernetes ipBlock rules.
+The service rejects scan ranges overlapping an exclusion. Configure smaller
+non-overlapping networks if needed. Enable each configured network explicitly
+in the UI. TCP refusal is reachability evidence; filtered hosts may remain
+unknown. No privileged networking is required.

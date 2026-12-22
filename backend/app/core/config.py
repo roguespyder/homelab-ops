@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     reverse_dns_timeout_seconds: float = Field(1, gt=0, le=5)
     reverse_dns_concurrency: int = Field(3, ge=1, le=8)
     reverse_dns_ttl_seconds: int = Field(300, ge=1, le=86400)
+    lan_discovery_enabled: bool = False
+    lan_authorized_networks: tuple[IPNetwork, ...] = ()
+    lan_excluded_networks: tuple[IPNetwork, ...] = ()
     passive_excluded_networks: tuple[IPNetwork, ...] = ()
     demo_database_path: Path | None = None
     api_token: SecretStr | None = None
@@ -65,7 +68,7 @@ class Settings(BaseSettings):
     provider_slots: int = Field(default=4, ge=1)
     app_name: str = "RogueSpyder Ops"
     app_description: str = "Homelab Infrastructure Operations Center"
-    app_version: str = "0.1.0"
+    app_version: str = "0.1.0-alpha.7"
     service_name: str = "homelab-ops-api"
 
     cors_origins: list[str] = Field(
