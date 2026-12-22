@@ -212,9 +212,8 @@ class NetworkDiscovery:
         if not network or not network.enabled:
             raise PermissionError("Network is not enabled")
         target = ipaddress.ip_network(network.cidr)
-        if (
-            not any(target.subnet_of(allowed) for allowed in self.authorized_networks)
-            or any(target.overlaps(excluded) for excluded in self.excluded_networks)
+        if not any(target.subnet_of(allowed) for allowed in self.authorized_networks) or any(
+            target.overlaps(excluded) for excluded in self.excluded_networks
         ):
             raise PermissionError("Network is outside deployment discovery authorization")
         async with self.lock:

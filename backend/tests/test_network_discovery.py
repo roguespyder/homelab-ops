@@ -90,7 +90,6 @@ async def test_duplicate_scan_and_cancellation_are_recorded():
         await gate.wait()
         return set(), {}, set(), set()
 
-
     task = asyncio.create_task(service.scan(network.id, waiting))
     await asyncio.sleep(0)
     with pytest.raises(RuntimeError):

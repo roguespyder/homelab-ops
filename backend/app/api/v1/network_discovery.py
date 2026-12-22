@@ -88,8 +88,7 @@ async def devices(request: Request, new: bool = False, search: str = ""):
         if (not new or (d.new and not d.acknowledged))
         and (
             not search
-            or search.casefold()
-            in " ".join(filter(None, [d.ip, d.mac, d.hostname])).casefold()
+            or search.casefold() in " ".join(filter(None, [d.ip, d.mac, d.hostname])).casefold()
         )
     ]
 
