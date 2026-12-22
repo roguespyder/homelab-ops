@@ -24,6 +24,7 @@ for command in kubectl helm ssh jq python3 openssl curl sha256sum getent gh; do 
 : "${RS_TLS_SECRET_NAME:?set RS_TLS_SECRET_NAME to the application namespace TLS Secret name}"
 : "${RS_ARTIFACT_DIR:?set RS_ARTIFACT_DIR to the verified private release artifact directory}"
 : "${RS_RELEASE_RUN_ID:?set RS_RELEASE_RUN_ID to the successful private-release workflow run ID}"
+: "${RS_BACKUP_RECEIPT:?set RS_BACKUP_RECEIPT to a fresh verified backup receipt}"
 
 [[ "$RS_NAMESPACE" == roguespyder-eval && "$RS_RELEASE" == inventory ]] || die "unexpected evaluation release or namespace"
 python3 - "$RS_HOST" <<'PY' || die "invalid DNS hostname"
@@ -47,6 +48,15 @@ for label in "$RS_CERT_NAMESPACE" "$RS_CERT_ISSUER" "$RS_CERTIFICATE_NAME" "$RS_
 done
 [[ -r "$RS_CLIENT_CA_BUNDLE" ]] || die "client-trusted CA bundle is not readable"
 [[ -d "$RS_ARTIFACT_DIR" ]] || die "private release artifact directory is missing"
+python3 - "$RS_BACKUP_RECEIPT" <<'PY' || die "backup receipt is incomplete, stale, or SQLite-only"
+import json,sys
+from datetime import datetime,timezone
+from pathlib import Path
+r=json.loads(Path(sys.argv[1]).read_text())
+stamp=datetime.fromisoformat(r['timestamp_utc'].replace('Z','+00:00'))
+if r.get('schema')!=1 or r.get('status')!='complete' or r.get('scope')!='sqlite-and-pvc' or (datetime.now(timezone.utc)-stamp).total_seconds()>86400:
+    raise SystemExit(1)
+PY
 
 CHART="$ROOT/deploy/helm/ops"
 OVERLAY="$CHART/values-homelab.yaml"

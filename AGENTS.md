@@ -1,5 +1,17 @@
 # RogueSpyder Ops engineering guide
 
+## Codex operating policy
+
+Codex may inspect repository files, create feature branches, modify source and
+test files, update documentation, review source diffs, and commit to the feature
+branch when the task authorizes it.
+
+Codex must not execute tests or validation suites, build applications or
+containers, start development servers, push branches, create or merge pull
+requests, monitor CI, publish releases, deploy applications, modify live
+infrastructure, or spawn agents. After an authorized commit, stop and report
+the branch, commit, changed files, known limitations, and validation command.
+
 ## Architecture and safety
 
 - Follow the [architecture overview](docs/architecture/README.md). Keep discovery

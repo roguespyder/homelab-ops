@@ -74,6 +74,11 @@ skip() {
     printf 'SKIP | %s | %s\n' "$1" "$2"
 }
 
+if [[ "$mode" == --full ]]; then
+    stage "Repository validation regressions" backend .venv/bin/python -m unittest -v scripts.validation.test_validator || status=$?
+    stage "Release security regressions" backend .venv/bin/python -m unittest -v scripts.ci.test_release scripts.ci.test_ops_automation || status=$?
+fi
+
 shell_syntax() {
     # Include new entry points before staging. A syntax error anywhere in
     # the list must survive a successful parse of the last file.
