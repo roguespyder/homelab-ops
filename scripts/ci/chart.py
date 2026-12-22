@@ -331,6 +331,9 @@ def render(helm, env):
                     "OPS_INTELLIGENCE_CONCURRENCY": "1" if homelab else "2",
                     "OPS_DEMO_ENABLED": str(not inference).lower(),
                     "OPS_SCHEDULING_ENABLED": "false",
+                    "OPS_LAN_DISCOVERY_ENABLED": "false",
+                    "OPS_LAN_AUTHORIZED_NETWORKS": "[]",
+                    "OPS_LAN_EXCLUDED_NETWORKS": "[]",
                 }
                 if inference:
                     expected["OPS_INTELLIGENCE_MODEL"] = "qwen3.5:4b" if homelab else "fixture"
