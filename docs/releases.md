@@ -8,6 +8,13 @@ authorized by local validation alone.
 
 ## Progress
 
+Phase 20 targets application `v0.1.0-alpha.6` and Helm chart
+`0.1.0-alpha.7`. The launchpad filters internal-only services by default,
+supports an optional temporary internal filter, consolidates equivalent
+application routes, and places infrastructure health above the cards. Kubernetes
+health staleness still reflects the existing 24-hour assessment window and the
+age of the last stored snapshot.
+
 Phase 11 merged as `d078f43` in #116. Both push checks passed.
 Follow #117 on phase12-ci for the supply-chain gates.
 

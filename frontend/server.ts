@@ -204,7 +204,8 @@ export function dashboard(
       } else if (
         method !== 'GET' ||
         (!reads.test(route) && route !== dashboardRoute && route !== dashboardRoute + "/health") ||
-        (route.startsWith(dashboardRoute) && url !== path) ||
+        (route.startsWith(dashboardRoute) && route !== dashboardRoute + '/health' &&
+          (route !== dashboardRoute || !['', '?include_internal=true'].includes(url.slice(path.length)))) ||
         /%(?!20)|\.\./i.test(route) ||
         route.split('/').includes('.')
       )

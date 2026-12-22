@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.api.v1.operations import authorize
@@ -136,6 +136,20 @@ def service_endpoints(row, nodes):
                 )
         return
     targets = []
+    for external in facts.get("external_ips", []):
+        for port in facts.get("ports", []):
+            scheme = web_scheme(port) or (
+                "http" if port.get("protocol") == "TCP" and port.get("name") else None
+            )
+            number = port.get("port")
+            if scheme and isinstance(number, int):
+                host = f"[{external}]" if ":" in external else external
+                suffix = "" if (scheme, number) in {("http", 80), ("https", 443)} else f":{number}"
+                yield (
+                    ("external", external, port.get("name") or number),
+                    f"{scheme}://{host}{suffix}",
+                    endpoint_type(port.get("name") or row["name"]),
+                )
     if facts.get("health") == "LoadBalancer":
         addresses = facts.get("load_balancer_ips", []) + facts.get("virtual_ips", [])
         if addresses:
@@ -166,21 +180,79 @@ def service_endpoints(row, nodes):
             )
 
 
-def discovered_services(repo):
+def display_name(name):
+    """Present recognizable workloads by product while retaining source identity in the ID."""
+    value = re.sub(r"[-_.]+", " ", name).strip()
+    rules = (
+        (r"(?i)(^| )ollama($| )", "Ollama"),
+        (r"(?i)(^| )n8n($| )", "n8n"),
+        (r"(?i)(^| )grafana($| )", "Grafana"),
+        (r"(?i)(^| )rancher($| )", "Rancher"),
+        (r"(?i)(^| )traefik($| )", "Traefik"),
+        (r"(?i)(^| )homepage($| )", "Homepage"),
+        (r"(?i)roguespyder.*ops|ops.*roguespyder", "RogueSpyder Ops"),
+        (r"(?i)(^| )prometheus($| )", "Prometheus"),
+        (r"(?i)(^| )alertmanager($| )", "Alertmanager"),
+    )
+    for pattern, label in rules:
+        if re.search(pattern, value):
+            return label
+    return " ".join(
+        word.upper() if word.lower() == "api" else word.capitalize() for word in value.split()
+    )
+
+
+def discovered_services(repo, include_internal=False):
     rows, _, _ = repo.cached(snapshots)
     entries = {}
-    seen_urls = set()
+    seen_endpoints = {}
     _, nodes = repo.cached(latest)
     for row in sorted(
         rows, key=lambda row: (row["instance"], row["kind"], row["namespace"] or "", row["name"])
     ):
         if row["kind"] not in {"Service", "Ingress"}:
             continue
-        endpoints = list(service_endpoints(row, nodes)) or [(("internal",), "", "internal")]
+        endpoints = list(service_endpoints(row, nodes))
+        if not endpoints and include_internal:
+            endpoints = [(("internal",), "", "internal")]
         for slot, url, kind in endpoints:
-            endpoint_key = (row["instance"], url.rstrip("/"))
-            if url and endpoint_key in seen_urls:
-                continue
+            app_name = display_name(row["name"])
+            normalized = re.sub(r"(?i)(?:-http|-https)$", "", row["name"])
+            app_key = (
+                row["instance"],
+                row["namespace"],
+                normalized,
+            )
+            prior = None
+            if url:
+                current = urlsplit(url)
+                current_endpoint = (
+                    row["instance"],
+                    current.hostname,
+                    current.path.rstrip("/") or "/",
+                )
+                prior = next(
+                    (
+                        key
+                        for (seen_app, seen_endpoint), key in seen_endpoints.items()
+                        if seen_app[0:2] == app_key[0:2]
+                        and seen_app[2].casefold() == app_key[2].casefold()
+                        and seen_endpoint == current_endpoint
+                    ),
+                    None,
+                )
+            if prior:
+                old = entries[prior]
+                # HTTPS and explicit host routes win equivalent inferred addresses.
+                if url.startswith("https://") or (
+                    row["kind"] == "Ingress" and old["url"].startswith("http://")
+                ):
+                    entries.pop(prior, None)
+                    for seen_key, seen_value in list(seen_endpoints.items()):
+                        if seen_value == prior:
+                            seen_endpoints.pop(seen_key)
+                else:
+                    continue
             identity = [row["instance"], row["namespace"], row["name"], row["kind"], slot]
             key = sha256(json.dumps(identity).encode()).hexdigest()
             entry = DashboardService(
@@ -195,14 +267,21 @@ def discovered_services(repo):
                 if url
                 else "Internal or no browser endpoint observed",
             ).model_dump()
+            entry["name"] = app_name[:120]
             if url:
-                seen_urls.add(endpoint_key)
+                current = urlsplit(url)
+                endpoint_identity = (
+                    row["instance"],
+                    current.hostname,
+                    current.path.rstrip("/") or "/",
+                )
+                seen_endpoints[(app_key, endpoint_identity)] = key
             entries[key] = entry
     return entries
 
 
-def reconciled_services(repo):
-    entries = discovered_services(repo)
+def reconciled_services(repo, include_internal=False):
+    entries = discovered_services(repo, include_internal)
     for row in repo.dashboard_services():
         if row.get("source") == "manual":
             entries[row["id"]] = DashboardService.model_validate(row).model_dump()
@@ -240,8 +319,10 @@ async def health_evidence(request: Request) -> dict:
 
 
 @router.get("")
-async def list_services(storage: Store) -> list[dict]:
-    return await storage.transact(reconciled_services)
+async def list_services(
+    storage: Store, include_internal: bool = Query(default=False)
+) -> list[dict]:
+    return await storage.transact(lambda repo: reconciled_services(repo, include_internal))
 
 
 @router.put("")

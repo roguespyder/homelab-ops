@@ -64,6 +64,9 @@ const HealthSchema = z.record(
 )
 type HealthEvidence = z.infer<typeof HealthSchema>
 const legacyKey = 'roguespyder.dashboard.services.v1'
+const path = '/dashboard/services'
+const defaultServicesQuery = read(ServiceSchema.array(), path)
+const internalServicesQuery = read(ServiceSchema.array(), path + '?include_internal=true')
 function legacyServices() {
   try {
     return ServiceSchema.array().parse(
@@ -73,8 +76,6 @@ function legacyServices() {
     return []
   }
 }
-const path = '/dashboard/services'
-
 function ServiceDialog({
   initial,
   close,
@@ -412,7 +413,8 @@ function ServiceDialog({
 
 export function DashboardPage() {
   const client = useQueryClient()
-  const data = useQuery(read(ServiceSchema.array(), path))
+  const [includeInternal, setIncludeInternal] = useState(false)
+  const data = useQuery(includeInternal ? internalServicesQuery : defaultServicesQuery)
   const health = useQuery(read(HealthSchema, path + '/health'))
   const services = useMemo(() => data.data || [], [data.data])
   const [legacy, setLegacy] = useState(legacyServices)
@@ -433,6 +435,7 @@ export function DashboardPage() {
   const visible = services.filter(
     (s) =>
       (showHidden || !s.hidden) &&
+      (includeInternal || Boolean(s.url) || s.source === 'manual') &&
       (!favorites || s.favorite) &&
       (category === 'All services' || s.category === category) &&
       `${s.name} ${s.category} ${s.description} ${s.url} ${s.hostname} ${s.tags?.join(' ')}`
@@ -535,6 +538,91 @@ export function DashboardPage() {
           </button>
         </div>
       </div>
+      <Panel
+        title="Infrastructure at a glance"
+        refreshControl={false}
+        schema={Summary}
+        path="/inventory/summary"
+      >
+        {(s) => (
+          <>
+            <div className="home-metrics">
+              <Link to="/assets?view=all&identity=verified">
+                <span>
+                  <Box size={17} />
+                  Verified assets
+                </span>
+                <strong>{s.total}</strong>
+              </Link>
+              <Link to="/assets?view=all&identity=verified&status=online">
+                <span>
+                  <Activity size={17} />
+                  Online
+                </span>
+                <strong>{s.by_status.online ?? 0}</strong>
+              </Link>
+              <Link to="/discovery">
+                <span>
+                  <Wifi size={17} />
+                  Discovered
+                </span>
+                <strong>{s.discovered}</strong>
+              </Link>
+              <Link to="/discovery">
+                <span>
+                  <Cloud size={17} />
+                  Providers
+                </span>
+                <strong>
+                  {s.enabled}
+                  <small> / {s.registered} active</small>
+                </strong>
+              </Link>
+            </div>
+            <details>
+              <summary>Verified asset types</summary>
+              <div className="composition">
+                {Object.entries(s.by_type).map(([kind, count]) => (
+                  <Link
+                    key={kind}
+                    to={'/assets?identity=verified&asset_type=' + kind}
+                  >
+                    {kind}
+                    <strong>{count}</strong>
+                  </Link>
+                ))}
+              </div>
+            </details>
+            <p className="muted">
+              Asset totals include historical identities. Kubernetes readiness
+              is assessed separately.
+            </p>
+            {s.kubernetes && (
+              <>
+                <h2>Kubernetes health · latest snapshots</h2>
+                <div className="snapshot-grid">
+                  {Object.entries(s.kubernetes).map(([kind, values]) => (
+                    <div key={kind}>
+                      <h3>{kind}</h3>
+                      <Distribution
+                        values={values}
+                        path={
+                          ['clusters', 'nodes'].includes(kind)
+                            ? '/compute'
+                            : '/' + kind
+                        }
+                        filter={
+                          kind === 'clusters' ? 'cluster_status' : 'status'
+                        }
+                      />
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </>
+        )}
+      </Panel>
       <section className="launchpad" aria-busy={data.isFetching || busy}>
         {(problem || data.isError) && (
           <p role="alert">{problem || 'Unable to load services'}</p>
@@ -578,6 +666,14 @@ export function DashboardPage() {
           >
             Show hidden
           </button>
+          <label className="internal-filter">
+            <input
+              type="checkbox"
+              checked={includeInternal}
+              onChange={(event) => setIncludeInternal(event.target.checked)}
+            />
+            Include internal services
+          </label>
         </div>
         {services.length > 0 && (
           <div className="service-filters" aria-label="Service categories">
@@ -700,11 +796,11 @@ export function DashboardPage() {
                             setEditing(service)
                           },
                         },
-                        {
+                        ...(service.url ? [{
                           label: `${service.hidden ? 'Show' : 'Hide'} ${service.name}`,
                           run: () =>
                             update({ ...service, hidden: !service.hidden }),
-                        },
+                        }] : []),
                         {
                           label: `Move ${service.name} earlier`,
                           disabled:
@@ -780,91 +876,7 @@ export function DashboardPage() {
           </span>
         </div>
       </section>
-      <Panel
-        title="Infrastructure at a glance"
-        refreshControl={false}
-        schema={Summary}
-        path="/inventory/summary"
-      >
-        {(s) => (
-          <>
-            <div className="home-metrics">
-              <Link to="/assets?view=all&identity=verified">
-                <span>
-                  <Box size={17} />
-                  Verified assets
-                </span>
-                <strong>{s.total}</strong>
-              </Link>
-              <Link to="/assets?view=all&identity=verified&status=online">
-                <span>
-                  <Activity size={17} />
-                  Online
-                </span>
-                <strong>{s.by_status.online ?? 0}</strong>
-              </Link>
-              <Link to="/discovery">
-                <span>
-                  <Wifi size={17} />
-                  Discovered
-                </span>
-                <strong>{s.discovered}</strong>
-              </Link>
-              <Link to="/discovery">
-                <span>
-                  <Cloud size={17} />
-                  Providers
-                </span>
-                <strong>
-                  {s.enabled}
-                  <small> / {s.registered} active</small>
-                </strong>
-              </Link>
-            </div>
-            <details>
-              <summary>Verified asset types</summary>
-              <div className="composition">
-                {Object.entries(s.by_type).map(([kind, count]) => (
-                  <Link
-                    key={kind}
-                    to={'/assets?identity=verified&asset_type=' + kind}
-                  >
-                    {kind}
-                    <strong>{count}</strong>
-                  </Link>
-                ))}
-              </div>
-            </details>
-            <p className="muted">
-              Asset totals include historical identities. Kubernetes readiness
-              is assessed separately.
-            </p>
-            {s.kubernetes && (
-              <>
-                <h2>Kubernetes health · latest snapshots</h2>
-                <div className="snapshot-grid">
-                  {Object.entries(s.kubernetes).map(([kind, values]) => (
-                    <div key={kind}>
-                      <h3>{kind}</h3>
-                      <Distribution
-                        values={values}
-                        path={
-                          ['clusters', 'nodes'].includes(kind)
-                            ? '/compute'
-                            : '/' + kind
-                        }
-                        filter={
-                          kind === 'clusters' ? 'cluster_status' : 'status'
-                        }
-                      />
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-          </>
-        )}
-      </Panel>
+
       <div className="dashboard-lower">
         <section className="quick-links">
           <h2>Explore RogueSpyder</h2>

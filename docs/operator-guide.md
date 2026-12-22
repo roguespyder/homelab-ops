@@ -43,10 +43,22 @@ to edit, hide, remove or reorder them. Choose an automatic or local icon,
 custom initials or a small raster image you have permission to use. Collapse
 the infrastructure summary to retain that preference for future visits.
 
-Kubernetes cards use the latest inventory snapshot. Ingress and supported
-LoadBalancer URLs are inferred from recorded facts. Usable NodePort links use observed node addresses and HTTP or HTTPS ports. Internal services have no
-browser link. Endpoint reachability is unverified. Browser links open in a new
+Kubernetes cards use the latest inventory snapshot. By default, the launchpad
+shows services with usable browser endpoints from Ingress routes, external
+addresses, LoadBalancer addresses or supported NodePort addresses. ClusterIP
+alone is not a browser endpoint. Use **Include internal services** to inspect
+internal-only cards; this filter is temporary and does not save hidden
+overrides. Ingress hostnames take precedence over equivalent inferred proxy IP
+links. Endpoint reachability is unverified. Browser links open in a new
 tab. Manual URLs do not grant the backend permission to probe destinations. Select an existing configured monitor alias to display its most recent availability evidence and timestamp.
+
+The infrastructure health summary uses the latest stored Kubernetes snapshot.
+The deployed chart defaults scheduled discovery off (`scheduling: false`),
+and opening the dashboard does not trigger collection. Unless an operator
+enables scheduled discovery and configures a Kubernetes provider interval, the
+snapshot can remain unchanged until a manual collection. Health becomes stale
+after 24 hours without a newer successful or partial collection; stale means
+the evidence is old rather than a new health failure.
 
 
 ## Settings and Events

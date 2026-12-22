@@ -83,6 +83,7 @@ test.beforeEach(async () => {
   const api = await listen(
     createServer(async (req, res) => {
       const route = req.url!.slice(8).split('?')[0]
+      const query = req.url!.split('?')[1] || ''
       if (
         route !== 'health' &&
         req.headers.authorization !== 'Bearer ' + token
@@ -92,6 +93,9 @@ test.beforeEach(async () => {
         return
       }
       let data = fixtures[route]
+      if (route === 'dashboard/services' && query === 'include_internal=true') {
+        data = fixtures['dashboard/services-internal'] ?? data
+      }
       if (req.method === 'PUT' && route === 'dashboard/services') {
         let body = ''
         for await (const chunk of req) body += chunk
@@ -794,7 +798,7 @@ test('Dashboard health drill-down keeps availability separate from readiness', a
   }
   await page.goto(base + '/')
   await expect(
-    page.getByText(/Kubernetes readiness is assessed separately/),
+    page.getByRole('heading', { name: 'Kubernetes health · latest snapshots' }),
   ).toBeVisible()
   const request = page.waitForRequest((r) =>
     r.url().includes('resources?status=degraded'),
@@ -2215,6 +2219,9 @@ test('dashboard service CRUD persists through refresh and supports keyboard and 
 test('discovered cards preserve overrides, hide internal services and show monitor evidence', async ({ page }) => {
   fixtures['dashboard/services'] = [
     { id: 'web', name: 'Web portal', url: 'https://portal.example.test/', category: 'Kubernetes', description: 'Inferred endpoint', icon: 'cloud', favorite: false, pinned: false, hidden: false, order: 0, source: 'kubernetes', hostname: '', tags: [], health_target: 'portal' },
+  ]
+  fixtures['dashboard/services-internal'] = [
+    ...(fixtures['dashboard/services'] as unknown[]),
     { id: 'internal', name: 'Internal service', url: '', category: 'Kubernetes', description: 'Internal service', icon: 'cloud', favorite: false, pinned: false, hidden: false, order: 1, source: 'kubernetes', hostname: '', tags: [] },
   ]
   fixtures['dashboard/services/health'] = { portal: { available: true, checked_at: time } }
@@ -2223,7 +2230,10 @@ test('discovered cards preserve overrides, hide internal services and show monit
   await expect(portal.getByRole('link')).toHaveAttribute('href', 'https://portal.example.test/')
   await expect(portal.getByText(/Monitor available/)).toBeVisible()
   const internal = page.getByRole('article').filter({ hasText: 'Internal service' })
-  await expect(internal.getByRole('link')).toHaveCount(0)
+  await expect(internal).toHaveCount(0)
+  await page.getByLabel('Include internal services').check()
+  await expect(page.getByRole('article').filter({ hasText: 'Internal service' })).toBeVisible()
+  await page.getByLabel('Include internal services').uncheck()
   await portal.getByRole('button', { name: 'Actions for Web portal' }).click()
   await portal.getByRole('button', { name: 'Edit Web portal' }).click()
   await expect(page.getByLabel('Display name')).toBeFocused()
@@ -2246,6 +2256,12 @@ test('discovered cards preserve overrides, hide internal services and show monit
 test('dashboard action disclosure, custom icon and persistent summary', async ({ page }) => {
   await page.goto(base)
   await expect(page.getByRole('link', { name: 'Dashboard', exact: true })).toHaveAttribute('href', '/')
+  const healthHeading = page.getByRole('heading', { name: 'Infrastructure at a glance' })
+  const launchpadHeading = page.getByRole('heading', { name: 'Service launchpad' })
+  await expect(healthHeading).toBeVisible()
+  await expect(launchpadHeading).toBeVisible()
+  expect(await healthHeading.evaluate((element) => Boolean(element.compareDocumentPosition(document.querySelector('.launchpad h2')!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true)
+  await expect(page.getByLabel('Include internal services')).not.toBeChecked()
   const collapse = page.getByRole('button', { name: 'Collapse Infrastructure at a glance' })
   await collapse.click()
   await page.reload()

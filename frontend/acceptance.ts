@@ -591,7 +591,7 @@ asyncio.run(seed())
         page.getByRole('heading', { name: /Kubernetes health/ }),
       ).toBeVisible()
       await layout()
-      await expect(page.getByRole('link', { name: 'Open web-route in a new tab' })).toHaveAttribute('href', 'http://site.invalid/')
+      await expect(page.getByRole('link', { name: /Open Web Route in a new tab/i })).toHaveAttribute('href', 'http://site.invalid/')
       await expect(page.getByRole('article').filter({ hasText: 'web-service' }).getByRole('link')).toHaveCount(0)
       await shot('snapshots')
       await page.getByRole('link', { name: '11 degraded' }).click()
