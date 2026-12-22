@@ -99,10 +99,8 @@ def create_app(
         service = service_factory() if service_factory else configured_service(settings)
         application.state.discovery = service
         network_discovery = application.state.network_discovery = NetworkDiscovery(
-            settings.database_path.with_suffix(".network.json") if settings.database_path else None,
-            settings.demo_enabled,
+            service.store, settings.demo_enabled
         )
-        network_discovery.load()
         # The Assistant borrows these sources. It starts no pollers and
         # leaves database shutdown to the discovery service that owns it.
         application.state.provider_configuration = ProviderConfiguration(application.state)
@@ -114,10 +112,13 @@ def create_app(
         try:
             await application.state.provider_configuration.load()
             await actions.recover()
+            await network_discovery.load()
+            await network_discovery.start()
             await service.start(scheduled=settings.scheduling_enabled)
             yield
         finally:
             await actions.close()
+            await network_discovery.close()
             await service.close()
 
     application = FastAPI(

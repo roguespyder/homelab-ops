@@ -1,54 +1,68 @@
 # Phase 20: Network Discovery
 
-## Architecture and operation
+## Configuration and use
 
-Network Discovery is a separately authorized feature under the existing
-bearer-token protected `/api/v1/network-discovery` routes. Configuration,
-inventory, baseline markers and scan records are persisted in a sidecar JSON
-file next to the configured SQLite database. With in-memory database
-configuration, the sidecar is also in memory. Demo mode cannot invoke discovery
-and does not write or load deployment inventory.
+Open **Network Discovery**, add a friendly name and explicitly authorized
+private IPv4 CIDR, then enable it. CIDRs normalize to network boundaries;
+public, loopback, link-local, multicast and IPv6 targets are rejected. Each
+range is limited to 256 addresses and overlapping configurations are rejected.
+The default is no networks and no scheduled work. Manual **Scan now** requests
+are authenticated through the existing Operations bearer token.
 
-Add an explicitly authorized private IPv4 range in **Network Discovery**, then
-enable it and choose **Scan now**. CIDRs are normalized; ranges are limited to
-256 addresses and overlapping configuration is rejected. Automatic discovery
-is not started. A scan reads `/proc/net/arp`, bounded to 20 seconds, and may
-perform bounded reverse DNS lookup for missing hostnames. No packets are sent.
-Only neighbor-cache entries within the selected CIDR are recorded. The first
-scan is the reviewable baseline; later observations are marked as arrivals.
-MAC addresses are preferred for identity, while IP-only observations stay
-scoped to the configured network. Acknowledgment persists across later scans.
+Discovery probes each usable address with one TCP connection attempt to fixed
+port 443, at most 16 concurrently, with a 350 ms per-address timeout and a
+15-second whole-scan deadline. It does not enumerate ports, send ICMP, inspect
+credentials or use shell commands. A successful connection confirms
+reachability. Failed connection attempts are recorded as unreachable. A
+neighbor-cache MAC observation without a successful TCP connection is unknown,
+not confirmed reachable. A previously known device absent from a completed
+scan becomes unknown; absence from ARP alone does not make it unreachable.
+Observations older than two configured intervals (minimum one hour) are shown
+as stale. Device identity prefers MAC; IP-only identity remains scoped to its
+configured network. The first successful scan establishes the baseline; later
+arrivals are flagged until acknowledged.
 
-The mechanism sees only devices that generated kernel neighbor-cache evidence.
-It does not actively determine whether every configured address is reachable.
-Linux ARP cache access is IPv4-only and may be unavailable in restricted
-containers. Routed networks, Kubernetes overlays, CNI boundaries and remote
-subnets generally expose only local kernel neighbor state, not a complete
-inventory. No privileged container, host network, extra Linux capability or
-Kubernetes RBAC is needed. Failures are recorded without exposing raw system
-output.
+Enabled networks are scheduled after application startup at their configured
+interval (minimum five minutes, maximum seven days). Schedule changes take
+effect immediately. Shutdown cancels scheduler tasks and records cancelled
+manual scan outcomes. A process-local lock prevents overlapping scans.
 
-## Security boundaries
+## Discovery and deployment limits
 
-Only private IPv4 CIDRs of at most 256 addresses are accepted. Public,
-loopback, link-local and IPv6 ranges are rejected. Authentication uses the
-existing operations token. Demo mode is isolated. Discovery runs are
-serialized and bounded; scan frequency configuration has a five-minute
-minimum, although automatic scheduling is not yet wired. Configure only
-networks for which the operator has explicit authorization.
+TCP reachability is a deliberately narrow signal: devices that do not accept
+connections on port 443 can appear unreachable even when other services or
+ICMP are available. Firewalls and host policy can also reject or silently drop
+connections. ARP cache evidence supplements inventory but is not active
+reachability evidence.
 
-## Persistence and troubleshooting
+Container network namespaces usually expose only the container's routed view.
+Bridge, overlay, CNI, VLAN and remote routed networks may block or route probes
+without revealing link-layer identity. The feature does not request host
+networking, privileges, Linux capabilities or Kubernetes permissions. An
+operator must configure a range the deployment is authorized and technically
+able to reach; detected connectivity does not grant authorization.
 
-No SQLite schema migration is required: network state is stored in a separate
-sidecar. Protect its file and parent directory like the inventory database.
-Check backend access to `/proc/net/arp` when scans fail; an empty neighbor table
-is a valid successful scan with zero observations. Missing DNS names and MAC
-addresses remain unknown. Restart preserves network configuration, devices,
-scan history and acknowledgment state when a database path is configured.
+Demo mode rejects scans and does not schedule them. It does not run the active
+probe function.
+
+## Persistence, migration and troubleshooting
+
+Network configuration, scan records, baseline state, inventory, timestamps and
+acknowledgments are stored in the existing SQLite database through its
+serialized transaction worker. Startup creates the additive
+`network_discovery_state` table with `CREATE TABLE IF NOT EXISTS`; the existing
+schema version and application inventory/dashboard records are unchanged. The
+existing demo database marker keeps demo state isolated. SQLite transactions
+serialize state writes across requests.
+
+Check the scan result and sanitized error first. Timeouts may mean a large
+range or filtered connections. A zero-result scan can be a valid result. DNS
+names and MAC addresses remain unknown when no source provides them. No scan
+needs root or raw sockets.
 
 ## Release notes
 
-- Added authenticated network configuration, bounded neighbor-cache scans,
-  durable device inventory, baseline/new-device acknowledgment and an operator
-  interface.
+- Added bounded active TCP reachability, scheduled scans, SQLite-backed device
+  lifecycle and acknowledgment, dashboard counts, and mocked backend plus
+  Playwright test source.
 - No new dependencies.

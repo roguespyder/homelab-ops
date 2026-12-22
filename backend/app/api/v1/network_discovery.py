@@ -1,4 +1,5 @@
 import uuid
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict
@@ -26,7 +27,9 @@ async def networks(request: Request):
 @router.post("/network-discovery/networks", status_code=201)
 async def create_network(body: NetworkInput, request: Request):
     try:
-        return request.app.state.network_discovery.add(Network(**body.model_dump()))
+        result = await request.app.state.network_discovery.add(Network(**body.model_dump()))
+        await request.app.state.network_discovery.refresh_schedule()
+        return result
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from None
 
@@ -37,7 +40,9 @@ async def update_network(key: uuid.UUID, body: NetworkInput, request: Request):
     if key not in service.networks:
         raise HTTPException(404, "Network not found")
     try:
-        return service.add(Network(id=key, **body.model_dump()))
+        result = await service.add(Network(id=key, **body.model_dump()))
+        await service.refresh_schedule()
+        return result
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from None
 
@@ -47,9 +52,11 @@ async def delete_network(key: uuid.UUID, request: Request):
     service = request.app.state.network_discovery
     if key not in service.networks:
         raise HTTPException(404, "Network not found")
-    if any(d.network_id == key for d in service.devices.values()):
-        raise HTTPException(409, "Network has retained inventory")
-    del service.networks[key]; service._save()
+    try:
+        await service.delete(key)
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc)) from None
+    await service.refresh_schedule()
     return Response(status_code=204)
 
 
@@ -67,20 +74,28 @@ async def scan(key: uuid.UUID, request: Request):
 @router.get("/network-discovery/devices")
 async def devices(request: Request, new: bool = False, search: str = ""):
     values = list(request.app.state.network_discovery.devices.values())
-    return [d for d in values if (not new or (d.new and not d.acknowledged)) and
-            (not search or search.casefold() in " ".join(filter(None, [d.ip, d.mac, d.hostname])).casefold())]
+    return [
+        {**d.model_dump(mode="json"), "reachable": d.reachability == "reachable",
+         "stale": (datetime.now(UTC) - datetime.fromisoformat(d.last_seen)).total_seconds()
+         > max(3600, request.app.state.network_discovery.networks[d.network_id].interval_seconds * 2)}
+        for d in values
+        if (not new or (d.new and not d.acknowledged))
+        and (not search or search.casefold() in " ".join(filter(None, [d.ip, d.mac, d.hostname])).casefold())
+    ]
 
 
 @router.post("/network-discovery/devices/acknowledge-all", status_code=204)
 async def acknowledge_all(request: Request):
-    request.app.state.network_discovery.acknowledge_all()
+    await request.app.state.network_discovery.acknowledge()
     return Response(status_code=204)
 
 
 @router.post("/network-discovery/devices/acknowledge/{key}", status_code=204)
 async def acknowledge(key: str, request: Request):
-    try: request.app.state.network_discovery.acknowledge(key)
-    except KeyError: raise HTTPException(404, "Device not found") from None
+    service = request.app.state.network_discovery
+    if key not in service.devices:
+        raise HTTPException(404, "Device not found")
+    await service.acknowledge(key)
     return Response(status_code=204)
 
 

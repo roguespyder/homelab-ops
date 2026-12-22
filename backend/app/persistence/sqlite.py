@@ -88,6 +88,14 @@ class _Session:
     def delete_dashboard_service(self, key: str) -> None:
         self.db.execute("DELETE FROM dashboard_services WHERE id=?", (key,))
 
+    def network_discovery_state(self) -> str | None:
+        row = self.db.execute("SELECT data FROM network_discovery_state WHERE id=1").fetchone()
+        return row[0] if row else None
+
+    def save_network_discovery_state(self, data: str) -> None:
+        self.db.execute("INSERT INTO network_discovery_state VALUES(1,?) ON CONFLICT(id) "
+                        "DO UPDATE SET data=excluded.data", (data,))
+
     def inventory(self) -> Iterator[tuple[Asset, str | None]]:
         # One indexed history lookup per asset. Never expose arbitrary attributes.
         rows = self.db.execute("""SELECT a.id,a.data,
@@ -496,6 +504,8 @@ class SQLiteStore:
                 stamp TEXT NOT NULL, data TEXT NOT NULL)""")
             db.execute("""CREATE TABLE IF NOT EXISTS dashboard_services(
                 id TEXT PRIMARY KEY NOT NULL, data TEXT NOT NULL, updated_at TEXT NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS network_discovery_state(
+                id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL)""")
             db.execute("""CREATE INDEX IF NOT EXISTS conversation_action_history
                 ON conversation_actions(conversation,stamp DESC,id)""")
             db.execute("""CREATE INDEX IF NOT EXISTS conversation_action_state
