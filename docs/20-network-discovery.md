@@ -8,12 +8,20 @@ public, loopback, link-local, multicast and IPv6 targets are rejected. Each
 range is limited to 256 addresses and overlapping configurations are rejected.
 The default is no networks and no scheduled work. Manual **Scan now** requests
 are authenticated through the existing Operations bearer token.
+Deployment authorization is an additional gate: scans run only when an
+enabled registered provider has an effective active discovery scope, and the
+configured CIDR is contained by that scope's authorized networks. Existing
+scope exclusions block any overlapping target. With no enabled active provider
+or no authorized range, configuration remains reviewable but scans return a
+forbidden response. The current built-in active scope is supplied by the
+enabled neighbors provider and its `OPS_REVERSE_DNS_NETWORKS` configuration.
 
 Discovery probes each usable address with one TCP connection attempt to fixed
 port 443, at most 16 concurrently, with a 350 ms per-address timeout and a
 15-second whole-scan deadline. It does not enumerate ports, send ICMP, inspect
 credentials or use shell commands. A successful connection confirms
-reachability. Failed connection attempts are recorded as unreachable. A
+reachability. Explicit network failures are recorded as unreachable, while
+timeouts remain unknown. A
 neighbor-cache MAC observation without a successful TCP connection is unknown,
 not confirmed reachable. A previously known device absent from a completed
 scan becomes unknown; absence from ARP alone does not make it unreachable.

@@ -522,8 +522,11 @@ async def summary(request: Request, service: Service) -> Summary:
         network_devices=len(discovery.devices),
         network_reachable=sum(d.reachability == "reachable" for d in discovery.devices.values()),
         network_new=sum(d.new and not d.acknowledged for d in discovery.devices.values()),
-        network_last_scan=datetime.fromisoformat(scans[-1].completed_at)
-        if scans and scans[-1].completed_at else None,
+        network_last_scan=(
+            datetime.fromisoformat(scans[-1].completed_at)
+            if scans and scans[-1].completed_at
+            else None
+        ),
     )
 
 

@@ -93,8 +93,11 @@ class _Session:
         return row[0] if row else None
 
     def save_network_discovery_state(self, data: str) -> None:
-        self.db.execute("INSERT INTO network_discovery_state VALUES(1,?) ON CONFLICT(id) "
-                        "DO UPDATE SET data=excluded.data", (data,))
+        self.db.execute(
+            "INSERT INTO network_discovery_state VALUES(1,?) ON CONFLICT(id) "
+            "DO UPDATE SET data=excluded.data",
+            (data,),
+        )
 
     def inventory(self) -> Iterator[tuple[Asset, str | None]]:
         # One indexed history lookup per asset. Never expose arbitrary attributes.

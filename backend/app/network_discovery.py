@@ -40,14 +40,20 @@ class Network(BaseModel):
             network = ipaddress.ip_network(value, strict=False)
         except ValueError as exc:
             raise ValueError("Invalid IPv4 CIDR") from exc
-        private_ranges = (ipaddress.ip_network("10.0.0.0/8"),
-                          ipaddress.ip_network("172.16.0.0/12"),
-                          ipaddress.ip_network("192.168.0.0/16"))
-        if (not isinstance(network, ipaddress.IPv4Network)
-                or not any(network.subnet_of(allowed) for allowed in private_ranges)
-                or network.network_address.is_loopback or network.network_address.is_link_local
-                or network.network_address.is_multicast or network.network_address.is_unspecified
-                or network.num_addresses > MAX_ADDRESSES):
+        private_ranges = (
+            ipaddress.ip_network("10.0.0.0/8"),
+            ipaddress.ip_network("172.16.0.0/12"),
+            ipaddress.ip_network("192.168.0.0/16"),
+        )
+        if (
+            not isinstance(network, ipaddress.IPv4Network)
+            or not any(network.subnet_of(allowed) for allowed in private_ranges)
+            or network.network_address.is_loopback
+            or network.network_address.is_link_local
+            or network.network_address.is_multicast
+            or network.network_address.is_unspecified
+            or network.num_addresses > MAX_ADDRESSES
+        ):
             raise ValueError("CIDR must be an eligible private IPv4 range of at most 256 addresses")
         return str(network)
 
@@ -108,9 +114,11 @@ def arp_evidence() -> dict[str, str]:
                 address = str(ipaddress.IPv4Address(fields[0]))
             except ipaddress.AddressValueError:
                 continue
-            if (fields[3] != "00:00:00:00:00:00"
-                    and len(fields[3]) == 17
-                    and all(c in "0123456789abcdefABCDEF:" for c in fields[3])):
+            if (
+                fields[3] != "00:00:00:00:00:00"
+                and len(fields[3]) == 17
+                and all(c in "0123456789abcdefABCDEF:" for c in fields[3])
+            ):
                 evidence[address] = fields[3].lower()
     return evidence
 
@@ -135,9 +143,11 @@ async def discover(network: Network) -> tuple[set[str], dict[str, str], set[str]
 
 
 class NetworkDiscovery:
-    def __init__(self, store, demo: bool):
+    def __init__(self, store, demo: bool, authorized_networks=(), excluded_networks=()):
         self.store = store
         self.demo = demo
+        self.authorized_networks = tuple(ipaddress.ip_network(n) for n in authorized_networks)
+        self.excluded_networks = tuple(ipaddress.ip_network(n) for n in excluded_networks)
         self.lock = asyncio.Lock()
         self.state_lock = asyncio.Lock()
         self.networks: dict[uuid.UUID, Network] = {}
@@ -148,10 +158,14 @@ class NetworkDiscovery:
         self.stopping = False
 
     def _data(self) -> str:
-        return json.dumps({"networks": [x.model_dump(mode="json") for x in self.networks.values()],
-                           "devices": [x.model_dump(mode="json") for x in self.devices.values()],
-                           "scans": [x.model_dump(mode="json") for x in self.scans[-100:]],
-                           "baselined": [str(x) for x in self.baselined]})
+        return json.dumps(
+            {
+                "networks": [x.model_dump(mode="json") for x in self.networks.values()],
+                "devices": [x.model_dump(mode="json") for x in self.devices.values()],
+                "scans": [x.model_dump(mode="json") for x in self.scans[-100:]],
+                "baselined": [str(x) for x in self.baselined],
+            }
+        )
 
     async def persist(self) -> None:
         if not self.demo:
@@ -164,7 +178,9 @@ class NetworkDiscovery:
         data = await self.store.transact(lambda repo: repo.network_discovery_state())
         if data:
             value = json.loads(data)
-            self.networks = {x.id: x for x in map(Network.model_validate, value.get("networks", []))}
+            self.networks = {
+                x.id: x for x in map(Network.model_validate, value.get("networks", []))
+            }
             self.devices = {x.id: x for x in map(Device.model_validate, value.get("devices", []))}
             self.scans = list(map(Scan.model_validate, value.get("scans", [])))
             self.baselined = {uuid.UUID(x) for x in value.get("baselined", [])}
@@ -172,7 +188,9 @@ class NetworkDiscovery:
     async def add(self, network: Network) -> Network:
         async with self.state_lock:
             for existing in self.networks.values():
-                if existing.id != network.id and ipaddress.ip_network(existing.cidr).overlaps(ipaddress.ip_network(network.cidr)):
+                if existing.id != network.id and ipaddress.ip_network(existing.cidr).overlaps(
+                    ipaddress.ip_network(network.cidr)
+                ):
                     raise ValueError("Overlapping networks are not permitted")
             self.networks[network.id] = network
             await self.persist()
@@ -193,9 +211,17 @@ class NetworkDiscovery:
         network = self.networks.get(key)
         if not network or not network.enabled:
             raise PermissionError("Network is not enabled")
+        target = ipaddress.ip_network(network.cidr)
+        if (
+            not any(target.subnet_of(allowed) for allowed in self.authorized_networks)
+            or any(target.overlaps(excluded) for excluded in self.excluded_networks)
+        ):
+            raise PermissionError("Network is outside deployment discovery authorization")
         async with self.lock:
             start = datetime.now(UTC)
-            run = Scan(id=uuid.uuid4(), network_id=key, status="running", started_at=start.isoformat())
+            run = Scan(
+                id=uuid.uuid4(), network_id=key, status="running", started_at=start.isoformat()
+            )
             self.scans.append(run)
             await self.persist()
             try:
@@ -212,7 +238,18 @@ class NetworkDiscovery:
                     identity = f"mac:{key}:{mac}" if mac else f"ip:{key}:{ip}"
                     prior = self.devices.get(identity)
                     if not prior:
-                        prior = next((d for d in self.devices.values() if d.network_id == key and d.ip == ip and not d.mac), None) if mac else None
+                        prior = (
+                            next(
+                                (
+                                    d
+                                    for d in self.devices.values()
+                                    if d.network_id == key and d.ip == ip and not d.mac
+                                ),
+                                None,
+                            )
+                            if mac
+                            else None
+                        )
                         if prior:
                             self.devices.pop(prior.id, None)
                             identity = f"mac:{key}:{mac}"
@@ -225,16 +262,25 @@ class NetworkDiscovery:
                             prior.reachability = "reachable"
                             prior.last_successful = stamp
                     else:
-                        self.devices[identity] = Device(id=identity, ip=ip, mac=mac, network_id=key,
-                            first_seen=stamp, last_seen=stamp,
+                        self.devices[identity] = Device(
+                            id=identity,
+                            ip=ip,
+                            mac=mac,
+                            network_id=key,
+                            first_seen=stamp,
+                            last_seen=stamp,
                             last_successful=stamp if ip in reachable else None,
-                            reachability="reachable" if ip in reachable else "unknown", new=not baseline)
+                            reachability="reachable" if ip in reachable else "unknown",
+                            new=not baseline,
+                        )
                 for device in self.devices.values():
                     if device.network_id == key:
                         if device.ip in attempted:
                             device.reachability = (
-                                "reachable" if device.ip in reachable
-                                else "unknown" if device.ip in arp or device.ip in unknown
+                                "reachable"
+                                if device.ip in reachable
+                                else "unknown"
+                                if device.ip in arp or device.ip in unknown
                                 else "unreachable"
                             )
                         elif device.ip not in observed:
@@ -250,9 +296,11 @@ class NetworkDiscovery:
                 await self.persist()
                 raise
             except TimeoutError:
-                run.status = "failed"; run.error = "Discovery timed out"
+                run.status = "failed"
+                run.error = "Discovery timed out"
             except Exception:
-                run.status = "failed"; run.error = "Discovery failed"
+                run.status = "failed"
+                run.error = "Discovery failed"
             run.completed_at = now()
             run.duration_seconds = (datetime.now(UTC) - start).total_seconds()
             await self.persist()
@@ -272,7 +320,9 @@ class NetworkDiscovery:
         self.stopping = False
         for network in self.networks.values():
             if network.enabled:
-                self.tasks.append(asyncio.create_task(self._periodic(network.id, network.interval_seconds)))
+                self.tasks.append(
+                    asyncio.create_task(self._periodic(network.id, network.interval_seconds))
+                )
 
     async def refresh_schedule(self) -> None:
         if self.demo:
@@ -289,7 +339,7 @@ class NetworkDiscovery:
             await asyncio.sleep(interval)
             try:
                 await self.scan(key)
-            except (PermissionError, RuntimeError):
+            except PermissionError, RuntimeError:
                 continue
 
     async def close(self) -> None:

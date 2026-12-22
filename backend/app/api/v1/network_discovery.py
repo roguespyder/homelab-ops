@@ -75,12 +75,22 @@ async def scan(key: uuid.UUID, request: Request):
 async def devices(request: Request, new: bool = False, search: str = ""):
     values = list(request.app.state.network_discovery.devices.values())
     return [
-        {**d.model_dump(mode="json"), "reachable": d.reachability == "reachable",
-         "stale": (datetime.now(UTC) - datetime.fromisoformat(d.last_seen)).total_seconds()
-         > max(3600, request.app.state.network_discovery.networks[d.network_id].interval_seconds * 2)}
+        {
+            **d.model_dump(mode="json"),
+            "reachable": d.reachability == "reachable",
+            "stale": (datetime.now(UTC) - datetime.fromisoformat(d.last_seen)).total_seconds()
+            > max(
+                3600,
+                request.app.state.network_discovery.networks[d.network_id].interval_seconds * 2,
+            ),
+        }
         for d in values
         if (not new or (d.new and not d.acknowledged))
-        and (not search or search.casefold() in " ".join(filter(None, [d.ip, d.mac, d.hostname])).casefold())
+        and (
+            not search
+            or search.casefold()
+            in " ".join(filter(None, [d.ip, d.mac, d.hostname])).casefold()
+        )
     ]
 
 
