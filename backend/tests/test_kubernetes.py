@@ -847,9 +847,11 @@ def test_dashboard_discovery_reconciliation(tmp_path, monkeypatch):
     with TestClient(create_app(settings), headers=headers) as client:
         assert discover(client)["status"] == "success"
         rows = {row["name"]: row for row in client.get(route).json()}
-        assert rows["internal"]["url"] == ""
-        assert rows["portal"]["url"] == "https://portal.example.test/"
-        override = {**rows["portal"], "name": "My portal", "hidden": True}
+        assert "internal" not in rows
+        internal_rows = client.get(route + "?include_internal=true").json()
+        assert any(row["name"] == "Internal" and row["url"] == "" for row in internal_rows)
+        assert rows["Portal"]["url"] == "https://portal.example.test/"
+        override = {**rows["Portal"], "name": "My portal", "hidden": True}
         assert client.put(route, json=override).status_code == 200
         assert discover(client)["status"] == "success"
         assert override in client.get(route).json()
@@ -862,5 +864,88 @@ def test_dashboard_discovery_reconciliation(tmp_path, monkeypatch):
         ingress["spec"]["tls"] = [dict(hosts=["portal.example.test"])]
         assert discover(client)["status"] == "success"
         assert explicit in client.get(route).json()
+
+
+def test_dashboard_deduplicates_transport_routes_but_keeps_shared_ingress_apps(
+    tmp_path, monkeypatch
+):
+    settings, data = fixture(tmp_path, monkeypatch)
+    balancer = {"loadBalancer": {"ingress": [{"ip": "192.0.2.10"}]}}
+    add(
+        data,
+        "Service",
+        "traefik-http",
+        spec=dict(type="LoadBalancer", ports=[dict(port=80)]),
+        status=balancer,
+    )
+    add(
+        data,
+        "Service",
+        "traefik-https",
+        spec=dict(type="LoadBalancer", ports=[dict(port=443)]),
+        status=balancer,
+    )
+    for name, host in (("grafana", "grafana.example.test"), ("rancher", "rancher.example.test")):
+        route_spec = dict(
+            tls=[dict(hosts=[host])],
+            rules=[
+                dict(
+                    host=host,
+                    http=dict(
+                        paths=[
+                            dict(
+                                path="/",
+                                pathType="Prefix",
+                                backend=dict(service=dict(name=name, port=dict(number=80))),
+                            )
+                        ]
+                    ),
+                )
+            ],
+        )
+        add(data, "Ingress", name, spec=route_spec, status=balancer)
+    route = "/api/v1/dashboard/services"
     with TestClient(create_app(settings), headers=headers) as client:
-        assert explicit in client.get(route).json()
+        assert discover(client)["status"] == "success"
+        rows = client.get(route).json()
+        names = [row["name"] for row in rows]
+        assert names.count("Traefik") == 1
+        assert {row["name"] for row in rows} >= {"Grafana", "Rancher"}
+        assert {row["url"] for row in rows if row["name"] in {"Grafana", "Rancher"}} == {
+            "https://grafana.example.test/",
+            "https://rancher.example.test/",
+        }
+        assert not any(row["url"] == "http://192.0.2.10" for row in rows)
+
+
+def test_dashboard_includes_external_ip_web_endpoint(tmp_path, monkeypatch):
+    settings, data = fixture(tmp_path, monkeypatch)
+    add(
+        data,
+        "Service",
+        "external-app",
+        spec=dict(
+            type="ClusterIP",
+            externalIPs=["192.0.2.20"],
+            ports=[dict(name="http-web", port=8080)],
+        ),
+    )
+    route = "/api/v1/dashboard/services"
+    with TestClient(create_app(settings), headers=headers) as client:
+        assert discover(client)["status"] == "success"
+        assert any(row["url"] == "http://192.0.2.20:8080" for row in client.get(route).json())
+
+
+def test_dashboard_preserves_manual_service_when_internal_filter_changes(tmp_path, monkeypatch):
+    settings, data = fixture(tmp_path, monkeypatch)
+    add(data, "Service", "only-internal", spec=dict(clusterIP="192.0.2.30", ports=[dict(port=80)]))
+    route = "/api/v1/dashboard/services"
+    with TestClient(create_app(settings), headers=headers) as client:
+        assert discover(client)["status"] == "success"
+        manual = dict(id="bookmark", name="Manual Portal", url="https://manual.example.test/")
+        assert client.put(route, json=manual).status_code == 200
+        assert any(row["id"] == "bookmark" for row in client.get(route).json())
+        assert any(
+            row["id"] == "bookmark" for row in client.get(route + "?include_internal=true").json()
+        )
+        assert not client.get(route).json()[0].get("hidden", False)

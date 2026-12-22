@@ -87,18 +87,27 @@ bookmarks through the authenticated same-origin dashboard service API. SQLite
 stores manual entries and overrides independently of inventory observations.
 Browser-local bookmarks from the earlier dashboard can be imported explicitly.
 
-Discovery cards project the latest Kubernetes snapshots. Ingress hosts and
-paths, HTTP/HTTPS LoadBalancer ports and NodePort addresses are inferred browser
-endpoints. ClusterIP and services without usable browser endpoints remain
-non-clickable. The discovery provider does not currently collect Gateway API
-resources. Card changes never write to Kubernetes. Optional monitor aliases
+Discovery cards project the latest Kubernetes snapshots. The default launchpad
+omits services without browser endpoints; **Include internal services** loads
+them as non-clickable cards without saving exclusions or changing inventory.
+Ingress hosts and paths, external addresses, HTTP/HTTPS LoadBalancer ports and
+NodePort addresses are inferred browser endpoints. Same-application transport
+variants collapse to one preferred HTTPS/Ingress card; distinct Ingress host
+routes stay separate even when they share a proxy address. ClusterIP alone is
+not a browser endpoint. The discovery provider does not currently collect
+Gateway API resources. Card changes never write to Kubernetes. Optional monitor aliases
 display timestamps and existing health samples from explicitly configured
 endpoints. Dashboard input cannot configure new backend probes.
 
 ### Service card presentation
 
-The launchpad comes first on the Dashboard route. Infrastructure summary
-collapse state continues to use the existing persistent panel preference.
+The infrastructure health summary appears above the launchpad on the Dashboard
+route. Its counts use the existing Kubernetes health assessment, based on the
+last stored cluster snapshot; no refresh is triggered by opening the page.
+Assessment becomes stale after 24 hours. A stale summary therefore indicates
+that no newer successful or partial collection was stored within that window,
+not that current infrastructure health was measured as bad.
+Infrastructure summary collapse state continues to use the existing persistent panel preference.
 Card actions use a native popover with keyboard focus and dismissal support.
 Pin and favorite controls remain visible.
 
