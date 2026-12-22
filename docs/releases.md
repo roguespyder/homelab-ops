@@ -118,11 +118,9 @@ Keep previous private digests and use [backup and rollback](containers.md).
 
 ### Vulnerability policy and issue #118
 
-The scanner blocks High and Critical findings whose fix state is `fixed`.
-The deployment preflight blocks every Critical finding regardless of fix state,
-and every High except `wont-fix` and `not-fixed`. Thus a successful release
-scan can still fail deployment, including for unfixed critical findings or
-highs with unknown fix state. Review exact-digest reports under #118 before
+The scanner and deployment preflight both block every Critical finding
+regardless of fix state, and every High except `wont-fix` and `not-fixed`.
+Review exact-digest reports under #118 before
 each release and by 2027-01-13. The existing deployment preflight requires
 #118 to remain open and blocks deployment after that date. Resolve findings
 through vendor fixes or a separately reviewed risk-policy decision, preserving

@@ -39,6 +39,15 @@ def spawn(monkeypatch, tmp_path):
     return mock
 
 
+def test_busybox_ip_is_unavailable(monkeypatch, tmp_path):
+    busybox = tmp_path / "busybox"
+    busybox.touch()
+    ip = tmp_path / "ip"
+    ip.symlink_to(busybox)
+    monkeypatch.setattr(linux.shutil, "which", lambda *a, **kw: str(ip))
+    assert linux.executable() is None
+
+
 def process(rows):
     child = Mock(returncode=0, wait=AsyncMock(return_value=0), communicate=AsyncMock())
     child.stdout.read = AsyncMock(

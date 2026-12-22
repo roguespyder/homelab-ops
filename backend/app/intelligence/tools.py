@@ -233,7 +233,7 @@ def discovery_targets(state, args: Discover, max_targets=MAX_PROVIDERS):
             policies[key] = service.policy(key)
             if any(safe_text(part, state) != part for part in key):
                 raise PermissionError
-        except (KeyError, PermissionError, ValueError):
+        except KeyError, PermissionError, ValueError:
             raise ActionError("Discovery provider unavailable or unauthorized", 403) from None
     return policies
 

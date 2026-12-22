@@ -3,16 +3,19 @@
 ## Supported development platform
 
 The automated host setup currently targets Ubuntu/Debian
-Linux environments with Python 3.12 available.
+Linux environments with Python 3.14 available.
 
-Ubuntu 24.04 LTS is the initial reference platform.
+Ubuntu 24.04 LTS is the initial reference platform. Install stable Python 3.14
+separately and make python3.14 available on PATH (or set OPS_PYTHON to
+its absolute path). Keep the system Python intact. Before upgrading an
+existing checkout, move its old backend/.venv aside and rerun bootstrap.
 
 ## Runtime requirements
 
 Offline Kubernetes tests also require OpenSSL and kubectl with Kustomize.
 They use synthetic inputs without a cluster.
 
-- Python 3.12
+- Python 3.14
 - Node.js version specified in `.nvmrc`
 - npm
 - Git
@@ -115,7 +118,7 @@ application suites. Use full mode separately to exercise real subprocesses.
 pull request targeting `main` and every push to `main`. Once the workflow is on
 `main`, use **Actions → Backend Validation → Run workflow** for a manual run.
 
-GitHub provides Ubuntu 24.04 and Python 3.12. Each job installs the locked
+GitHub provides Ubuntu 24.04 and Python 3.14. Each job installs the locked
 dependencies using pip, with downloads cached by lockfile. No homelab access,
 secrets, Kubernetes cluster, GPU or external database is needed.
 

@@ -405,7 +405,7 @@ async def submit_batch(service: Service, body: BatchRunRequest, request: Request
         runs = service.request_batch(policies)
     except Busy:
         raise HTTPException(409, "An eligible provider is busy") from None
-    except (KeyError, PermissionError):
+    except KeyError, PermissionError:
         raise HTTPException(403, "Provider policy changed") from None
     return {"runs": [State(discovery_run_id=run, status="requested") for run in runs]}
 
@@ -521,7 +521,7 @@ def named(service: DiscoveryService, view: RunView | ObservationView):
         view.provider_name = service.registry.get(
             view.provider_id, view.provider_instance_id
         ).metadata.name
-    except (KeyError, ValueError):
+    except KeyError, ValueError:
         pass
     return view
 
@@ -591,7 +591,7 @@ def describe(service: DiscoveryService, key: Key) -> ProviderView:
     try:
         instance = service.registry.get(*key)
         meta = instance.metadata
-    except (KeyError, ValueError):
+    except KeyError, ValueError:
         raise HTTPException(404, "Unknown provider") from None
     return ProviderView(
         provider_id=key[0],

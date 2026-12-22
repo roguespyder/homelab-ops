@@ -54,7 +54,7 @@ def load_names(settings: Settings) -> dict[str, list[Name]]:
                             records[str(ip)].append(
                                 Name(name, source, scope, stamp, 0.8 if scoped else 0.4, str(ip))
                             )
-        except (OSError, UnicodeError):
+        except OSError, UnicodeError:
             continue
     return dict(records)
 
@@ -67,7 +67,7 @@ def names(device: Device, records: dict[str, list[Name]]) -> list[Name]:
             try:
                 stamp = datetime.fromisoformat(hint["observed_at"])
                 value = hostname(hint["name"])
-            except (KeyError, ValueError, TypeError, AttributeError):
+            except KeyError, ValueError, TypeError, AttributeError:
                 continue
             if value and stamp.tzinfo:
                 ip = hint["address"]

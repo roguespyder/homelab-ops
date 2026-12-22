@@ -88,7 +88,7 @@ class Resolver:
                         name = hostname(raw) if raw else None
                         if name and not name.split(".")[-1].isdigit():
                             hint = dict(address=key, name=name, observed_at=utc_now().isoformat())
-                    except (OSError, ValueError, RuntimeError):
+                    except OSError, ValueError, RuntimeError:
                         # Cache misses and timeouts too. Never persist diagnostics.
                         pass
                 self.cache[key] = (monotonic() + self.ttl, hint)

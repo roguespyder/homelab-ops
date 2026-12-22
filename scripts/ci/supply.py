@@ -106,14 +106,17 @@ def scan(folder, report):
         print(service, len(matches), "advisory matches", flush=True)
         for match in matches:
             v = match["vulnerability"]
-            if v["severity"] in ("Critical", "High") and v["fix"]["state"] == "fixed":
+            if v["severity"] == "Critical" or (
+                v["severity"] == "High"
+                and v.get("fix", {}).get("state") not in {"wont-fix", "not-fixed"}
+            ):
                 violations.add(
                     (service, match["artifact"]["name"], v["id"], v["severity"])
                 )
     if violations:
         for finding in sorted(violations):
             print(*finding)
-        raise SystemExit("Fixable high or critical vulnerabilities")
+        raise SystemExit("Critical or unresolved high vulnerabilities")
 
 
 if __name__ == "__main__":

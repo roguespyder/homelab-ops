@@ -85,6 +85,15 @@ docker compose --env-file /dev/null up -d --wait
 For permanent removal after verifying backups, run down with -v only
 for the intended evaluation project. Never prune shared Docker resources.
 
+## Runtime bases
+
+Both build and runtime stages use digest-pinned Alpine images. Runtime
+packages are upgraded from the matching Alpine release before copying the
+application. Python 3.14 and Node 24 retain the existing numeric users, health checks and SQLite
+volume. The backend lock installs binary wheels on both glibc and musl.
+Optional Linux snapshots require JSON-capable iproute2, which is absent
+from the minimal runtime. BusyBox ip is detected as unavailable.
+
 ## Disposable acceptance
 
 From the repository root run

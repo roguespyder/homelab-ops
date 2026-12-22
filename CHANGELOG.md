@@ -1,5 +1,11 @@
 # Changelog
 
+## Phase 19C.1 — Runtime modernization and security hardening
+
+- Upgrade to Python 3.14 and retain Node 24 LTS.
+- Use digest-pinned Alpine images with binary-only Python dependencies.
+- Advance chart to 0.1.0-alpha.6 and candidate app version to v0.1.0-alpha.5.
+
 ## Phase 19A — Private distribution compatibility
 
 - Permit canonical public-source manual releases with exact-SHA validation.

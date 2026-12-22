@@ -38,11 +38,11 @@ sudo apt-get install -y \
 
 echo "===== VERIFY PYTHON ====="
 
-/usr/bin/python3 - <<'PY'
+"${OPS_PYTHON:-python3.14}" - <<'PY'
 import sys
 
-if sys.version_info[:2] != (3, 12):
-    raise SystemExit("Python 3.12 is required.")
+if sys.version_info[:2] != (3, 14):
+    raise SystemExit("Python 3.14 is required.")
 
 print(sys.version)
 PY
@@ -81,7 +81,7 @@ nvm use
 
 echo "===== VERIFY DEVELOPMENT RUNTIMES ====="
 
-/usr/bin/python3 --version
+"${OPS_PYTHON:-python3.14}" --version
 node --version
 npm --version
 git --version

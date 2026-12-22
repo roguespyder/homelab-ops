@@ -109,7 +109,7 @@ class DiscoveryResult(DomainModel):
         return (self.completed_at - self.started_at).total_seconds()
 
     @model_validator(mode="after")
-    def validate_result(self) -> "DiscoveryResult":
+    def validate_result(self) -> DiscoveryResult:
         if self.completed_at < self.started_at:
             raise ValueError("completed_at cannot precede started_at")
 

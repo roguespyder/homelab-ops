@@ -116,7 +116,7 @@ async def telemetry(
                 if metric == "workloads":
                     items.extend(list(summaries(items)))
             return dict(**base, items=items, state="partial" if partial else "available")
-        except (Unavailable, ValueError, OverflowError, RecursionError):
+        except Unavailable, ValueError, OverflowError, RecursionError:
             return dict(**base, items=[], state="unavailable")
 
     async def load():
