@@ -39,7 +39,13 @@ FRONTEND = [
 ]
 HELM = ["checkout python scripts/ci/chart.py"]
 APP = BACKEND + FRONTEND + ["frontend npm run acceptance"]
-FULL = ["checkout python -"] + APP + HELM
+FULL_REGRESSIONS = [
+    "checkout python -m unittest -v scripts.validation.test_validator",
+    "checkout python -m unittest -v scripts.ci.test_release scripts.ci.test_ops_automation",
+]
+
+
+FULL = FULL_REGRESSIONS + ["checkout python -"] + APP + HELM
 
 
 class Validator(unittest.TestCase):
@@ -63,12 +69,14 @@ class Validator(unittest.TestCase):
         for tool in [
             "bash",
             "cat",
+            "chmod",
             "date",
             "dirname",
             "find",
             "git",
             "mkdir",
             "mktemp",
+            "mv",
             "realpath",
             "sed",
             "sleep",
@@ -82,6 +90,11 @@ class Validator(unittest.TestCase):
             stub.chmod(0o700)
         self.env = {"HOME": str(self.home), "PATH": str(tools)}
         subprocess.run(["git", "init", "-q"], cwd=self.repo, env=self.env, check=True)
+        subprocess.run(
+            ["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+             "commit", "--allow-empty", "-qm", "Initial fixture"],
+            cwd=self.repo, env=self.env, check=True,
+        )
 
     def invoke(self, *args, code=0, **env):
         result = subprocess.run(
@@ -134,6 +147,19 @@ class Validator(unittest.TestCase):
                 if expected in (FULL, quick):
                     self.assertIn("SKIP | ShellCheck", output)
         self.assertEqual(len(list(self.logs.glob("*.log"))), 6)
+
+    def test_full_regression_stages_use_repository_root_and_keep_failures(self):
+        output = self.invoke(
+            "--full",
+            FAIL="-m unittest -v scripts.ci.test_release scripts.ci.test_ops_automation",
+            code=42,
+        )
+        calls = self.calls.read_text().splitlines()
+        for expected in FULL_REGRESSIONS:
+            self.assertEqual(calls.count(expected), 1)
+        self.assertEqual(calls[:2], FULL_REGRESSIONS)
+        self.assertIn("FAIL | Release security regressions", output)
+        self.assertIn("PASS | Repository validation regressions", output)
 
     def test_log_and_failure(self):
         output = self.invoke(

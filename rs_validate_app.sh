@@ -68,10 +68,13 @@ export PYTHONUNBUFFERED=1 CI=true
 
 # Give the pipeline its own process group so Ctrl+C also stops npm's children.
 # Leave tee running until the last line of the summary has reached disk.
+validated_sha=$(git rev-parse HEAD)
+receipt="$log_dir/validation-${validated_sha}-$(date -u +%Y%m%dT%H%M%SZ).json"
 exec 3>&1 4>&2
 exec > >(trap '' INT TERM HUP; exec tee -- "$log") 2>&1
 logger_pid=$!
 printf 'Validation log: %s\n' "$log"
+printf 'Validated commit: %s\n' "$validated_sha"
 interrupted=0
 # shellcheck disable=SC2317 # Called by the signal traps.
 stop_pipeline() {
@@ -99,5 +102,13 @@ exec 1>&3 2>&4 3>&- 4>&-
 if ! wait "$logger_pid"; then
     echo "Could not write the complete validation log." >&2
     if (( status == 0 )); then status=1; fi
+fi
+if (( status == 0 && interrupted == 0 )); then
+    tmp_receipt=$(mktemp -- "$log_dir/.receipt-XXXXXX")
+    printf '{"schema":1,"status":"passed","commit":"%s","mode":"%s","finished_utc":"%s","log":"%s"}\n' \
+        "$validated_sha" "$mode" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(basename -- "$log")" >"$tmp_receipt"
+    chmod 600 "$tmp_receipt"
+    mv -- "$tmp_receipt" "$receipt"
+    printf 'Validation receipt: %s\n' "$receipt"
 fi
 exit "$status"

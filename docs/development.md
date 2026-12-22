@@ -501,3 +501,11 @@ For [optional Kubernetes configuration](kubernetes.md), use synthetic fixtures
 and replace the transport in tests. Never run validation against a cluster.
 Chromium acceptance also runs a separate synthetic Kubernetes backend with
 the HTTP transport replaced, using the same loopback proxy and API.
+
+## Phase 21 release operations
+
+Phase 21 policy and operator procedures are in
+[deterministic operations](phase-21-release-automation.md). Codex source work
+must stop after its authorized feature-branch commit. Validation, merge,
+publication and deployment are separate operator actions with SHA-bound
+receipts and state.
