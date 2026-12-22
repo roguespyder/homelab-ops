@@ -102,6 +102,10 @@ export const Summary = z.object({
   by_type: z.partialRecord(AssetType, count),
   registered: count,
   enabled: count,
+  network_devices: count.default(0),
+  network_reachable: count.default(0),
+  network_new: count.default(0),
+  network_last_scan: time.nullable().default(null),
 })
 export const NameUpdate = z.strictObject({
   alias: text.max(80).nullable(),

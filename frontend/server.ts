@@ -40,7 +40,7 @@ const dashboardService = z.strictObject({
   source: z.enum(["manual", "kubernetes"]), hostname: z.string().max(253), tags: z.array(z.string().max(64)).max(20), health_target: z.string().max(128).optional(), endpoint_type: z.enum(["browser", "api", "internal"]).optional(),
 })
 const reads =
-  /^(health|integrations|intelligence\/(status|health|configuration|conversations(\/[\da-f-]{36}(\/actions)?)?)|telemetry\/(status|targets|measurements|alerts)|network\/(management|topology|devices(\/[a-f0-9]{64}(\/(observations|names|addresses))?)?)|inventory\/(summary|clusters|nodes|applications|resources|assets(\/[\da-f-]{36}(\/(identifiers|observations))?)?)|discovery\/(providers(\/[\w.%-]+\/[\w.%-]+(\/health)?)?|runs(\/[\da-f-]{36}(\/status)?)?))$/
+  /^(health|integrations|intelligence\/(status|health|configuration|conversations(\/[\da-f-]{36}(\/actions)?)?)|telemetry\/(status|targets|measurements|alerts)|network-discovery\/(networks|devices|scans)|network\/(management|topology|devices(\/[a-f0-9]{64}(\/(observations|names|addresses))?)?)|inventory\/(summary|clusters|nodes|applications|resources|assets(\/[\da-f-]{36}(\/(identifiers|observations))?)?)|discovery\/(providers(\/[\w.%-]+\/[\w.%-]+(\/health)?)?|runs(\/[\da-f-]{36}(\/status)?)?))$/
 const displayName = z.strictObject({
   alias: z.string().max(80).nullable(),
   revision: z.int().nonnegative(),

@@ -81,6 +81,9 @@ def test_durable_flow(tmp_path):
             "by_type": {"unknown": 1},
             "registered": 0,
             "enabled": 0,
+            "network_devices": 0,
+            "network_new": 0,
+            "network_reachable": 0,
         }
         url = ASSETS + "/" + asset["id"]
         assert c.get(url).json()["id"] == asset["id"]
@@ -293,6 +296,9 @@ def test_paged_inventory(client):
         by_status={"unknown": 4},
         registered=1,
         enabled=1,
+        network_devices=0,
+        network_new=0,
+        network_reachable=0,
     )
     url = ASSETS + "?paged=true&sort=name"
     data = client.get(url + "&limit=100&search=a").json()

@@ -52,6 +52,7 @@ const navigation = [
       { label: 'Discovery', path: '/discovery', icon: Radar },
       { label: 'Run history', path: '/history', icon: List },
       { label: 'Network', path: '/network', icon: Network },
+      { label: 'Network Discovery', path: '/network-discovery', icon: Radar },
       { label: 'Compute', path: '/compute', icon: Server },
       { label: 'Workloads', path: '/workloads', icon: Container },
       { label: 'Applications', path: '/applications', icon: Globe },

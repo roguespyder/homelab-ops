@@ -85,6 +85,12 @@ export async function apiRequest<T>(
       response.status !==
         (asking || conversationTurn || providerSettings || normalizedPath.endsWith('/display-name') || normalizedPath === '/integrations/check'
           ? 200
+          : normalizedPath === '/network-discovery/networks'
+            ? 201
+            : normalizedPath.includes('/network-discovery/') && normalizedPath.endsWith('/scan')
+              ? 200
+              : normalizedPath.includes('/network-discovery/devices/')
+                ? 204
           : conversationCreate
             ? 201
             : 202)

@@ -50,6 +50,12 @@ export const router = createBrowserRouter([
         }),
       },
       {
+        path: 'network-discovery',
+        lazy: async () => ({
+          Component: (await import('../features/operations/NetworkDiscovery')).NetworkDiscovery,
+        }),
+      },
+      {
         path: 'topology',
         lazy: async () => ({
           Component: (await import('../features/operations/TopologyPage'))
