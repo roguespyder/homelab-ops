@@ -294,6 +294,31 @@ if [[ "${RS_ALLOW_UNENCRYPTED_SECRETS_EVAL:-}" == "ISSUE-126" ]]; then
     printf 'Proceeding under approved private-evaluation exception #126.\n'
     printf 'This deployment is not certified production-ready.\n'
 else
+# Cache only successful verification, bound to cluster and control-plane identities.
+baseline_dir="${RS_STATE_ROOT:-$HOME/.local/state/roguespyder}/security"
+mkdir -p -m 700 "$baseline_dir"
+chmod 700 "$baseline_dir"
+baseline="$baseline_dir/k3s-encryption.json"
+cluster_identity=$("${K[@]}" get namespace kube-system -o jsonpath='{.metadata.uid}')
+plane_identity=$("${K[@]}" get nodes -l node-role.kubernetes.io/control-plane -o json | python3 -c 'import json,sys; print(json.dumps(sorted((n["metadata"]["name"],n["metadata"]["uid"],n["status"]["nodeInfo"]["kubeletVersion"]) for n in json.load(sys.stdin)["items"])))')
+if [[ "${RS_REFRESH_ENCRYPTION_BASELINE:-0}" != 1 ]] && python3 - "$baseline" "$cluster_identity" "$plane_identity" <<'PYBASELINE'
+import json, os, stat, sys, time
+from pathlib import Path
+p = Path(sys.argv[1])
+try:
+    st = p.lstat()
+    if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or stat.S_IMODE(st.st_mode) != 0o600:
+        raise ValueError("unsafe receipt")
+    r = json.loads(p.read_text())
+    assert r["cluster"] == sys.argv[2] and r["planes"] == json.loads(sys.argv[3])
+    assert r["verified"] is True and 0 <= time.time() - r["timestamp"] <= 30 * 86400
+except (OSError, ValueError, KeyError, TypeError, AssertionError):
+    sys.exit(1)
+PYBASELINE
+then
+    printf 'Using verified K3s encryption baseline (maximum age 30 days).\n'
+else
+rm -f -- "$baseline"
 for node in "${control_planes[@]}"; do
     printf 'Checking K3s Secret encryption on %s (SSH/sudo may prompt; key details are filtered).\n' "$node"
     ssh -tt "$node" 'sudo k3s secrets-encrypt status' | tr -d '\r' | awk '
@@ -305,7 +330,16 @@ for node in "${control_planes[@]}"; do
     ' || die "K3s Secret encryption is disabled, inconsistent, or incomplete on $node"
     printf 'K3s Secret encryption verified on %s\n' "$node"
 done
-
+python3 - "$baseline" "$cluster_identity" "$plane_identity" <<'PYBASELINE'
+import json, os, sys, tempfile, time
+from pathlib import Path
+p = Path(sys.argv[1])
+with tempfile.NamedTemporaryFile(mode="w", dir=p.parent, delete=False) as f:
+    json.dump({"cluster": sys.argv[2], "planes": json.loads(sys.argv[3]), "verified": True, "timestamp": time.time()}, f)
+    os.fchmod(f.fileno(), 0o600)
+os.replace(f.name, p)
+PYBASELINE
+fi
 fi
 
 [[ -f "$OVERLAY" ]] || die "homelab overlay is missing"
