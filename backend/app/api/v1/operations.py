@@ -163,6 +163,10 @@ class Summary(BaseModel):
     registered: int
     enabled: int
     by_status: dict[AssetStatus, int]
+    network_devices: int = 0
+    network_reachable: int = 0
+    network_new: int = 0
+    network_last_scan: datetime | None = None
 
 
 class ProviderView(BaseModel):
@@ -498,11 +502,13 @@ async def assets(
 
 
 @router.get("/inventory/summary", response_model_exclude_none=True)
-async def summary(service: Service) -> Summary:
+async def summary(request: Request, service: Service) -> Summary:
     counts, types, discovered, kube = await read(
         service, lambda r: (r.summary(), r.type_counts(), len(project(r)), health_counts(r))
     )
     instances = service.registry.list_providers()
+    discovery = request.app.state.network_discovery
+    scans = [s for s in discovery.scans if s.status == "success"]
     return Summary(
         kubernetes=kube,
         discovered=discovered,
@@ -513,6 +519,11 @@ async def summary(service: Service) -> Summary:
         enabled=sum(
             service.enabled((p.metadata.provider_id, p.provider_instance_id)) for p in instances
         ),
+        network_devices=len(discovery.devices),
+        network_reachable=sum(d.reachable for d in discovery.devices.values()),
+        network_new=sum(d.new and not d.acknowledged for d in discovery.devices.values()),
+        network_last_scan=datetime.fromisoformat(scans[-1].completed_at)
+        if scans and scans[-1].completed_at else None,
     )
 
 

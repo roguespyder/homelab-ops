@@ -86,4 +86,7 @@ run creates a new run and new observations. Use
 Phase 06 added passive local interface, route and neighbor observations plus a
 network/topology projection. Those reads consume recorded local snapshots;
 they do not scan the connected network. Later optional providers use the same
-provider contracts and remain independently configured.
+provider contracts and remain independently configured. Phase 20 adds a
+separately authorized neighbor-cache capability; see
+[Network Discovery](../20-network-discovery.md) for its CIDR boundaries,
+sidecar persistence, baseline semantics and routing/container limitations.

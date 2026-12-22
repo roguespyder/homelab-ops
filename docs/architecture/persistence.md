@@ -87,3 +87,8 @@ repository revision. They preserve interface scope, source and timestamps.
 Rebuilding the cache is safe but may read all retained history. A cache result
 is not evidence of present reachability. See
 [discovery](discovery.md) and [Phase 06](../06-Passive-Network-Evidence.md).
+
+Phase 20 stores authorized network configuration, device inventory and scan
+records in a permission-restricted sidecar JSON file. It does not alter SQLite
+schema version or rewrite existing observations. See
+[Network Discovery](../20-network-discovery.md).

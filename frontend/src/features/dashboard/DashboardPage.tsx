@@ -568,6 +568,15 @@ export function DashboardPage() {
                 </span>
                 <strong>{s.discovered}</strong>
               </Link>
+              <Link to="/network-discovery">
+                <span><Wifi size={17} /> Network devices</span>
+                <strong>{s.network_devices}</strong>
+              </Link>
+              <Link to="/network-discovery?new=true">
+                <span><Activity size={17} /> Reachable · new</span>
+                <strong>{s.network_reachable} · {s.network_new}</strong>
+                <small>Last scan {s.network_last_scan ? new Date(s.network_last_scan).toLocaleString() : 'never'}</small>
+              </Link>
               <Link to="/discovery">
                 <span>
                   <Cloud size={17} />

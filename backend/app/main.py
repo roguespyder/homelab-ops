@@ -26,6 +26,7 @@ from app.inventory.catalog import Catalog
 from app.inventory.names import load_names
 from app.inventory.vendors import allocations
 from app.monitoring import Monitor
+from app.network_discovery import NetworkDiscovery
 from app.persistence.sqlite import SQLiteStore
 from app.telemetry.client import sources
 from app.telemetry.metrics import Cache
@@ -97,6 +98,11 @@ def create_app(
         application.state.telemetry_cache = Cache()
         service = service_factory() if service_factory else configured_service(settings)
         application.state.discovery = service
+        network_discovery = application.state.network_discovery = NetworkDiscovery(
+            settings.database_path.with_suffix(".network.json") if settings.database_path else None,
+            settings.demo_enabled,
+        )
+        network_discovery.load()
         # The Assistant borrows these sources. It starts no pollers and
         # leaves database shutdown to the discovery service that owns it.
         application.state.provider_configuration = ProviderConfiguration(application.state)
