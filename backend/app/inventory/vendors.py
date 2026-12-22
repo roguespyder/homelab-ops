@@ -30,7 +30,7 @@ def allocations(settings: Settings) -> dict[str, str | None]:
                     table[prefix] = None
                 elif table.setdefault(prefix, owner) != owner:
                     table[prefix] = None
-    except (OSError, UnicodeError, csv.Error):
+    except OSError, UnicodeError, csv.Error:
         return {}
     return table
 

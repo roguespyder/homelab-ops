@@ -8,6 +8,7 @@ import sys
 from abc import ABC, abstractmethod
 from enum import Enum
 from ipaddress import ip_address
+from pathlib import Path
 
 from app.discovery.execution import (
     DiscoveryContext,
@@ -43,7 +44,11 @@ class Snapshot(Enum):
 def executable() -> str | None:
     if sys.platform != "linux":
         return None
-    return shutil.which("ip", path="/usr/sbin:/usr/bin:/sbin:/bin")
+    path = shutil.which("ip", path="/usr/sbin:/usr/bin:/sbin:/bin")
+    # BusyBox ip lacks the JSON output required by the snapshot parser.
+    if path and Path(path).resolve().name != "busybox":
+        return path
+    return None
 
 
 async def collect(snapshot: Snapshot) -> list[dict]:
@@ -159,7 +164,7 @@ class LinuxProvider(ABC):
             code = DiscoveryErrorCode.AUTHORIZATION
         except OSError:
             code = DiscoveryErrorCode.UNAVAILABLE
-        except (ValueError, TypeError, KeyError, RecursionError):
+        except ValueError, TypeError, KeyError, RecursionError:
             code = DiscoveryErrorCode.INVALID_RESPONSE
         else:
             return DiscoveryResult(

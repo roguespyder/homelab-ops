@@ -344,7 +344,7 @@ class Conversations:
                 try:
                     save(repo, prepare(repo, state, key, tool_key, args))
                     pending += 1
-                except (ActionError, ValidationError):
+                except ActionError, ValidationError:
                     invalid = True
             if audit:
                 save(repo, audit)
@@ -444,7 +444,7 @@ class Conversations:
                             try:
                                 stage = "tool"
                                 rows, gaps = await read_tool(state, tool, args)
-                            except (ActionError, TimeoutError):
+                            except ActionError, TimeoutError:
                                 audit.state, audit.finished_at = "failed", utc_now()
                                 audit.summary = "Recorded evidence retrieval could not complete."
                                 rejected = True
@@ -471,7 +471,7 @@ class Conversations:
                                 inference_request_id.reset(correlation)
                             result, extra, invalid = parse_answer(refined, expanded)
                             rejected |= bool(extra or invalid)
-                        except (ActionError, ValidationError, TimeoutError):
+                        except ActionError, ValidationError, TimeoutError:
                             rejected = True
             intelligence.status.availability = "available"
             if rejected:

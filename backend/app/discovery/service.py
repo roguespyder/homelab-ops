@@ -231,7 +231,7 @@ class DiscoveryService:
             await self._sleep(interval)
             try:
                 run = self.request(key)
-            except (Busy, KeyError, PermissionError):
+            except Busy, KeyError, PermissionError:
                 continue
             await self.wait(run)
 

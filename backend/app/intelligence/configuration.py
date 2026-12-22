@@ -119,7 +119,7 @@ class ProviderConfiguration:
         if data is not None:
             try:
                 config = self.validate(Configuration.model_validate_json(data))
-            except (ValidationError, ValueError):
+            except ValidationError, ValueError:
                 self.install(None, blocked=True)
                 return
         self.install(config)

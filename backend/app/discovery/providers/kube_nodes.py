@@ -166,7 +166,7 @@ def inventory(get, root, provenance, errors):
                     nodes.append(obs)
                     if not obs.attributes["node_uid"]:
                         raise ValueError
-                except (ValueError, KeyError, TypeError, AttributeError):
+                except ValueError, KeyError, TypeError, AttributeError:
                     if not any(e.code == "invalid_response" for e in errors):
                         errors.append(
                             DiscoveryError(

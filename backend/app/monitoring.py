@@ -84,7 +84,7 @@ def connection(response, https):
                     )
             result.subject = common_name(cert.get("subject", ()))
             result.issuer = common_name(cert.get("issuer", ()))
-    except (AttributeError, TypeError, ValueError, IndexError, OSError, OverflowError, KeyError):
+    except AttributeError, TypeError, ValueError, IndexError, OSError, OverflowError, KeyError:
         pass
     return result
 
@@ -153,7 +153,7 @@ def endpoints(settings: Settings) -> dict[str, Endpoint]:
                     for v in targets.values()
                 ):
                     return targets
-    except (OSError, ValueError, httpx2.InvalidURL, RecursionError):
+    except OSError, ValueError, httpx2.InvalidURL, RecursionError:
         pass
     raise ValueError("Invalid monitoring configuration") from None
 
@@ -235,9 +235,9 @@ class Monitor:
                             error = "headers"
                     finally:
                         await response.aclose()
-        except (TimeoutError, httpx2.TimeoutException):
+        except TimeoutError, httpx2.TimeoutException:
             error = "timeout"
-        except (OSError, UnicodeError, httpx2.HTTPError):
+        except OSError, UnicodeError, httpx2.HTTPError:
             error = "unavailable"
         finally:
             self._running.remove(key)

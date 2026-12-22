@@ -71,7 +71,7 @@ class ProviderHealth(DomainModel):
     latency_ms: float | None = Field(default=None, ge=0)
 
     @model_validator(mode="after")
-    def validate_health_message(self) -> "ProviderHealth":
+    def validate_health_message(self) -> ProviderHealth:
         if (
             self.status
             in {

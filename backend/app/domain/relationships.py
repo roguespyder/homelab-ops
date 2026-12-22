@@ -35,7 +35,7 @@ class AssetRelationship(DomainModel):
     observed_at: AwareDatetime = Field(default_factory=utc_now)
 
     @model_validator(mode="after")
-    def validate_relationship(self) -> "AssetRelationship":
+    def validate_relationship(self) -> AssetRelationship:
         if self.source_asset_id == self.target_asset_id:
             raise ValueError("Asset relationships cannot reference themselves")
 

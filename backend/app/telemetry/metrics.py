@@ -64,7 +64,7 @@ def sample(pair, now):
         if now - stamp > 300:
             return Sample(timestamp=stamp, state="stale")
         return Sample(timestamp=stamp, value=value, state="fresh")
-    except (ValueError, TypeError, OverflowError):
+    except ValueError, TypeError, OverflowError:
         return Sample(state="invalid")
 
 

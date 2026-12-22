@@ -82,7 +82,7 @@ class Asset(DomainModel):
     last_seen: AwareDatetime = Field(default_factory=utc_now)
 
     @model_validator(mode="after")
-    def validate_observation_times(self) -> "Asset":
+    def validate_observation_times(self) -> Asset:
         if self.last_seen < self.first_seen:
             raise ValueError("last_seen cannot precede first_seen")
 

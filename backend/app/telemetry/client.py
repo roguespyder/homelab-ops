@@ -105,7 +105,7 @@ class Client:
                     and isinstance(payload.get("data"), dict)
                 ):
                     return payload
-        except (ValueError, RecursionError, httpx2.HTTPError, OSError, TimeoutError):
+        except ValueError, RecursionError, httpx2.HTTPError, OSError, TimeoutError:
             pass
         raise Unavailable
 
@@ -167,6 +167,6 @@ def sources(settings):
             if len(entries) <= 8 and len({s.id for s in entries}) == len(entries):
                 slots = asyncio.Semaphore(4)
                 return {s.id: Client(s, slots) for s in entries}
-    except (OSError, ValueError, httpx2.InvalidURL, RecursionError):
+    except OSError, ValueError, httpx2.InvalidURL, RecursionError:
         pass
     raise ValueError("Invalid telemetry configuration") from None

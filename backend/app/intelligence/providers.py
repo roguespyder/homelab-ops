@@ -42,7 +42,7 @@ def ollama_origin(value: str) -> str | None:
     try:
         if len(value) <= 512 and valid_url(value) and urlsplit(value).path in ("", "/"):
             return value.rstrip("/")
-    except (ValueError, httpx2.InvalidURL):
+    except ValueError, httpx2.InvalidURL:
         pass
     return None
 
@@ -273,7 +273,7 @@ class HTTPProvider:
             raise ProviderUnavailable("response_size_violation")
         try:
             parsed = json.loads(answer, object_pairs_hook=unique)
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             raise ProviderUnavailable("invalid_json") from None
         if s.intelligence_provider == "ollama":
             stats = {
@@ -377,5 +377,5 @@ class HTTPProvider:
                 await response.aclose()
         try:
             return json.loads(raw, object_pairs_hook=unique)
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             raise ProviderUnavailable("invalid_json") from None

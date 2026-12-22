@@ -17,11 +17,11 @@ fi
 
 echo "===== VERIFY REQUIRED RUNTIMES ====="
 
-/usr/bin/python3 - <<'PY'
+"${OPS_PYTHON:-python3.14}" - <<'PY'
 import sys
 
-if sys.version_info[:2] != (3, 12):
-    raise SystemExit("Python 3.12 is required.")
+if sys.version_info[:2] != (3, 14):
+    raise SystemExit("Python 3.14 is required.")
 PY
 
 if ! command -v node >/dev/null 2>&1; then
@@ -41,7 +41,7 @@ fi
 echo "===== CREATE PYTHON VIRTUAL ENVIRONMENT ====="
 
 if [[ ! -x backend/.venv/bin/python ]]; then
-    /usr/bin/python3 -m venv backend/.venv
+    "${OPS_PYTHON:-python3.14}" -m venv backend/.venv
 fi
 
 echo "===== VERIFY VIRTUAL ENVIRONMENT ====="
@@ -49,8 +49,8 @@ echo "===== VERIFY VIRTUAL ENVIRONMENT ====="
 backend/.venv/bin/python - <<'PY'
 import sys
 
-if sys.version_info[:2] != (3, 12):
-    raise SystemExit("The virtual environment must use Python 3.12.")
+if sys.version_info[:2] != (3, 14):
+    raise SystemExit("The virtual environment must use Python 3.14.")
 
 print(sys.version)
 PY
