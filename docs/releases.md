@@ -8,8 +8,8 @@ authorized by local validation alone.
 
 ## Progress
 
-Phase 20 targets application `v0.1.0-alpha.6` and Helm chart
-`0.1.0-alpha.7`. The launchpad filters internal-only services by default,
+Phase 20 readiness targets application `v0.1.0-alpha.7` and Helm chart
+`0.1.0-alpha.8`. The launchpad filters internal-only services by default,
 supports an optional temporary internal filter, consolidates equivalent
 application routes, and places infrastructure health above the cards. Kubernetes
 health staleness still reflects the existing 24-hour assessment window and the
@@ -123,12 +123,15 @@ contain BuildKit provenance. Subject binding is checked but is not an independen
 signature. Compare registry digests with manifest.json before upgrades.
 Keep previous private digests and use [backup and rollback](containers.md).
 
-### Vulnerability policy and issue #118
+### Vulnerability policy and issue #166
 
 The scanner and deployment preflight both block every Critical finding
 regardless of fix state, and every High except `wont-fix` and `not-fixed`.
-Review exact-digest reports under #118 before
+Review exact-digest reports under #166 before
 each release and by 2027-01-13. The existing deployment preflight requires
-#118 to remain open and blocks deployment after that date. Resolve findings
+#166 to remain open and blocks deployment after that date. Resolve findings
 through vendor fixes or a separately reviewed risk-policy decision, preserving
 the current gates in this phase.
+
+Historical issue #118 is closed. Its successor #166 must contain the
+current-release reassessment. Alpha.6 remains immutable.

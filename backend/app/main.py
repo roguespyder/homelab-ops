@@ -8,8 +8,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.v1.router import router as api_v1_router
 from app.core.config import Settings, get_settings
-from app.discovery.execution import DiscoveryScope, IPNetwork
-from app.discovery.models import DiscoveryMode
+from app.discovery.execution import DiscoveryScope
 from app.discovery.providers.demo import DemoProvider
 from app.discovery.providers.interfaces import Interfaces
 from app.discovery.providers.kube_auth import connections
@@ -82,26 +81,6 @@ def configured_service(settings: Settings) -> DiscoveryService:
     )
 
 
-def active_network_policy(
-    service: DiscoveryService,
-) -> tuple[tuple[IPNetwork, ...], tuple[IPNetwork, ...]]:
-    """Collect only effective scopes from enabled active discovery providers."""
-    authorized = []
-    excluded = []
-    for provider in service.registry.list_providers():
-        if DiscoveryMode.ACTIVE not in provider.metadata.discovery_modes:
-            continue
-        try:
-            policy = service.policy((provider.metadata.provider_id, provider.provider_instance_id))
-        except PermissionError:
-            continue
-        if not policy.scope.active_discovery_enabled:
-            continue
-        authorized.extend(policy.scope.authorized_networks)
-        excluded.extend(policy.scope.excluded_networks)
-    return tuple(authorized), tuple(excluded)
-
-
 def create_app(
     settings: Settings | None = None, service_factory: Callable[[], DiscoveryService] | None = None
 ) -> FastAPI:
@@ -119,12 +98,11 @@ def create_app(
         application.state.telemetry_cache = Cache()
         service = service_factory() if service_factory else configured_service(settings)
         application.state.discovery = service
-        authorized_networks, excluded_networks = active_network_policy(service)
         network_discovery = application.state.network_discovery = NetworkDiscovery(
             service.store,
             settings.demo_enabled,
-            authorized_networks,
-            excluded_networks,
+            settings.lan_authorized_networks if settings.lan_discovery_enabled else (),
+            settings.lan_excluded_networks + settings.passive_excluded_networks,
         )
         # The Assistant borrows these sources. It starts no pollers and
         # leaves database shutdown to the discovery service that owns it.

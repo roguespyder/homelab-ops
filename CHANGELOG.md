@@ -1,4 +1,9 @@
 # Changelog
+ 
+## v0.1.0-alpha.7
+
+- Complete Phase 20 release readiness and guarded LAN discovery (chart 0.1.0-alpha.8).
+
 
 ## Phase 19C.1 — Runtime modernization and security hardening
 

@@ -234,7 +234,7 @@ kubectl --context "$RS_KUBE_CONTEXT" -n cattle-system get secret tls-rancher \
 Never export or distribute the Secret's `tls.key`.
 
 The command also refuses the current private-evaluation image authorization
-after its 2027-01-13 review deadline; update #118 through review before any
+after its 2027-01-13 review deadline; update #166 through review before any
 later use of images with unresolved no-fix advisories.
 
 Set `RS_KUBE_CONTEXT`, `RS_NAMESPACE`, `RS_RELEASE`,

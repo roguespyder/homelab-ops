@@ -67,3 +67,9 @@ intelligence:
   ollamaAllowedOrigins: [] # Additional origins operators may select at runtime.
   allowOpenAI: false # Permit selection from Settings with another deployment default.
   openaiSecret: "" # Existing Secret name only, key openai_api_key
+
+# Explicit authorization for bounded LAN reachability probes.
+lanDiscovery:
+  enabled: false
+  authorizedNetworks: []
+  excludedNetworks: []

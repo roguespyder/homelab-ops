@@ -6,11 +6,15 @@
 {{- if and $v.demo (or $ai.enabled $v.discovery.enabled $v.telemetry $v.applications $v.management $v.scheduling) }}{{ fail "disable demo before enabling integrations" }}{{ end -}}
 {{- if and $v.discovery.createRBAC (not $v.discovery.enabled) }}{{ fail "RBAC requires discovery" }}{{ end -}}
 {{- if and (or $v.telemetry $v.applications $v.management) (not $v.configurationSecret) }}{{ fail "configurationSecret required" }}{{ end -}}
+{{- if and $v.lanDiscovery.enabled (or $v.demo (not $v.networkPolicy.enabled) (not $v.lanDiscovery.authorizedNetworks)) }}{{ fail "LAN discovery requires non-demo mode, network policy and authorized networks" }}{{ end -}}
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: {{ include "ops.name" . }}
 data:
+  OPS_LAN_DISCOVERY_ENABLED: {{ $v.lanDiscovery.enabled | quote }}
+  OPS_LAN_AUTHORIZED_NETWORKS: {{ $v.lanDiscovery.authorizedNetworks | toJson | quote }}
+  OPS_LAN_EXCLUDED_NETWORKS: {{ $v.lanDiscovery.excludedNetworks | toJson | quote }}
   OPS_DEMO_ENABLED: {{ $v.demo | quote }}
   OPS_SCHEDULING_ENABLED: {{ $v.scheduling | quote }}
   OPS_INTELLIGENCE_ENABLED: {{ $ai.enabled | quote }}

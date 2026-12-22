@@ -78,6 +78,7 @@ class Release(unittest.TestCase):
                 "GITHUB_ACTOR": "fixture",
                 "EVIDENCE_REPOSITORY": "roguespyder/evidence",
                 "EVIDENCE_TOKEN": "fixture",
+                "GITHUB_RUN_ID": "123",
             },
         )
         env.start()
@@ -107,7 +108,7 @@ class Release(unittest.TestCase):
         api.assert_not_called()
         for responses in [
             [self.repo, {"sha": "another"}],
-            [self.repo, {"sha": "head"}, {"workflow_runs": []}],
+            [self.repo, {"sha": "head"}] + [{"workflow_runs": []}] * 60,
             [
                 self.repo,
                 {"sha": "head"},
@@ -116,6 +117,7 @@ class Release(unittest.TestCase):
         ]:
             with (
                 patch.object(release, "api", side_effect=responses),
+                patch.object(release.time, "sleep"),
                 self.assertRaises(ValueError),
             ):
                 release.validate(release.CANONICAL, "head")

@@ -36,7 +36,7 @@ class AutomationContracts(unittest.TestCase):
     def test_deployment_rejects_stale_or_sqlite_only_backup(self):
         source = (ROOT / "scripts/deploy/homelab.sh").read_text()
         self.assertIn("r.get('scope')!='sqlite-and-pvc'", source)
-        self.assertIn("total_seconds()>86400", source)
+        self.assertIn("total_seconds() <= 86400", source)
 
     def test_source_configuration_example_has_no_credentials(self):
         sample = (ROOT / "config/ops.env.example").read_text().lower()

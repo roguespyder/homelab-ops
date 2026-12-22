@@ -53,6 +53,14 @@ const integrationCheck = z.strictObject({
     }),
   ),
 })
+const networkItem = /^network-discovery\/networks\/[\da-f-]{36}$/
+const networkScan = /^network-discovery\/networks\/[\da-f-]{36}\/scan$/
+const deviceAck = /^network-discovery\/devices\/acknowledge\/(?:ip|mac)(?::|%3A)[\da-f.:%-]+$/i
+const networkInput = z.strictObject({
+  name: z.string().min(1).max(80), cidr: z.string().max(32),
+  description: z.string().max(240).nullable().optional(),
+  enabled: z.boolean().optional(), interval_seconds: z.int().min(300).max(604800).optional(),
+})
 const writes =
   /^(inventory\/assets\/[\da-f-]{36}\/display-name|intelligence\/ask|discovery\/runs(\/[\da-f-]{36}\/cancel)?|integrations\/check)$/
 const host = '127.0.0.1'
@@ -167,9 +175,14 @@ export function dashboard(
         const settingsWrite =
           (route === configuration && (method === 'POST' || method === 'DELETE')) ||
           (method === 'POST' && (route === configuration + '/test' || route === configuration + '/models'))
+        const networkConfig = (method === 'POST' && route === 'network-discovery/networks') ||
+          (method === 'PUT' && networkItem.test(route))
+        const networkWrite = networkConfig || (method === 'DELETE' && networkItem.test(route)) ||
+          (method === 'POST' && (networkScan.test(route) || deviceAck.test(route) ||
+            route === 'network-discovery/devices/acknowledge-all'))
         if (
           headers.origin !== origin ||
-          !(dashboardWrite || settingsWrite || conversationWrite || (method === 'POST' && writes.test(route))) ||
+          !(networkWrite || dashboardWrite || settingsWrite || conversationWrite || (method === 'POST' && writes.test(route))) ||
           url !== path ||
           (method !== 'DELETE' && headers['content-type'] !== 'application/json')
         )
@@ -182,6 +195,7 @@ export function dashboard(
         }
         const schema =
           method === 'DELETE' ? null
+          : networkConfig ? networkInput
           : dashboardWrite ? dashboardService
           : method === 'PATCH' || route === 'intelligence/conversations' ? title
           : messages.test(route) ? turn
@@ -216,7 +230,7 @@ export function dashboard(
       const timeout = AbortSignal.timeout(
         route === 'intelligence/ask' || messages.test(route)
           ? 310000
-          : route.startsWith('telemetry/')
+          : networkScan.test(route) || route.startsWith('telemetry/')
             ? 34000
             : 8000,
       )

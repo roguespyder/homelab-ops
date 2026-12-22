@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 import tarfile
+import time
 import urllib.request
 from pathlib import Path
 
@@ -40,9 +41,13 @@ def validate(repo, sha):
     if metadata.get("full_name") != repo or api(base + "/commits/main")["sha"] != sha:
         raise ValueError("Canonical main at the checked revision required")
     for workflow in ("backend-validation", "frontend-validation", "containers"):
-        runs = api(
-            f"{base}/actions/workflows/{workflow}.yml/runs?event=push&head_sha={sha}&branch=main"
-        )["workflow_runs"]
+        for _ in range(60):
+            runs = api(
+                f"{base}/actions/workflows/{workflow}.yml/runs?event=push&head_sha={sha}&branch=main"
+            )["workflow_runs"]
+            if runs and runs[0].get("conclusion") is not None:
+                break
+            time.sleep(10)
         if (
             not runs
             or runs[0].get("conclusion") != "success"
@@ -209,7 +214,12 @@ def publish(root, repo, sha, version):
     evidence_destination()
     owner, name = repo.lower().split("/")
     reports = root / "reports"
-    manifest = {"revision": sha, "version": version, "images": {}}
+    manifest = {
+        "revision": sha,
+        "version": version,
+        "run_id": os.environ["GITHUB_RUN_ID"],
+        "images": {},
+    }
     ctl = root / "regctl"
     if (
         digest(ctl)
@@ -306,6 +316,11 @@ if __name__ == "__main__":
     repo = os.environ["GITHUB_REPOSITORY"]
     sha = os.environ["GITHUB_SHA"]
     root = Path(os.environ["RUNNER_TEMP"])
+    if sha != os.environ["EXPECTED_REVISION"]:
+        raise ValueError("Dispatch revision does not match checked out source")
+    chart = Path("deploy/helm/ops/Chart.yaml").read_text()
+    if f'appVersion: "{version}"' not in chart.splitlines():
+        raise ValueError("Release version must equal chart appVersion")
     if sys.argv[1] == "check":
         validate(repo, sha)
     elif sys.argv[1] == "build":

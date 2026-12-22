@@ -3,11 +3,12 @@
 set -euo pipefail
 umask 077
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
-usage() { echo 'Usage: ./rs_backup_app.sh [--help|--sqlite-only]'; }
+usage() { echo 'Usage: ./rs_backup_app.sh [--help|--status|--sqlite-only]'; }
+[[ ${1:-} == --status ]] && { echo "Backup directory: ${RS_BACKUP_DIR:-${RS_STATE_ROOT:-$HOME/.local/state/roguespyder}/backups}"; exit 0; }
 [[ ${1:-} == --help ]] && { usage; exit 0; }
 [[ $# -le 1 && ( $# == 0 || $1 == --sqlite-only ) ]] || { usage >&2; exit 2; }
 config=${RS_OPS_CONFIG:-$HOME/.config/roguespyder/ops.env}
-if [[ -r "$config" ]]; then [[ $(stat -c '%a' "$config") == 600 ]] || { echo 'Config must be mode 600.' >&2; exit 2; }; source "$config"; fi
+if [[ -r "$config" ]]; then [[ $(stat -c '%a' "$config") == 600 ]] || { echo 'Config must be mode 600.' >&2; exit 2; }; set -a; source "$config"; set +a; fi
 for x in kubectl gpg python3 tar sha256sum; do command -v "$x" >/dev/null || { echo "Missing $x" >&2; exit 127; }; done
 : "${RS_KUBE_CONTEXT:?missing RS_KUBE_CONTEXT}" "${RS_NAMESPACE:?missing RS_NAMESPACE}" "${RS_RELEASE:?missing RS_RELEASE}"
 state=${RS_STATE_ROOT:-$HOME/.local/state/roguespyder}; out=${RS_BACKUP_DIR:-$state/backups}

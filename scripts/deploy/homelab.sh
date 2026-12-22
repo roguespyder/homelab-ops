@@ -7,6 +7,13 @@ ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null 2>&1 || die "required command missing: $1"; }
 
+case "${1:-}" in
+    --help) echo "Usage: ./rs_deploy_homelab.sh [--help|--status]"; exit 0;;
+    --status) echo "Local release evidence: ${RS_ARTIFACT_DIR:-unset}"; echo "Backup receipt: ${RS_BACKUP_RECEIPT:-unset}"; exit 0;;
+    "") ;;
+    *) die "unknown deployment option";;
+esac
+
 for command in kubectl helm ssh jq python3 openssl curl sha256sum getent gh; do need "$command"; done
 
 : "${RS_KUBE_CONTEXT:?set RS_KUBE_CONTEXT to the approved kubeconfig context}"
@@ -53,8 +60,8 @@ import json,sys
 from datetime import datetime,timezone
 from pathlib import Path
 r=json.loads(Path(sys.argv[1]).read_text())
-stamp=datetime.fromisoformat(r['timestamp_utc'].replace('Z','+00:00'))
-if r.get('schema')!=1 or r.get('status')!='complete' or r.get('scope')!='sqlite-and-pvc' or (datetime.now(timezone.utc)-stamp).total_seconds()>86400:
+stamp=datetime.strptime(r['timestamp_utc'], "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+if r.get('schema')!=1 or r.get('status')!='complete' or r.get('scope')!='sqlite-and-pvc' or not 0 <= (datetime.now(timezone.utc)-stamp).total_seconds() <= 86400:
     raise SystemExit(1)
 PY
 
@@ -126,7 +133,21 @@ for service in ("backend", "frontend", "dependencies"):
 print(f"release source {revision}; version {version}")
 PY
 
-gh issue view 118 --repo roguespyder/homelab-ops --json state | python3 -c 'import json,sys; assert json.load(sys.stdin)["state"]=="OPEN", "issue 118 risk review is not open"'
+gh issue view 166 --repo roguespyder/homelab-ops --json state,comments | python3 -c '
+import json,sys
+from pathlib import Path
+
+issue=json.load(sys.stdin)
+manifest=json.loads(Path(sys.argv[1]).read_text())
+required=["Security reassessment approved", manifest["version"], manifest["revision"]]
+required.extend(image["digest"] for image in manifest["images"].values())
+if issue["state"]!="OPEN" or not any(
+    comment.get("authorAssociation") in {"OWNER","MEMBER"}
+    and all(value in comment["body"] for value in required)
+    for comment in issue["comments"]
+):
+    raise SystemExit("Issue #166 requires authorized current-release security reassessment with exact revision and image digests")
+' "$MANIFEST"
 
 gh run view "$RS_RELEASE_RUN_ID" --repo roguespyder/homelab-ops --json workflowName,conclusion,headSha,headBranch,event | python3 -c '
 import json
@@ -134,6 +155,8 @@ import sys
 from pathlib import Path
 
 manifest = json.loads(Path(sys.argv[1]).read_text())
+if str(manifest.get("run_id")) != sys.argv[2]:
+    raise SystemExit("Release run ID does not match manifest")
 run = json.load(sys.stdin)
 if (
     run.get("workflowName") != "Private distribution"
@@ -144,7 +167,7 @@ if (
 ):
     raise SystemExit("artifact is not bound to a successful private release on main")
 print("verified private release workflow run " + run["headSha"])
-' "$MANIFEST"
+' "$MANIFEST" "$RS_RELEASE_RUN_ID"
 
 OLLAMA_INFO=$(python3 - "$RS_OLLAMA_URL" <<'PY'
 import ipaddress
@@ -199,6 +222,29 @@ print(json.dumps(rules, separators=(",", ":")))
 
 K=(kubectl --context "$RS_KUBE_CONTEXT")
 H=(helm --kube-context "$RS_KUBE_CONTEXT" --namespace "$RS_NAMESPACE")
+
+# Kubernetes API service and translated endpoints, plus cluster DNS.
+api_service=$("${K[@]}" -n default get service kubernetes -o json)
+api_endpoints=$("${K[@]}" -n default get endpoints kubernetes -o json)
+OLLAMA_EGRESS=$(python3 - "$OLLAMA_EGRESS" "$api_service" "$api_endpoints" <<'PYEGRESS'
+import ipaddress,json,sys
+rules,service,endpoints=map(json.loads,sys.argv[1:])
+def rule(address,port):
+    ip=ipaddress.ip_address(address)
+    return {"to":[{"ipBlock":{"cidr":f"{ip}/{ip.max_prefixlen}"}}],
+            "ports":[{"port":port,"protocol":"TCP"}]}
+for port in service["spec"]["ports"]:
+    rules.append(rule(service["spec"]["clusterIP"],port["port"]))
+for subset in endpoints.get("subsets",[]):
+    for address in subset.get("addresses",[]):
+        for port in subset["ports"]:
+            rules.append(rule(address["ip"],port["port"]))
+rules.append({"to":[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"kube-system"}},
+                     "podSelector":{"matchLabels":{"k8s-app":"kube-dns"}}}],
+              "ports":[{"port":53,"protocol":"UDP"},{"port":53,"protocol":"TCP"}]})
+print(json.dumps(rules))
+PYEGRESS
+)
 
 database_snapshot() {
     local pod=$1
@@ -261,6 +307,14 @@ fi
 [[ -f "$RS_CLIENT_CA_BUNDLE" ]] || die "client CA bundle is missing"
 "${K[@]}" get namespace "$RS_NAMESPACE" >/dev/null
 "${K[@]}" get secret ops-access ops-registry -n "$RS_NAMESPACE" >/dev/null
+backup_revision=$("${K[@]}" -n "$RS_NAMESPACE" get deployment "ops-$RS_RELEASE-backend" -o jsonpath='{.metadata.annotations.deployment\.kubernetes\.io/revision}')
+python3 - "$RS_BACKUP_RECEIPT" "$backup_revision" <<'PYBACKUP'
+import json,sys
+from pathlib import Path
+receipt=json.loads(Path(sys.argv[1]).read_text())
+if receipt["source_deployment_revision"]!=sys.argv[2] or receipt["pvc"]!="ops-inventory-data":
+    raise SystemExit("Backup is for another deployment revision or PVC")
+PYBACKUP
 release_status=$("${H[@]}" status "$RS_RELEASE" -o json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("info",{}).get("status",d.get("status","")))')
 [[ "$release_status" == deployed ]] || die "the existing Helm release is not deployed"
 "${K[@]}" get pvc ops-inventory-data -n "$RS_NAMESPACE" -o json | python3 -c 'import json,re,sys; p=json.load(sys.stdin); q=p["spec"]["resources"]["requests"]["storage"]; m=re.fullmatch(r"([0-9]+)(Ki|Mi|Gi|Ti)",q); scale={"Ki":2**10,"Mi":2**20,"Gi":2**30,"Ti":2**40}; assert p["status"]["phase"] == "Bound" and m and int(m.group(1))*scale[m.group(2)] >= 5*2**30'
@@ -315,6 +369,24 @@ YAML
 FRONTEND_FROM=$("${K[@]}" -n "$RS_TRAEFIK_NAMESPACE" get service traefik -o json | python3 -c 'import json,sys; ns=sys.argv[1]; s=json.load(sys.stdin); labels=s.get("spec",{}).get("selector"); assert labels, "Traefik Service selector is missing"; print(json.dumps([{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":ns}},"podSelector":{"matchLabels":labels}}],separators=(",",":")))' "$RS_TRAEFIK_NAMESPACE")
 
 VALUES_ARGS=(-f "$OVERLAY" --set-string "ingress.host=$RS_HOST" --set-string "ingress.tlsSecret=$RS_TLS_SECRET_NAME" --set-string "intelligence.ollamaBaseUrl=$OLLAMA_ORIGIN" --set-json "networkPolicy.frontendFrom=$FRONTEND_FROM" --set-json "networkPolicy.backendEgress=$OLLAMA_EGRESS")
+if [[ -n ${RS_LAN_VALUES_FILE:-} ]]; then
+    [[ -r "$RS_LAN_VALUES_FILE" ]] || die "LAN values file is unreadable"
+    lan_values=$(python3 - "$RS_LAN_VALUES_FILE" <<'PYLAN'
+import ipaddress,json,sys
+from pathlib import Path
+settings=json.loads(Path(sys.argv[1]).read_text())
+if set(settings)!={"enabled","authorizedNetworks","excludedNetworks"}:
+    raise SystemExit("LAN configuration must contain only discovery settings")
+private=[ipaddress.ip_network(n) for n in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16")]
+for cidr in settings["authorizedNetworks"]:
+    network=ipaddress.ip_network(cidr)
+    if not any(network.subnet_of(n) for n in private):
+        raise SystemExit("LAN authorization must use private IPv4 CIDRs")
+print(json.dumps(settings))
+PYLAN
+)
+    VALUES_ARGS+=(--set-json "lanDiscovery=$lan_values")
+fi
 for service in backend frontend; do
     digest=$(python3 - "$MANIFEST" "$service" <<'PY'
 import json

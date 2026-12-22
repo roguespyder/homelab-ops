@@ -2,6 +2,7 @@
 set -euo pipefail
 
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+if [[ ${1:-} == --help ]]; then exec bash "$ROOT/scripts/deploy/homelab.sh" --help; fi
 config=${RS_OPS_CONFIG:-$HOME/.config/roguespyder/ops.env}
 if [[ -r "$config" ]]; then
     if [[ $(stat -c '%a' "$config") != 600 ]]; then
@@ -9,7 +10,9 @@ if [[ -r "$config" ]]; then
         exit 2
     fi
     # shellcheck disable=SC1090
+    set -a
     source "$config"
+    set +a
 fi
 state_root=${RS_STATE_ROOT:-$HOME/.local/state/roguespyder}
 mkdir -p -m 700 "$state_root/deployment-logs" "$state_root/locks"
