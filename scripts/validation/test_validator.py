@@ -40,6 +40,10 @@ FRONTEND = [
 HELM = ["checkout python scripts/ci/chart.py"]
 APP = BACKEND + FRONTEND + ["frontend npm run acceptance"]
 FULL = ["checkout python -"] + APP + HELM
+FULL_REGRESSIONS = [
+    "backend python -m unittest -v scripts.validation.test_validator",
+    "backend python -m unittest -v scripts.ci.test_release scripts.ci.test_ops_automation",
+]
 
 
 class Validator(unittest.TestCase):
@@ -134,6 +138,19 @@ class Validator(unittest.TestCase):
                 if expected in (FULL, quick):
                     self.assertIn("SKIP | ShellCheck", output)
         self.assertEqual(len(list(self.logs.glob("*.log"))), 6)
+
+    def test_full_regression_stages_use_backend_runner_and_keep_failures(self):
+        output = self.invoke(
+            "--full",
+            FAIL="python -m unittest -v scripts.ci.test_release scripts.ci.test_ops_automation",
+            code=42,
+        )
+        calls = self.calls.read_text().splitlines()
+        for expected in FULL_REGRESSIONS:
+            self.assertEqual(calls.count(expected), 1)
+        self.assertEqual(calls[:2], FULL_REGRESSIONS)
+        self.assertIn("FAIL | Release security regressions", output)
+        self.assertIn("PASS | Repository validation regressions", output)
 
     def test_log_and_failure(self):
         output = self.invoke(
