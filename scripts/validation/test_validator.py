@@ -39,11 +39,13 @@ FRONTEND = [
 ]
 HELM = ["checkout python scripts/ci/chart.py"]
 APP = BACKEND + FRONTEND + ["frontend npm run acceptance"]
-FULL = ["checkout python -"] + APP + HELM
 FULL_REGRESSIONS = [
-    "backend python -m unittest -v scripts.validation.test_validator",
-    "backend python -m unittest -v scripts.ci.test_release scripts.ci.test_ops_automation",
+    "checkout python -m unittest -v scripts.validation.test_validator",
+    "checkout python -m unittest -v scripts.ci.test_release scripts.ci.test_ops_automation",
 ]
+
+
+FULL = FULL_REGRESSIONS + ["checkout python -"] + APP + HELM
 
 
 class Validator(unittest.TestCase):
@@ -67,12 +69,14 @@ class Validator(unittest.TestCase):
         for tool in [
             "bash",
             "cat",
+            "chmod",
             "date",
             "dirname",
             "find",
             "git",
             "mkdir",
             "mktemp",
+            "mv",
             "realpath",
             "sed",
             "sleep",
@@ -86,6 +90,11 @@ class Validator(unittest.TestCase):
             stub.chmod(0o700)
         self.env = {"HOME": str(self.home), "PATH": str(tools)}
         subprocess.run(["git", "init", "-q"], cwd=self.repo, env=self.env, check=True)
+        subprocess.run(
+            ["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+             "commit", "--allow-empty", "-qm", "Initial fixture"],
+            cwd=self.repo, env=self.env, check=True,
+        )
 
     def invoke(self, *args, code=0, **env):
         result = subprocess.run(
@@ -139,10 +148,10 @@ class Validator(unittest.TestCase):
                     self.assertIn("SKIP | ShellCheck", output)
         self.assertEqual(len(list(self.logs.glob("*.log"))), 6)
 
-    def test_full_regression_stages_use_backend_runner_and_keep_failures(self):
+    def test_full_regression_stages_use_repository_root_and_keep_failures(self):
         output = self.invoke(
             "--full",
-            FAIL="python -m unittest -v scripts.ci.test_release scripts.ci.test_ops_automation",
+            FAIL="-m unittest -v scripts.ci.test_release scripts.ci.test_ops_automation",
             code=42,
         )
         calls = self.calls.read_text().splitlines()
