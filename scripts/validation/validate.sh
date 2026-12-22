@@ -75,8 +75,8 @@ skip() {
 }
 
 if [[ "$mode" == --full ]]; then
-    stage "Repository validation regressions" backend backend/.venv/bin/python -m unittest -v scripts.validation.test_validator || status=$?
-    stage "Release security regressions" backend backend/.venv/bin/python -m unittest -v scripts.ci.test_release scripts.ci.test_ops_automation || status=$?
+    stage "Repository validation regressions" backend/.venv/bin/python -m unittest -v scripts.validation.test_validator
+    stage "Release security regressions" backend/.venv/bin/python -m unittest -v scripts.ci.test_release scripts.ci.test_ops_automation
 fi
 
 shell_syntax() {
